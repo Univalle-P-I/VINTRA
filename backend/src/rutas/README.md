@@ -145,7 +145,7 @@ incluyen la macroruta, `geom` y los barrios ordenados por `ordenVisita`.
 
 Las pruebas unitarias usan repositorios simulados y no requieren base de datos:
 
-La prueba de arranque [main.spec.ts](../../main.spec.ts) aísla `CORS_ORIGIN` y
+La prueba de arranque [main.spec.ts](../main.spec.ts) aísla `CORS_ORIGIN` y
 `PORT` de las variables del entorno.
 
 ```bash
