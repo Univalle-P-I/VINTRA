@@ -1,6 +1,8 @@
 # API de Cuadrillas e Integrantes
 
-**Archivo:** `docs/backend/API_CUADRILLAS.md`
+> **Estado del contrato:** las rutas descritas se alinean con la PR abierta #143 y aún no están disponibles en `develop`; el controlador presente en la rama de referencia es solo estructura inicial. Esa PR no incorpora autenticación ni autorización. El contrato común sigue pendiente (issue #66); la PR #104 se cerró sin integrar.
+
+**Archivo:** `backend/src/cuadrillas/README.md`
 **Módulo:** `src/cuadrillas`
 **Prefijo de rutas:** `/api/v1`
 **Tecnología:** NestJS, TypeORM y PostgreSQL.
@@ -9,7 +11,7 @@
 
 El módulo de Cuadrillas administra las cuadrillas operativas y sus integrantes dentro de VINTRA.
 
-Permite consultar, registrar y actualizar cuadrillas, así como gestionar las personas que conforman estos equipos de trabajo.
+La PR #143 declara CRUD para cuadrillas e integrantes de cuadrilla, con baja lógica.
 
 El módulo administra dos recursos:
 
@@ -20,56 +22,28 @@ Un integrante puede estar asociado a una cuadrilla o permanecer sin asignación.
 
 ## 2. Seguridad y control de acceso
 
-El controlador aplica los siguientes guards a todos sus endpoints:
+La PR #143 no incorpora autenticación ni autorización. No se requiere `Authorization` según esa implementación; el esquema de seguridad y los permisos quedan pendientes de una decisión aprobada.
 
-- `JwtAuthGuard`: verifica la autenticación mediante JWT.
-- `RolesGuard`: comprueba que el usuario tenga un rol autorizado.
-- `@Roles(...)`: especifica los roles permitidos para cada operación.
-
-El esquema de autenticación utiliza Bearer Token.
-
-### 2.1. Roles utilizados
-
-| Rol | Descripción |
-| --- | --- |
-| `ADMIN` | Administrador del sistema. |
-| `OPERATIONS_MANAGER` | Responsable de la gestión operativa. |
-| `DRIVER` | Conductor registrado en el sistema. |
-
-### 2.2. Permisos por operación
-
-| Operación | ADMIN | OPERATIONS_MANAGER | DRIVER |
-| --- | ---: | ---: | ---: |
-| Listar cuadrillas | Sí | Sí | Sí |
-| Consultar cuadrilla | Sí | Sí | Sí |
-| Crear cuadrilla | Sí | Sí | No |
-| Actualizar cuadrilla | Sí | Sí | No |
-| Listar integrantes | Sí | Sí | No |
-| Crear integrante | Sí | Sí | No |
-| Actualizar integrante | Sí | Sí | No |
-
-Las solicitudes sin JWT válido pueden responder con `401 Unauthorized`. Las solicitudes de usuarios autenticados que no tengan permisos suficientes pueden responder con `403 Forbidden`.
+No se han definido roles ni respuestas de autorización para estos endpoints.
 
 ## 3. Inventario de endpoints
+
+El contrato de la PR #143 declara las siguientes operaciones. Las rutas de integrantes usan el prefijo `/personal`, no `/crew-members` en la raíz.
 
 ### 3.1. Listar cuadrillas
 
 - **Método:** GET
-- **Ruta:** `/api/v1/crews`
-- **Autenticación:** JWT.
-- **Roles:** ADMIN, OPERATIONS_MANAGER, DRIVER.
-- **Respuesta:** arreglo de cuadrillas registradas.
-
-El servicio consulta las cuadrillas y las ordena alfabéticamente por nombre (`nombre ASC`).
-
-No aplica un filtro por estado activo; por tanto, la consulta puede incluir cuadrillas activas e inactivas.
+- **Ruta:** `/api/v1/cuadrillas`
+- **Autenticación y roles:** no implementados en la PR #143.
+- **Filtro:** `isActive`; por defecto lista cuadrillas activas.
+- **Paginación:** no implementada; queda pendiente del contrato común #66.
+- **Orden:** `createdAt` e `id` ascendentes.
 
 ### 3.2. Consultar una cuadrilla
 
 - **Método:** GET
-- **Ruta:** `/api/v1/crews/:id`
-- **Autenticación:** JWT.
-- **Roles:** ADMIN, OPERATIONS_MANAGER, DRIVER.
+- **Ruta:** `/api/v1/cuadrillas/:id`
+- **Autenticación y roles:** no implementados en la PR #143.
 - **Parámetro:** `id`, UUID de la cuadrilla.
 - **Respuestas documentadas:** 200, 400 y 404.
 
@@ -82,11 +56,10 @@ Si no existe, lanza `NotFoundException` con el mensaje:
 ### 3.3. Crear una cuadrilla
 
 - **Método:** POST
-- **Ruta:** `/api/v1/crews`
-- **Autenticación:** JWT.
-- **Roles:** ADMIN, OPERATIONS_MANAGER.
+- **Ruta:** `/api/v1/cuadrillas`
+- **Autenticación y roles:** no implementados en la PR #143.
 - **Respuesta exitosa:** 201 Created.
-- **Errores documentados:** 400 y 409.
+- **Errores documentados:** 400.
 
 **Cuerpo de la solicitud:**
 
@@ -96,16 +69,13 @@ Si no existe, lanza `NotFoundException` con el mensaje:
 }
 ```
 
-El servicio transforma el campo `name` en la propiedad interna `nombre` y establece `activo: true`.
-
-La operación se ejecuta mediante `ContextoAuditoriaService`.
+`name` es obligatorio, se recortan sus espacios y admite hasta 100 caracteres. La respuesta usa los campos de la entidad en `camelCase`, incluido `isActive`.
 
 ### 3.4. Actualizar una cuadrilla
 
 - **Método:** PATCH
-- **Ruta:** `/api/v1/crews/:id`
-- **Autenticación:** JWT.
-- **Roles:** ADMIN, OPERATIONS_MANAGER.
+- **Ruta:** `/api/v1/cuadrillas/:id`
+- **Autenticación y roles:** no implementados en la PR #143.
 - **Parámetro:** `id`, UUID de la cuadrilla.
 - **Respuestas documentadas:** 200, 400 y 404.
 
@@ -120,17 +90,27 @@ La operación se ejecuta mediante `ContextoAuditoriaService`.
 
 Los campos son opcionales. Se puede actualizar únicamente el nombre, únicamente el estado o ambos.
 
-El servicio conserva los valores de las propiedades que no se envían.
+`name` admite hasta 100 caracteres y no acepta `null`; `isActive` también rechaza `null`. Los campos omitidos conservan su valor.
 
 Si la cuadrilla no existe, devuelve un error 404.
 
-### 3.5. Listar integrantes
+### 3.5. Desactivar una cuadrilla
+
+- **Método:** DELETE
+- **Ruta:** `/api/v1/cuadrillas/:id`
+- **Autenticación y roles:** no implementados en la PR #143.
+- **Comportamiento:** baja lógica; establece `isActive: false` y devuelve el registro.
+- **Respuestas:** 200, 400 y 404.
+
+La restauración se realiza mediante `PATCH /api/v1/cuadrillas/:id` con `{ "isActive": true }`.
+
+### 3.6. Listar integrantes
 
 - **Método:** GET
-- **Ruta:** `/api/v1/crew-members`
-- **Autenticación:** JWT.
-- **Roles:** ADMIN, OPERATIONS_MANAGER.
-- **Respuesta:** arreglo de integrantes registrados.
+- **Ruta:** `/api/v1/personal/crew-members`
+- **Autenticación y roles:** no implementados en la PR #143.
+- **Filtros:** `isActive` y `crewId`; por defecto lista integrantes activos.
+- **Paginación:** no implementada; queda pendiente del contrato común #66.
 
 El servicio consulta los integrantes incluyendo la relación con su cuadrilla:
 
@@ -138,44 +118,38 @@ El servicio consulta los integrantes incluyendo la relación con su cuadrilla:
 relations: { cuadrilla: true }
 ```
 
-Los resultados se ordenan alfabéticamente por `nombreCompleto`.
+Sin filtros, devuelve solo integrantes activos. Admite `isActive` y `crewId`; no implementa paginación.
 
-La consulta no aplica un filtro por estado activo.
+### 3.7. Consultar un integrante
 
-### 3.6. Crear un integrante
+- **Método:** GET
+- **Ruta:** `/api/v1/personal/crew-members/:id`
+- **Autenticación y roles:** no implementados en la PR #143.
+- **Respuestas:** 200, 400 y 404.
+
+### 3.8. Crear un integrante
 
 - **Método:** POST
-- **Ruta:** `/api/v1/crew-members`
-- **Autenticación:** JWT.
-- **Roles:** ADMIN, OPERATIONS_MANAGER.
+- **Ruta:** `/api/v1/personal/crew-members`
+- **Autenticación y roles:** no implementados en la PR #143.
 - **Respuesta exitosa:** 201 Created.
-- **Errores documentados:** 400 y 404.
+- **Errores documentados:** 400.
 
 **Cuerpo de la solicitud:**
 
 ```json
 {
-  "crewId": "a3b1c8d2-1234-4567-8901-abcdef123456",
   "fullName": "Carlos Andrés Rodríguez"
 }
 ```
 
-El UUID es ilustrativo y debe reemplazarse por el identificador real de una cuadrilla.
+`fullName` es obligatorio, se recortan sus espacios y admite hasta 120 caracteres. `crewId` es opcional; si se envía, debe ser un UUID válido. La respuesta usa campos `camelCase`.
 
-Antes de crear el integrante, el servicio verifica que la cuadrilla exista y esté activa.
-
-Si no existe o está inactiva, devuelve `NotFoundException` con el mensaje:
-
-`La cuadrilla no existe o está inactiva.`
-
-El servicio transforma `fullName` en `nombreCompleto` y establece `activo: true`.
-
-### 3.7. Actualizar un integrante
+### 3.9. Actualizar un integrante
 
 - **Método:** PATCH
-- **Ruta:** `/api/v1/crew-members/:id`
-- **Autenticación:** JWT.
-- **Roles:** ADMIN, OPERATIONS_MANAGER.
+- **Ruta:** `/api/v1/personal/crew-members/:id`
+- **Autenticación y roles:** no implementados en la PR #143.
 - **Parámetro:** `id`, UUID del integrante.
 - **Respuestas documentadas:** 200, 400 y 404.
 
@@ -189,26 +163,24 @@ El servicio transforma `fullName` en `nombreCompleto` y establece `activo: true`
 }
 ```
 
-Todos los campos son opcionales.
+Todos los campos son opcionales. `fullName` admite hasta 120 caracteres y no acepta `null`; `isActive` no acepta `null`. `crewId` acepta un UUID válido o `null`; este último quita al integrante de la cuadrilla. El registro inexistente responde 404.
 
-El campo `crewId` admite tres comportamientos:
+### 3.10. Desactivar un integrante
 
-- Si se omite, conserva la asignación actual.
-- Si contiene un UUID, cambia la asignación a una cuadrilla activa.
-- Si contiene `null`, deja al integrante sin cuadrilla asignada.
-
-Si el nuevo identificador corresponde a una cuadrilla inexistente o inactiva, devuelve un error 404.
-
-Si el integrante no existe, devuelve `NotFoundException` con el mensaje:
-
-`El integrante no existe.`
+- **Método:** DELETE
+- **Ruta:** `/api/v1/personal/crew-members/:id`
+- **Autenticación y roles:** no implementados en la PR #143.
+- **Comportamiento:** baja lógica; establece `isActive: false` y devuelve el registro.
+- **Respuestas:** 200, 400 y 404.
 
 ## 4. Parámetros de ruta
 
 | Parámetro | Tipo | Descripción | Validación |
 | --- | --- | --- | --- |
-| `id` en `/crews/:id` | UUID | Identificador de cuadrilla. | `ParseUUIDPipe`. |
-| `id` en `/crew-members/:id` | UUID | Identificador de integrante. | `ParseUUIDPipe`. |
+| `id` en `/cuadrillas/:id` | UUID | Identificador de cuadrilla. | `ParseUUIDPipe`. |
+| `id` en `/personal/crew-members/:id` | UUID | Identificador de integrante. | `ParseUUIDPipe`. |
+
+> **Nota sobre el detalle restante:** las secciones 5–14 conservan información de un borrador anterior y no están verificadas contra la PR #143. No se deben tratar sus afirmaciones de validación, auditoría, errores, pruebas o configuración del módulo como parte del contrato de esa PR. En particular, la PR no implementa autenticación ni permisos.
 
 ## 5. DTOs y validaciones
 
@@ -392,9 +364,9 @@ La entidad también declara el índice `idx_crew_member_crew_id` sobre la relaci
 - Las cuadrillas se crean con `is_active = true`.
 - Los integrantes se crean con `is_active = true`.
 - Las cuadrillas pueden desactivarse y reactivarse mediante
-  `PATCH /api/v1/crews/:id`, enviando el campo `isActive`.
+  `PATCH /api/v1/cuadrillas/:id`, enviando el campo `isActive`.
 - Los integrantes también pueden activarse y desactivarse mediante
-  `PATCH /api/v1/crew-members/:id`.
+  `PATCH /api/v1/personal/crew-members/:id`.
 - El servicio no comprueba si una cuadrilla tiene integrantes asociados
   antes de desactivarla.
 - Para crear un integrante o asignarlo a otra cuadrilla, la cuadrilla
@@ -404,7 +376,7 @@ La entidad también declara el índice `idx_crew_member_crew_id` sobre la relaci
 - Los endpoints de listado de cuadrillas e integrantes no filtran
   automáticamente los registros inactivos.
 
-## 9. Auditoría y trazabilidad
+## 9. Auditoría y trazabilidad (borrador anterior)
 
 Las operaciones de escritura reciben el identificador del usuario autenticado y la IP de la solicitud.
 
@@ -419,17 +391,15 @@ Este contexto permite que las operaciones se ejecuten dentro de una transacción
 
 La utilización de este servicio no significa que el propio `CuadrillasService` inserte directamente registros de auditoría. El registro efectivo depende de los mecanismos de auditoría configurados en la base de datos, sujetos a la aprobación de las migraciones correspondientes.
 
-## 10. Manejo de errores
+## 10. Manejo de errores (borrador anterior)
 
 | Código HTTP | Situación |
 | --- | --- |
 | 400 | UUID inválido, cuerpo de solicitud incorrecto o error de validación. |
-| 401 | JWT ausente, inválido o revocado. |
-| 403 | Rol sin autorización para la operación. |
 | 404 | Cuadrilla o integrante inexistente, o cuadrilla inactiva cuando se requiere una activa. |
-| 409 | Conflicto documentado para la creación de cuadrillas; debe verificarse la condición concreta que lo genera. |
+| 400 | Solicitud inválida, incluyendo un filtro o cuerpo que no pasa la validación. |
 
-Los errores 400, 404 y 409 aparecen según la documentación Swagger declarada en cada endpoint. No se deben interpretar como confirmación de que todos los casos posibles han sido probados.
+Los errores listados proceden del borrador anterior y no describen el contrato de errores de la PR #143.
 
 ## 11. Pruebas unitarias
 
@@ -495,8 +465,8 @@ Finalmente, exporta `CuadrillasService` y `TypeOrmModule` para permitir su utili
 
 ## 14. Consideraciones y pendientes
 
-- Las entidades representan el modelo definido actualmente en el código.
-- Las migraciones del proyecto continúan pendientes de aprobación; por tanto, no se debe afirmar que el esquema correspondiente ya está desplegado.
+- Las entidades representan el modelo descrito en la PR #143; esa implementación sigue pendiente de integración en `develop`.
+- La PR #115, que incorporó las migraciones de referencia, ya está integrada en `develop`; esto no confirma que el esquema correspondiente esté desplegado.
 - No se ejecutaron migraciones ni se realizaron cambios en la base de datos durante esta revisión.
 - Se identificó un archivo de pruebas unitarias para `CuadrillasService`, con 13 casos.
 - No se identificaron pruebas específicas para `CuadrillasController` ni para los DTO.
@@ -506,6 +476,4 @@ Finalmente, exporta `CuadrillasService` y `TypeOrmModule` para permitir su utili
 
 ---
 
-**Estado de la documentación:** análisis del controlador, servicio, DTOs, entidades, módulo y pruebas unitarias completado. Se identificaron 13 casos de prueba para `CuadrillasService`. Alineación del esquema de base de datos sujeta a la aprobación de las migraciones.
-
-**Estado de la documentación:** análisis del controlador, servicio, DTOs, entidades y módulo completado. Pruebas unitarias propias no encontradas. Esquema de base de datos sujeto a aprobación de migraciones.
+**Estado:** esta página describe el contrato declarado en la PR #143, aún no integrado en `develop`. Los controladores de referencia en `develop` son estructura inicial. La PR #115 está integrada; el despliegue de sus migraciones no está confirmado.

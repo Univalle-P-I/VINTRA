@@ -5,63 +5,56 @@
 **Ruta base:** `/api/v1/assignments`
 **Última revisión:** 13 de noviembre de 2026
 
+> **Estado del contrato:** la PR abierta #144 declara únicamente `GET /assignments`, `GET /assignments/:id` y `POST /assignments`, con los roles `ADMIN` y `OPERATOR`. No declara `/assignments/me` ni `PATCH /:id`. La implementación sigue pendiente de integración en `develop`; los detalles anteriores que no coincidan con ese alcance se identifican abajo como propuestas previas. El contrato común sigue pendiente (issue #66); la PR #104 se cerró sin integrar.
+
 ---
 
 ## 1. Objetivo
 
 Documentar los endpoints del módulo de asignaciones de VINTRA, encargado de relacionar conductores, vehículos y programaciones de microrutas para organizar las operaciones de recolección.
 
-El módulo permite crear, consultar, listar y actualizar asignaciones, así como consultar las asignaciones correspondientes al conductor autenticado.
+La PR #144 permite crear, consultar y listar asignaciones. Las consultas y actualizaciones adicionales que aparecen en la propuesta anterior no forman parte del contrato declarado en esa PR.
 
 ## 2. Alcance
 
-El módulo dispone de cinco endpoints:
+La PR #144 declara tres endpoints:
 
 | Método | Endpoint | Funcionalidad |
 | --- | --- | --- |
-| GET | `/api/v1/assignments` | Listar asignaciones con filtros y paginación. |
-| GET | `/api/v1/assignments/me` | Listar las asignaciones del conductor autenticado. |
+| GET | `/api/v1/assignments` | Listar asignaciones. |
 | GET | `/api/v1/assignments/:id` | Consultar una asignación específica. |
 | POST | `/api/v1/assignments` | Crear una asignación. |
-| PATCH | `/api/v1/assignments/:id` | Actualizar una asignación. |
 
-No se implementa un endpoint DELETE en el controlador revisado.
+La PR no declara endpoints `GET /assignments/me`, `PATCH /assignments/:id` ni `DELETE`.
 
 ## 3. Autenticación y autorización
 
-Todos los endpoints están protegidos mediante:
-
-- `JwtAuthGuard`: verifica la autenticación mediante JWT.
-- `RolesGuard`: comprueba que el usuario tenga el rol autorizado.
-- `@ApiBearerAuth('access-token')`: documenta el uso del token Bearer en Swagger.
+La PR #144 declara los roles que se indican abajo, pero el contrato común de autenticación no está aprobado. No se debe presentar aquí un requisito de Bearer/JWT como decisión común vigente.
 
 ### 3.1. Roles autorizados
 
-| Endpoint | ADMIN | OPERATIONS_MANAGER | DRIVER |
-| --- | :---: | :---: | :---: |
-| GET `/assignments` | Sí | Sí | No |
-| GET `/assignments/me` | No | No | Sí |
-| GET `/assignments/:id` | Sí | Sí | No |
-| POST `/assignments` | Sí | Sí | No |
-| PATCH `/assignments/:id` | Sí | Sí | No |
+| Endpoint | ADMIN | OPERATOR |
+| --- | :---: | :---: |
+| GET `/assignments` | Sí | Sí |
+| GET `/assignments/:id` | Sí | Sí |
+| POST `/assignments` | Sí | Sí |
 
-### 3.2. Encabezados
+### 3.2. Cuerpo declarado para crear una asignación
 
-Para todas las solicitudes:
+La PR #144 declara el siguiente cuerpo para `POST /api/v1/assignments`:
 
-```http
-Authorization: Bearer <token>
+```json
+{
+  "programacionId": "uuid-programacion",
+  "conductorId": "uuid-conductor",
+  "vehiculoId": "uuid-vehiculo",
+  "fecha": "2026-11-13"
+}
 ```
 
-Para solicitudes POST y PATCH con cuerpo JSON:
+## 4. Detalle del contrato anterior (propuesta no incluida en la PR #144)
 
-```http
-Content-Type: application/json
-```
-
-No se identificaron encabezados personalizados adicionales en el controlador.
-
-## 4. Endpoints
+> Los detalles que siguen describen un contrato previo. No deben interpretarse como endpoints, filtros, payloads, autenticación ni permisos implementados por la PR #144.
 
 ### 4.1. Listar asignaciones
 
@@ -153,7 +146,7 @@ Los filtros de fecha son límites independientes; no implementan una búsqueda d
 | 401 | JWT ausente, inválido o revocado. |
 | 403 | Rol no autorizado. |
 
-### 4.2. Listar asignaciones del conductor autenticado
+### 4.2. Listar asignaciones del conductor autenticado (propuesta no incluida en la PR #144)
 
 **Método:** GET
 **Ruta:** `/api/v1/assignments/me`
@@ -343,7 +336,7 @@ El servicio no realiza una comparación explícita entre `scheduledStartAt` y `s
 
 Esta validación depende de que la restricción correspondiente exista efectivamente en la base de datos.
 
-### 4.5. Actualizar una asignación
+### 4.5. Actualizar una asignación (propuesta no incluida en la PR #144)
 
 **Método:** PATCH
 **Ruta:** `/api/v1/assignments/:id`
@@ -633,7 +626,7 @@ npm test -- --runInBand src/asignaciones/asignaciones.service.spec.ts
 
 10. **Auditoría:** debe verificarse el comportamiento de los triggers y registros de auditoría una vez aprobadas las migraciones.
 
-11. **Migraciones:** las migraciones del PR #115 continúan pendientes de aprobación. La entidad y las restricciones descritas son referencias de desarrollo, no confirmación de que estén aplicadas en la base de datos compartida.
+11. **Migraciones:** la PR #115 ya está integrada en `develop`. La integración de sus archivos no confirma que las migraciones estén ejecutadas ni que el esquema esté desplegado en una base compartida.
 
 ## 11. Archivos de referencia
 

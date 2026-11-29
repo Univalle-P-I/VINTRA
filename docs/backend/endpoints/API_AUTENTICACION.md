@@ -458,7 +458,7 @@ src/
 - Los cambios futuros en recuperación de contraseña y validación de correo requieren implementar y probar sus respectivos servicios y controladores.
 - Las pruebas unitarias aprobadas no reemplazan las pruebas de integración con una base de datos real.
 
-**Nota sobre el esquema de base de datos:** las entidades y sus restricciones representan la estructura definida en el código revisado. Las migraciones relacionadas continúan pendientes de aprobación; por tanto, no se debe asumir que el esquema está desplegado o confirmado en una base de datos compartida.
+**Nota sobre el esquema de base de datos:** las entidades y sus restricciones representan la estructura definida en el código revisado. La PR #115, que incorporó migraciones de referencia, ya está integrada en `develop`; esto no confirma que se hayan ejecutado ni que el esquema esté desplegado en una base de datos compartida.
 
 ---
 

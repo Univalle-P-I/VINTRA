@@ -606,11 +606,11 @@ Durante la revisión del código se identificaron los siguientes puntos que conv
 
 ## 13. Consideraciones sobre la base de datos
 
-La documentación de las entidades refleja la estructura declarada en el código fuente, no el DDL propuesto en el PR #115.
+La documentación de las entidades refleja la estructura declarada en el código fuente, que difiere del DDL integrado mediante la PR #115.
 
 **Diferencia crítica:** el código declara las tablas `user_account` y `user_data` en una relación uno a uno. La migración `001_create_user_account.sql` del PR #115, en cambio, almacena `first_name`, `last_name`, `email` y `phone` dentro de `user_account` y no crea `user_data`. También difieren las columnas/enum de estado y tipo de documento. El servicio actual consulta y persiste `DatosUsuario`; no debe asumirse que sea compatible con esa migración.
 
-Las migraciones del proyecto continúan pendientes de aprobación. En consecuencia:
+La PR #115 ya está integrada en `develop`; esto no confirma que sus migraciones se hayan ejecutado ni que el esquema esté desplegado. En consecuencia:
 
 - Las entidades sirven como referencia para el desarrollo del backend.
 - Las restricciones declaradas no deben considerarse automáticamente verificadas en una base de datos compartida.

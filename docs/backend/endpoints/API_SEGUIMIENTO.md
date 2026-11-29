@@ -1,18 +1,19 @@
 # API_SEGUIMIENTO.md
 
+> **Estado:** la PR abierta #148 solo prepara la estructura inicial del módulo; no implementa endpoints ni lógica GPS. Todo el contrato y comportamiento descritos a continuación son una **propuesta pendiente**, no funcionalidades disponibles en `develop`. El issue #66 sobre el contrato común de API sigue abierto y la PR #104 se cerró sin integrar. Las rutas, permisos y afirmaciones de pruebas de este borrador no constituyen una decisión aprobada ni evidencia de funcionalidad implementada.
+
 ## 1. Información general
 
 **Módulo:** Seguimiento
 **Entidad principal:** `PosicionVehiculo`
 **Tabla asociada:** `vehicle_position`
-**Ruta base:** `/api/v1/vehicle-positions`
-**Autenticación:** JWT Bearer
-**Autorización:** Control de acceso basado en roles (RBAC).
-**Estado de pruebas unitarias:** 9 aprobadas de 9 ejecutadas.
+**Ruta base propuesta:** `/api/v1/vehicle-positions`
+**Autenticación y autorización:** por definir; no implementadas en la PR #148.
+**Pruebas de endpoints/GPS:** no aplican; la PR #148 no implementa esa funcionalidad.
 
 ### Objetivo
 
-El módulo Seguimiento permite registrar y consultar posiciones geográficas asociadas a las asignaciones de vehículos de VINTRA.
+La propuesta de diseño para Seguimiento permitiría registrar y consultar posiciones geográficas asociadas a las asignaciones de vehículos de VINTRA.
 
 Ofrece dos modalidades de acceso:
 
@@ -25,7 +26,7 @@ Las posiciones se representan mediante geometrías GeoJSON de tipo Point y se al
 
 ## 2. Autenticación y autorización
 
-El controlador utiliza:
+El diseño propuesto contempla:
 
 - `JwtAuthGuard`: verifica que la solicitud tenga un JWT válido.
 - `RolesGuard`: verifica que el usuario tenga el rol requerido.
@@ -33,7 +34,7 @@ El controlador utiliza:
 - `@UsuarioAutenticado()`: obtiene la información del usuario autenticado.
 - `@Ip()`: obtiene la dirección IP de la solicitud.
 
-Todos los endpoints requieren autenticación.
+El uso de autenticación y autorización sigue pendiente de decisión; esta matriz no describe permisos implementados.
 
 ### Matriz de permisos
 
@@ -457,32 +458,11 @@ Estas observaciones describen el código inspeccionado y no implican que otras c
 
 ---
 
-## 11. Pruebas unitarias
+## 11. Pruebas unitarias (propuesta no implementada)
 
-**Archivo:** `src/seguimiento/seguimiento.service.spec.ts`
+La PR #148 no implementa endpoints ni lógica GPS y, por tanto, no valida este contrato propuesto. Los resultados de pruebas que aparecían en versiones anteriores de este documento no se presentan como evidencia de la PR ni de funcionalidad disponible.
 
-**Framework:** Jest.
-
-**Comando ejecutado:**
-
-```bash
-npm test -- --runInBand src/seguimiento/seguimiento.service.spec.ts
-```
-
-### Resultado obtenido
-
-| Indicador | Resultado |
-| --- | ---: |
-| Suites ejecutadas | 1 |
-| Suites aprobadas | 1 |
-| Pruebas ejecutadas | 9 |
-| Pruebas aprobadas | 9 |
-| Pruebas fallidas | 0 |
-| Tiempo | 4.112 segundos |
-
-**Estado:** Todas las pruebas unitarias ejecutadas fueron aprobadas.
-
-### Escenarios cubiertos
+### Escenarios que deberá cubrir una futura implementación
 
 **Consulta (`listar`):**
 
@@ -514,9 +494,9 @@ Por tanto, verifican la lógica del servicio, pero no demuestran por sí solas:
 
 ## 12. Consideraciones sobre la base de datos
 
-Las entidades y sus restricciones representan la estructura esperada por el backend.
+Las entidades y sus restricciones aquí descritas son parte de la propuesta, no del estado implementado en la PR #148.
 
-Las migraciones de VINTRA continúan pendientes de aprobación y no deben considerarse desplegadas ni definitivas.
+La PR #115, que incorporó el DER, el diccionario y las migraciones de referencia, ya está integrada en `develop`. Esto no demuestra que esas migraciones se hayan ejecutado ni que el esquema esté desplegado en una base de datos compartida.
 
 La configuración `synchronize: false` debe mantenerse.
 

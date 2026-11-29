@@ -1,74 +1,51 @@
 # Documentación de API – Módulo Personal (Conductores)
 
+> **Estado del contrato:** las rutas descritas se alinean con la PR abierta #143 y aún no están disponibles en `develop`; el controlador presente en la rama de referencia es solo estructura inicial. Esa PR no incorpora autenticación ni autorización, por lo que las reglas de JWT y roles no se deben presentar como implementadas. El contrato común sigue pendiente (issue #66); la PR #104 se cerró sin integrar.
+
 ## 1. Descripción general
 
-El módulo `personal` gestiona los registros de conductores de VINTRA. Permite consultar el listado de conductores, consultar un conductor específico, consultar el perfil propio del conductor autenticado, registrar nuevos conductores y actualizar su información.
+El contrato de la PR #143 contempla CRUD de conductores y de integrantes de cuadrilla. No declara una consulta de perfil propio (`/me`).
 
-La gestión de conductores está relacionada con los módulos de usuarios, cuadrillas y autenticación.
+Al registrar un conductor, el cliente proporciona `userAccountId` para asociarlo a una cuenta existente. La PR no crea una cuenta de usuario ni asigna roles.
 
-Cuando se registra un conductor, el sistema también crea sus datos personales y su cuenta mediante `UsuariosService`, asignándole automáticamente el rol `DRIVER`.
+**Rutas declaradas en la PR #143:**
 
-**Ruta base:**
-
-`/api/v1/personal/conductores`
-
-**Archivos principales:**
-
-- `src/personal/personal.controller.ts`
-- `src/personal/personal.service.ts`
-- `src/personal/personal.module.ts`
-- `src/personal/dto/crear-conductor.dto.ts`
-- `src/personal/dto/actualizar-conductor.dto.ts`
-- `src/personal/entidades/conductor.entity.ts`
-- `src/personal/personal.service.spec.ts`
+- Conductores: `/api/v1/personal/drivers`
+- Integrantes de cuadrilla: `/api/v1/personal/crew-members`
 
 ## 2. Seguridad y control de acceso
 
-El controlador aplica globalmente:
+La PR #143 no incorpora autenticación ni autorización. No se requiere `Authorization` según esa implementación; cualquier esquema de seguridad queda pendiente de una decisión aprobada.
 
-- `JwtAuthGuard`: valida el token JWT y la sesión del usuario.
-- `RolesGuard`: verifica que el usuario tenga uno de los roles autorizados.
-
-Todos los endpoints requieren autenticación mediante Bearer Token.
-
-| Rol | Permisos |
-| --- | --- |
-| ADMIN | Listar, consultar, registrar y actualizar conductores. |
-| OPERATIONS_MANAGER | Listar, consultar, registrar y actualizar conductores. |
-| DRIVER | Consultar únicamente su propio perfil mediante `/me`. |
-
-Los demás roles no tienen acceso a las operaciones de este controlador.
-
-Las respuestas documentadas para errores de seguridad son:
-
-- `401 Unauthorized`: JWT ausente, inválido o revocado.
-- `403 Forbidden`: el rol del usuario no permite la operación.
+La PR #143 no declara roles ni restricciones de acceso.
 
 ## 3. Endpoints disponibles
 
 | Método | Ruta | Roles | Descripción |
 | --- | --- | --- | --- |
-| GET | `/api/v1/personal/conductores` | ADMIN, OPERATIONS_MANAGER | Lista los conductores. |
-| GET | `/api/v1/personal/conductores/me` | DRIVER | Consulta el perfil propio. |
-| GET | `/api/v1/personal/conductores/:id` | ADMIN, OPERATIONS_MANAGER | Consulta un conductor por UUID. |
-| POST | `/api/v1/personal/conductores` | ADMIN, OPERATIONS_MANAGER | Registra un conductor. |
-| PATCH | `/api/v1/personal/conductores/:id` | ADMIN, OPERATIONS_MANAGER | Actualiza un conductor. |
+| GET | `/api/v1/personal/drivers` | No definidos | Lista los conductores. |
+| GET | `/api/v1/personal/drivers/:id` | No definidos | Consulta un conductor por UUID. |
+| POST | `/api/v1/personal/drivers` | No definidos | Registra un conductor. |
+| PATCH | `/api/v1/personal/drivers/:id` | No definidos | Actualiza un conductor. |
+| DELETE | `/api/v1/personal/drivers/:id` | No definidos | Desactiva un conductor (baja lógica). |
 
-No se encontró un endpoint DELETE en el controlador.
+La consulta `/me` no está declarada en la PR #143. La PR también define CRUD para integrantes bajo `/api/v1/personal/crew-members`; su detalle se documenta en [API_CUADRILLAS.md](API_CUADRILLAS.md).
 
 ---
 
-## 4. Detalle de los endpoints
+## 4. Contrato anterior (propuesta no incluida en la PR #143)
+
+> Las secciones 4–10 describen un contrato anterior. Sus rutas, payloads, respuestas, modelo y lógica no deben atribuirse a la PR #143 ni presentarse como el contrato implementado por ella.
 
 ### 4.1. Listar conductores
 
 **Método:** GET
 
-**Ruta:** `/api/v1/personal/conductores`
+**Ruta:** `/api/v1/personal/drivers`
 
-**Autenticación:** JWT obligatorio.
+**Autenticación:** no implementada en la PR #143.
 
-**Roles:** ADMIN, OPERATIONS_MANAGER.
+**Roles:** no definidos en la PR #143.
 
 **Propósito:**
 
@@ -80,7 +57,7 @@ No recibe parámetros de ruta ni query parameters.
 
 **Headers:**
 
-`Authorization: Bearer <accessToken>`
+No se define un encabezado `Authorization` en la PR #143.
 
 **Body:**
 
@@ -121,15 +98,17 @@ Cada elemento contiene:
 - 401: usuario no autenticado.
 - 403: rol no autorizado.
 
-### 4.2. Consultar perfil propio
+### 4.2. Consulta de perfil propio (propuesta no incluida en la PR #143)
+
+> Esta operación no forma parte del contrato declarado en la PR #143. La ruta y el comportamiento que siguen son una propuesta previa, no un endpoint disponible ni confirmado.
 
 **Método:** GET
 
-**Ruta:** `/api/v1/personal/conductores/me`
+**Ruta:** `/api/v1/personal/drivers/me`
 
-**Autenticación:** JWT obligatorio.
+**Autenticación:** no definida; esta ruta no está incluida en la PR #143.
 
-**Roles:** DRIVER.
+**Roles:** no definidos.
 
 **Propósito:**
 
@@ -141,7 +120,7 @@ No recibe parámetros de ruta ni query parameters.
 
 **Headers:**
 
-`Authorization: Bearer <accessToken>`
+No se ha definido un encabezado `Authorization` para esta propuesta.
 
 **Body:**
 
@@ -171,11 +150,11 @@ No requiere.
 
 **Método:** GET
 
-**Ruta:** `/api/v1/personal/conductores/:id`
+**Ruta:** `/api/v1/personal/drivers/:id`
 
-**Autenticación:** JWT obligatorio.
+**Autenticación:** no implementada en la PR #143.
 
-**Roles:** ADMIN, OPERATIONS_MANAGER.
+**Roles:** no definidos en la PR #143.
 
 **Parámetro de ruta:**
 
@@ -185,7 +164,7 @@ No requiere.
 
 **Headers:**
 
-`Authorization: Bearer <accessToken>`
+No se define un encabezado `Authorization` en la PR #143.
 
 **Body:**
 
@@ -209,11 +188,11 @@ No requiere.
 
 **Método:** POST
 
-**Ruta:** `/api/v1/personal/conductores`
+**Ruta:** `/api/v1/personal/drivers`
 
-**Autenticación:** JWT obligatorio.
+**Autenticación:** no implementada en la PR #143.
 
-**Roles:** ADMIN, OPERATIONS_MANAGER.
+**Roles:** no definidos en la PR #143.
 
 **Propósito:**
 
@@ -221,7 +200,7 @@ Registrar un conductor creando sus datos personales, su cuenta de acceso y su vi
 
 **Headers:**
 
-`Authorization: Bearer <accessToken>`
+No se define un encabezado `Authorization` en la PR #143.
 
 `Content-Type: application/json`
 
@@ -277,11 +256,11 @@ Devuelve los datos públicos del conductor creado.
 
 **Método:** PATCH
 
-**Ruta:** `/api/v1/personal/conductores/:id`
+**Ruta:** `/api/v1/personal/drivers/:id`
 
-**Autenticación:** JWT obligatorio.
+**Autenticación:** no implementada en la PR #143.
 
-**Roles:** ADMIN, OPERATIONS_MANAGER.
+**Roles:** no definidos en la PR #143.
 
 **Parámetro de ruta:**
 
@@ -291,7 +270,7 @@ Devuelve los datos públicos del conductor creado.
 
 **Headers:**
 
-`Authorization: Bearer <accessToken>`
+No se define un encabezado `Authorization` en la PR #143.
 
 `Content-Type: application/json`
 
@@ -374,7 +353,7 @@ Si no existe una cuadrilla asociada, `crewId` se devuelve como `null`.
 
 **Tabla:** `driver`
 
-**Diferencia crítica con la migración propuesta:** esta entidad y este mapeo reflejan el código TypeORM, que utiliza `driver.user_data_id` y la relación `DatosUsuario`. En cambio, `016_create_driver.sql` del PR #115 define `driver.user_account_id` como FK a `user_account`; además, ese PR no crea una tabla `user_data`. El esquema del código y la migración no son intercambiables ni compatibles sin una decisión y un cambio coordinado. El PR sigue pendiente de aprobación.
+**Diferencia crítica con las migraciones integradas:** esta entidad y este mapeo reflejan el código TypeORM, que utiliza `driver.user_data_id` y la relación `DatosUsuario`. En cambio, `016_create_driver.sql` de la PR #115 define `driver.user_account_id` como FK a `user_account`; además, esa PR no crea una tabla `user_data`. El esquema del código y la migración no son intercambiables ni compatibles sin una decisión y un cambio coordinado. La integración de la PR #115 en `develop` no demuestra que el esquema se haya desplegado.
 
 | Propiedad | Columna | Tipo / comportamiento |
 | --- | --- | --- |
@@ -407,7 +386,7 @@ Si no existe una cuadrilla asociada, `crewId` se devuelve como `null`.
 
 **Estado del esquema:**
 
-La entidad representa el modelo actualmente esperado por el código, no el DDL propuesto en el PR #115. En particular, el nombre de la FK y la tabla referenciada difieren como se indica arriba. Las migraciones continúan pendientes de aprobación; no debe asumirse que este mapeo funcionará con ellas ni que esté desplegado en una base compartida.
+La entidad representa el modelo esperado por el código, no el DDL integrado mediante la PR #115. En particular, el nombre de la FK y la tabla referenciada difieren como se indica arriba. No debe asumirse que este mapeo funcionará con las migraciones ni que estas estén desplegadas en una base compartida.
 
 ## 7. Auditoría
 
@@ -481,7 +460,7 @@ No se identificó un archivo de pruebas específico del controlador dentro de lo
 
 ## 10. Observaciones y aspectos pendientes
 
-1. No existe un endpoint DELETE para conductores en el controlador revisado.
+1. La PR #143 sí declara `DELETE /personal/drivers/:id` como baja lógica; no se documenta un borrado físico.
 2. El listado no filtra explícitamente los conductores inactivos.
 3. La desactivación no establece automáticamente `ended_at`.
 4. El DTO de actualización admite un objeto vacío.
@@ -490,38 +469,14 @@ No se identificó un archivo de pruebas específico del controlador dentro de lo
 7. Debe verificarse la coherencia de las restricciones de unicidad y relaciones cuando las migraciones sean aprobadas.
 8. No se encontraron en este módulo operaciones para modificar el tipo o número de documento ni la contraseña del conductor.
 
-## 11. Cambios propuestos pendientes de integración
+## 11. Estado de integración
 
-Los siguientes endpoints fueron reportados como parte de cambios desarrollados por el equipo en una Pull Request que todavía se encuentra pendiente de aprobación e integración.
-
-Por lo tanto, se registran como propuestas y no como funcionalidades confirmadas en la rama de código utilizada como referencia para esta documentación.
-
-| Método | Ruta propuesta | Propósito |
-| --- | --- | --- |
-| DELETE | `/api/v1/personal/drivers/:id` | Eliminar o desactivar un conductor, según el comportamiento definitivo de la implementación. |
-| DELETE | `/api/v1/personal/crew-members/:id` | Eliminar o desactivar un integrante de cuadrilla. |
-| GET | `/api/v1/personal/crew-members/:id` | Consultar un integrante de cuadrilla por su identificador. |
-| DELETE | `/api/v1/cuadrillas/:id` | Eliminar o desactivar una cuadrilla. |
-
-**Estado:** pendiente de revisión, aprobación e integración de la Pull Request.
-
-### Aspectos pendientes de verificar
-
-- Rutas y prefijos definitivos en los controladores.
-- Roles autorizados para cada operación.
-- Validación del identificador y respuestas HTTP.
-- Si las operaciones DELETE realizan eliminación física o desactivación lógica.
-- Reglas de integridad referencial y restricciones relacionadas con conductores, integrantes y cuadrillas.
-- Contratos de respuesta y errores específicos.
-
-Una vez integrada la Pull Request, se deberá contrastar esta sección con los controladores, servicios, DTO y entidades definitivos para actualizar la documentación principal.
+La PR #143 declara CRUD de conductores e integrantes, incluyendo bajas lógicas. Sigue pendiente de integración en `develop`. No se especifican autenticación ni permisos; esos aspectos requieren una decisión aprobada.
 
 ## 12. Conclusión
 
-El módulo `personal` implementa la gestión de conductores mediante cinco endpoints protegidos por JWT y control de roles.
+La PR #143 declara CRUD de conductores y miembros de cuadrilla bajo `/personal/drivers` y `/personal/crew-members`, sin autenticación ni permisos. Esa implementación sigue pendiente de integración en `develop`.
 
-Su operación de creación integra la gestión de usuarios, la asignación del rol `DRIVER`, la vinculación opcional a una cuadrilla y el contexto de auditoría.
+El registro de conductores recibe un `userAccountId` de una cuenta existente. La PR no crea cuentas, asigna roles ni implementa autenticación.
 
-La actualización permite modificar parcialmente los datos personales, la cuadrilla y el estado del conductor.
-
-El módulo cuenta con 14 pruebas unitarias aprobadas. Sin embargo, la integración con la base de datos y el despliegue de las restricciones del esquema deben verificarse por separado, teniendo en cuenta que las migraciones siguen pendientes de aprobación.
+La PR incluye pruebas para sus endpoints; esta documentación no afirma que se hayan ejecutado en esta revisión. La migración de referencia de la PR #115 está integrada en `develop`, pero eso no confirma que el esquema esté desplegado en una base de datos.

@@ -3,37 +3,37 @@
 
 **Proyecto:** VINTRA – Sistema de gestión de recolección de residuos sólidos
 **Módulo:** Turnos y horarios
-**Ubicación:** `backend/src/turnos/`
-**Estado:** Endpoints y lógica del servicio documentados a partir del código inspeccionado. Las pruebas unitarias cuentan con resultados reportados previamente. La integración con la base de datos está pendiente de validación.
+**Ubicación propuesta:** `backend/src/turnos/`
+**Estado:** Se conserva este borrador de contrato, pero no hay un módulo Turnos en `develop` ni una PR abierta que respalde estos endpoints. El contrato sigue **por definir**; lo que sigue no debe presentarse como funcionalidad implementada ni como propuesta aprobada. El issue #66 sobre el contrato común de API sigue abierto y la PR #104 se cerró sin integrar.
 
 ---
 
 ## 1. Descripción general
 
-El módulo de Turnos administra los horarios de operación y su asociación con las microrutas del sistema VINTRA.
+Este borrador propone administrar horarios de operación y asociarlos con microrutas.
 
 Su responsabilidad se divide en dos recursos:
 
 - **Horarios (`schedule`):** permite registrar, consultar, listar, actualizar y activar o desactivar horarios.
 - **Asociaciones microruta-horario (`microroute_schedule`):** permite asociar un horario a una microruta para un día de la semana, consultar las asociaciones y modificar su día o estado.
 
-El módulo facilita la organización de la programación operativa de las microrutas de recolección.
+La propuesta facilitaría la organización de la programación operativa de las microrutas de recolección.
 
-La documentación describe el comportamiento identificado en los controladores, servicios, DTO y entidades del backend. Las restricciones declaradas en las entidades representan el mapeo previsto por el código y no constituyen evidencia de que el esquema físico de PostgreSQL esté desplegado.
+Las rutas, comportamientos, DTO y entidades descritos son contenido de diseño conservado de una versión anterior. No se verificaron contra una implementación de Turnos ni contra una decisión aprobada.
 
 ## 2. Seguridad y autorización
 
-Todos los endpoints del controlador utilizan autenticación JWT y control de roles mediante:
+El diseño anterior contemplaba autenticación JWT y control de roles mediante:
 
 - `JwtAuthGuard`
 - `RolesGuard`
 - `@Roles()`
 
-El controlador utiliza el prefijo `api/v1`, por lo que todas las rutas se encuentran bajo `/api/v1`.
+El borrador propone el prefijo `api/v1`, por lo que las rutas descritas usan `/api/v1`.
 
-La documentación Swagger declara autenticación Bearer mediante `access-token`.
+La autenticación Bearer mediante `access-token` es parte de ese borrador, no una decisión aprobada.
 
-### 2.1. Matriz de permisos declarada en el código
+### 2.1. Matriz de permisos del borrador anterior
 
 | Operación | ADMIN | OPERATIONS_MANAGER | DRIVER |
 | --- | :---: | :---: | :---: |
@@ -44,17 +44,17 @@ La documentación Swagger declara autenticación Bearer mediante `access-token`.
 | Crear asociaciones | Sí | Sí | No |
 | Actualizar asociaciones | Sí | Sí | No |
 
-**Importante:** esta matriz representa los roles declarados actualmente en el controlador. No debe interpretarse como una matriz de permisos definitiva aprobada por el equipo.
+**Importante:** esta matriz no representa roles confirmados en un controlador ni permisos aprobados por el equipo.
 
-Las operaciones de escritura reciben el identificador del usuario autenticado y la IP de la solicitud para establecer el contexto de auditoría.
+El borrador también contemplaba recibir el identificador del usuario y la IP para establecer el contexto de auditoría.
 
 ## 3. Inventario de endpoints
 
-El controlador declara siete rutas.
+El borrador conserva siete rutas propuestas, aún sin respaldo en una implementación disponible.
 
 ### 3.1. Administración de horarios
 
-| Método | Endpoint | Descripción | Roles declarados |
+| Método | Endpoint | Descripción | Roles propuestos |
 | --- | --- | --- | --- |
 | GET | `/api/v1/schedules` | Listar horarios con filtros y paginación. | ADMIN, OPERATIONS_MANAGER, DRIVER |
 | GET | `/api/v1/schedules/:id` | Consultar un horario por UUID. | ADMIN, OPERATIONS_MANAGER, DRIVER |
@@ -63,13 +63,13 @@ El controlador declara siete rutas.
 
 ### 3.2. Asociación de horarios con microrutas
 
-| Método | Endpoint | Descripción | Roles declarados |
+| Método | Endpoint | Descripción | Roles propuestos |
 | --- | --- | --- | --- |
 | GET | `/api/v1/microroute-schedules` | Listar asociaciones con filtros. | ADMIN, OPERATIONS_MANAGER, DRIVER |
 | POST | `/api/v1/microroute-schedules` | Asociar un horario a una microruta. | ADMIN, OPERATIONS_MANAGER |
 | PATCH | `/api/v1/microroute-schedules/:id` | Actualizar el día o el estado de una asociación. | ADMIN, OPERATIONS_MANAGER |
 
-No se identificaron endpoints DELETE en este controlador.
+El borrador no incluye endpoints DELETE.
 
 ## 4. Parámetros de consulta y ruta
 
@@ -475,9 +475,9 @@ Los códigos representan los comportamientos identificados en el controlador y e
 
 ## 11. Pruebas unitarias
 
-**Archivo:** `src/turnos/turnos.service.spec.ts`
+**Archivo propuesto:** `src/turnos/turnos.service.spec.ts`
 
-Se identificó una suite de pruebas unitarias para `TurnosService`, implementada con Jest.
+Una versión anterior de este documento reportaba una suite de pruebas unitarias para `TurnosService`, implementada con Jest. No se verificó un módulo Turnos en `develop`.
 
 Las pruebas utilizan repositorios simulados (*mocks*) y un contexto de auditoría simulado. Por tanto, verifican la lógica del servicio sin requerir conexión a PostgreSQL.
 
@@ -489,7 +489,7 @@ Comando registrado en la documentación:
 npm test -- --runInBand src/turnos/turnos.service.spec.ts
 ```
 
-**Resultado reportado de una ejecución anterior:**
+**Resultado registrado en el borrador anterior, no verificado en esta revisión:**
 
 | Indicador | Resultado |
 | --- | ---: |
@@ -500,7 +500,7 @@ npm test -- --runInBand src/turnos/turnos.service.spec.ts
 | Snapshots | 0 |
 | Tiempo de ejecución reportado | 3.103 s |
 
-**Estado:** la documentación registra que las 18 pruebas finalizaron satisfactoriamente en esa ejecución. Este resultado no constituye una nueva ejecución realizada durante la actualización de este documento.
+**Estado:** el borrador registra 18 pruebas aprobadas en una ejecución anterior. Esto no demuestra que exista un módulo Turnos, que estas pruebas estén disponibles ahora ni que se haya validado el contrato propuesto.
 
 ### 11.2. Cobertura funcional identificada
 
@@ -516,7 +516,7 @@ npm test -- --runInBand src/turnos/turnos.service.spec.ts
 
 ### 11.3. Alcance y limitaciones
 
-El resultado reportado demuestra que los casos incluidos en esa suite pasaron en la ejecución indicada.
+Según el registro anterior, los casos incluidos en esa suite pasaron en la ejecución indicada; no se verificó aquí la existencia ni la disponibilidad de esa suite.
 
 Sin embargo, estas son pruebas unitarias, no pruebas de integración con PostgreSQL.
 
@@ -530,7 +530,7 @@ En particular:
 
 Queda como posible ampliación incorporar pruebas específicas de controladores y DTO, así como pruebas de integración cuando el esquema de base de datos correspondiente esté aprobado y exista una base de pruebas autorizada.
 
-## 12. Archivos relacionados
+## 12. Archivos propuestos en el borrador
 
 | Archivo | Responsabilidad |
 | --- | --- |
@@ -549,7 +549,7 @@ Queda como posible ampliación incorporar pruebas específicas de controladores 
 
 ## 13. Observaciones y pendientes
 
-1. **Aprobación del modelo de datos:** el DER, el diccionario y las migraciones de referencia se encuentran en la PR #115, que permanece abierta y sin aprobarse. Las entidades describen el mapeo previsto, pero no demuestran que las restricciones e índices estén desplegados.
+1. **Estado del modelo de datos:** la PR #115, que incorporó el DER, el diccionario y las migraciones de referencia, ya está integrada en `develop`. Esto no demuestra que las migraciones se hayan ejecutado ni que las restricciones e índices estén desplegados.
 2. **Sincronización de esquema:** la configuración del proyecto mantiene `synchronize: false`; no debe modificarse para resolver pruebas ni para anticipar la aprobación del esquema.
 3. **Actualización de fechas:** las entidades declaran `updated_at` con valor predeterminado, pero no utilizan `@UpdateDateColumn()`. Por ello, no se debe asumir que se actualiza automáticamente en cada modificación.
 4. **Rango de consulta:** el DTO de consulta de asociaciones acepta un rango de días más amplio que los DTO de creación y actualización.
@@ -563,4 +563,4 @@ Queda como posible ampliación incorporar pruebas específicas de controladores 
 
 ---
 
-**Conclusión:** El módulo Turnos declara siete endpoints para administrar horarios y asociarlos a microrutas. Su servicio implementa operaciones de consulta, creación y actualización, incluyendo activación y desactivación mediante PATCH. La documentación registra una ejecución anterior de una suite con 18 pruebas unitarias aprobadas. La validación de integración con PostgreSQL y la confirmación del esquema físico permanecen pendientes de aprobación y disponibilidad de la base de datos.
+**Conclusión:** Este documento conserva siete rutas y detalles de diseño como borrador histórico. No acredita que exista un módulo Turnos ni que sus endpoints, roles o lógica estén implementados o aprobados. El contrato queda por definir. La PR #115 está integrada en `develop`, pero el despliegue de sus migraciones en una base de datos no está confirmado.

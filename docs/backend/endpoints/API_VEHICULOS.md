@@ -414,7 +414,7 @@ Los siguientes puntos deben revisarse antes de considerar definitiva esta docume
 6. Confirmar cómo se actualiza automáticamente el campo `updated_at`.
 7. Definir si las capacidades deben tener límites adicionales, además de aceptar valores numéricos no negativos.
 
-**Importante:** Las migraciones del proyecto todavía están pendientes de aprobación. Las entidades y restricciones descritas representan el estado del código revisado, no una confirmación de que el esquema ya esté desplegado en una base de datos.
+**Importante:** La PR #115, que incorporó migraciones de referencia, ya está integrada en `develop`. Las entidades y restricciones descritas no confirman que las migraciones se hayan ejecutado o que el esquema esté desplegado en una base de datos.
 
 ## 11. Archivos de referencia
 

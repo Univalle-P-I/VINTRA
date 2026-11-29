@@ -383,7 +383,7 @@ Las pruebas utilizan repositorios y contexto de auditoría simulados; por tanto,
 ## 10. Consideraciones y pendientes
 
 - La entidad declara restricciones, índices y relaciones que forman parte del diseño previsto.
-- Las migraciones del PR #115 siguen pendientes de aprobación; por ello, no debe asumirse que estas estructuras y restricciones ya están desplegadas en la base de datos compartida.
+- La PR #115, que incorporó las migraciones de referencia, ya está integrada en `develop`; esto no confirma que estas estructuras y restricciones se hayan aplicado o estén desplegadas en la base de datos compartida.
 - La configuración mantiene `synchronize: false`; no se debe activar para intentar reflejar automáticamente la entidad.
 - No se debe ejecutar ni aplicar ninguna migración pendiente sin aprobación del equipo.
 - La advertencia experimental de Node.js observada durante la ejecución de Jest no impidió que las seis pruebas finalizaran correctamente.

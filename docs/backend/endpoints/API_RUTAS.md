@@ -3,7 +3,7 @@
 **Módulo:** Rutas
 **Base URL:** `/api/v1`
 **Última revisión:** 13 de noviembre de 2026
-**Estado:** Documentación basada en la implementación actual del backend. Las migraciones relacionadas continúan pendientes de aprobación.
+**Estado:** El contrato de barrios y macrorutas se alinea con la PR abierta #141 y no debe interpretarse como disponible en `develop` hasta que esa implementación se integre. El contrato común de API sigue pendiente de decisión (issue #66); la PR #104 se cerró sin integrar y no constituye una aprobación. Las migraciones de referencia de la PR #115 ya están integradas en `develop`, pero eso no confirma que se hayan desplegado en una base de datos.
 
 ---
 
@@ -19,25 +19,25 @@ El módulo comprende cuatro recursos:
 
 | Recurso | Descripción |
 | --- | --- |
-| Barrios (`neighborhoods`) | Administración de barrios, comunas y geometrías territoriales. |
-| Macrorutas (`macroroutes`) | Administración de recorridos generales de recolección. |
+| Barrios (`barrios`) | Administración de barrios, comunas y geometrías territoriales. |
+| Macrorutas (`macrorutas`) | Administración de recorridos generales de recolección. |
 | Microrutas (`microroutes`) | Administración de recorridos específicos asociados a una macroruta. |
 | Asociaciones microruta-barrio (`microroute-neighborhoods`) | Relaciona barrios con microrutas y establece el orden de visita. |
 
-El controlador expone 15 endpoints:
+El contrato documentado contempla 15 endpoints según la propuesta de implementación:
 
 - 4 endpoints para barrios.
 - 4 endpoints para macrorutas.
 - 4 endpoints para microrutas.
 - 3 endpoints para asociaciones microruta-barrio.
 
-No se implementan operaciones DELETE en el controlador revisado.
+La PR #141 declara las rutas de barrios bajo `/api/v1/barrios` y las de macrorutas bajo `/api/v1/macrorutas`. No se deben presentar estos endpoints como disponibles en `develop` mientras la PR no esté integrada. No se declaran operaciones DELETE en el contrato revisado.
 
 ## 3. Autenticación y autorización
 
 ### 3.1. Autenticación
 
-El controlador utiliza:
+La propuesta de implementación contempla:
 
 - `JwtAuthGuard`
 - `RolesGuard`
@@ -85,7 +85,7 @@ Los roles utilizados en el módulo son:
 | Crear asociación | Sí | Sí | No |
 | Actualizar asociación | Sí | Sí | No |
 
-La autorización se define mediante `@Roles()` en el controlador y se aplica con los guards globales del propio controlador.
+La autenticación y los permisos descritos en este documento corresponden a la propuesta de la PR #141; no son una decisión común aprobada mientras siga pendiente el issue #66.
 
 ---
 
@@ -96,7 +96,7 @@ La autorización se define mediante `@Roles()` en el controlador y se aplica con
 #### 4.1.1. Listar barrios
 
 **Método:** GET
-**Ruta:** `/api/v1/neighborhoods`
+**Ruta:** `/api/v1/barrios`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER, DRIVER.
@@ -117,7 +117,7 @@ Los filtros de texto se procesan con `ILike`, por lo que la búsqueda no disting
 **Ejemplo:**
 
 ```http
-GET /api/v1/neighborhoods?name=Centro&commune=Comuna%201&page=1&limit=10
+GET /api/v1/barrios?name=Centro&commune=Comuna%201&page=1&limit=10
 ```
 
 **Respuesta esperada:**
@@ -165,7 +165,7 @@ $11. El servicio utiliza `findAndCount()` para obtener registros y cantidad tota
 #### 4.1.2. Consultar barrio por ID
 
 **Método:** GET
-**Ruta:** `/api/v1/neighborhoods/:id`
+**Ruta:** `/api/v1/barrios/:id`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER, DRIVER.
@@ -181,7 +181,7 @@ $11. El servicio utiliza `findAndCount()` para obtener registros y cantidad tota
 **Ejemplo:**
 
 ```http
-GET /api/v1/neighborhoods/550e8400-e29b-41d4-a716-446655440000
+GET /api/v1/barrios/550e8400-e29b-41d4-a716-446655440000
 ```
 
 **Respuesta esperada:**
@@ -219,7 +219,7 @@ GET /api/v1/neighborhoods/550e8400-e29b-41d4-a716-446655440000
 #### 4.1.3. Crear barrio
 
 **Método:** POST
-**Ruta:** `/api/v1/neighborhoods`
+**Ruta:** `/api/v1/barrios`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER.
@@ -272,7 +272,7 @@ GET /api/v1/neighborhoods/550e8400-e29b-41d4-a716-446655440000
 #### 4.1.4. Actualizar barrio
 
 **Método:** PATCH
-**Ruta:** `/api/v1/neighborhoods/:id`
+**Ruta:** `/api/v1/barrios/:id`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER.
@@ -326,7 +326,7 @@ El DTO utiliza `PartialType(CrearBarrioDto)`, por lo que todos los campos de cre
 #### 4.2.1. Listar macrorutas
 
 **Método:** GET
-**Ruta:** `/api/v1/macroroutes`
+**Ruta:** `/api/v1/macrorutas`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER, DRIVER.
@@ -371,7 +371,7 @@ El DTO utiliza `PartialType(CrearBarrioDto)`, por lo que todos los campos de cre
 #### 4.2.2. Consultar macroruta por ID
 
 **Método:** GET
-**Ruta:** `/api/v1/macroroutes/:id`
+**Ruta:** `/api/v1/macrorutas/:id`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER, DRIVER.
@@ -403,7 +403,7 @@ El DTO utiliza `PartialType(CrearBarrioDto)`, por lo que todos los campos de cre
 #### 4.2.3. Crear macroruta
 
 **Método:** POST
-**Ruta:** `/api/v1/macroroutes`
+**Ruta:** `/api/v1/macrorutas`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER.
@@ -455,7 +455,7 @@ El DTO utiliza `PartialType(CrearBarrioDto)`, por lo que todos los campos de cre
 #### 4.2.4. Actualizar macroruta
 
 **Método:** PATCH
-**Ruta:** `/api/v1/macroroutes/:id`
+**Ruta:** `/api/v1/macrorutas/:id`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER.
@@ -1127,7 +1127,7 @@ Estas verificaciones deben realizarse en una etapa posterior, cuando el esquema 
 
 ## 10. Aspectos pendientes de verificación
 
-1. **Migraciones:** las migraciones relacionadas con el esquema continúan pendientes de aprobación. Las entidades representan la referencia actual del modelo, pero no confirman que el esquema esté desplegado.
+1. **Migraciones:** la PR #115, que incorporó migraciones de referencia, ya está integrada en `develop`. Esto no demuestra que las migraciones se hayan ejecutado ni que el esquema esté desplegado.
 
 2. **PostGIS:** comprobar en una base de datos de pruebas aprobada el almacenamiento y recuperación de geometrías `MultiPolygon` y `MultiLineString` con SRID 4326.
 

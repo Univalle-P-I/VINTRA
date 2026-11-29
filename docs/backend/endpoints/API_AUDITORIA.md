@@ -14,7 +14,7 @@ Su propósito es facilitar la trazabilidad de las acciones realizadas por los us
 
 El módulo permite consultar los registros de auditoría mediante endpoints protegidos, con paginación y selección del recurso que se desea consultar.
 
-**Importante:** La implementación del backend está desarrollada, pero la existencia definitiva de las tablas de auditoría y la generación automática de sus registros dependen del esquema y las migraciones que todavía están pendientes de aprobación.
+**Importante:** La implementación del backend está desarrollada, pero la existencia definitiva de las tablas de auditoría y la generación automática de sus registros dependen de que el esquema esté desplegado. La PR #115, que incorporó migraciones de referencia, ya está integrada en `develop`; esto no confirma que se hayan ejecutado.
 
 ## 2. Seguridad y control de acceso
 
@@ -311,7 +311,7 @@ Estas pruebas son unitarias y utilizan un `DataSource` simulado. No comprueban l
 
 ## 11. Pendientes y aspectos por confirmar
 
-Debido a que las migraciones de VINTRA todavía están pendientes de aprobación, deben verificarse los siguientes puntos antes de considerar integrada la funcionalidad completa:
+Aunque la PR #115 está integrada en `develop`, debe verificarse la aplicación del esquema antes de considerar integrada la funcionalidad completa:
 
 - Alinear el recurso `user-data` y su tabla: `user_data_log` no existe en las migraciones del PR #115.
 - Alinear el nombre del ENUM de auditoría (`log_action` en el mapeo TypeORM frente a `audit_action` en las migraciones).
@@ -327,4 +327,4 @@ También se puede considerar como mejora futura incorporar un criterio secundari
 
 ---
 
-**Estado de la documentación:** describe la implementación revisada del backend y diferencia los mecanismos existentes de los elementos de persistencia pendientes de aprobación.
+**Estado de la documentación:** describe la implementación revisada del backend y diferencia los mecanismos existentes de los elementos de persistencia cuyo despliegue no está confirmado.
