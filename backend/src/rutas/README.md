@@ -4,11 +4,8 @@ Módulo de Rutas del backend: creación y consulta de macrorutas, microrutas y
 barrios, y asociación de barrios a una microruta. Implementa
 [#79 (VIN-027)](https://github.com/Univalle-P-I/VINTRA/issues/79).
 
-> **Modelo de datos provisional.** Las entidades siguen el diccionario de
-> `docs/DATABASE_DESIGN.md` y pueden cambiar hasta que se apruebe la
-> [PR #115](https://github.com/Univalle-P-I/VINTRA/pull/115). Las columnas
-> geométricas (`geom`, PostGIS) no están mapeadas: la API no las acepta ni las
-> guarda.
+Las entidades mapean el esquema documentado en `docs/DATABASE_DESIGN.md` y las
+migraciones SQL de `database/migrations/`.
 
 ## Estructura
 
@@ -67,18 +64,37 @@ publica en `/api/docs`.
 
 | Método y ruta | Descripción | Respuestas |
 | --- | --- | --- |
-| `POST /macrorutas` | Crea una macroruta | 201, 400 |
+| `POST /macrorutas` | Crea una macroruta | 201, 400, 409 |
 | `GET /macrorutas` | Lista macrorutas | 200 |
-| `GET /macrorutas/:id` | Detalle de una macroruta | 200, 404 |
-| `POST /microrutas` | Crea una microruta; exige una macroruta existente | 201, 400, 404 |
+| `GET /macrorutas/:id` | Detalle de una macroruta | 200, 400, 404 |
+| `POST /microrutas` | Crea una microruta; exige una macroruta existente | 201, 400, 404, 409 |
 | `GET /microrutas` | Lista microrutas | 200 |
-| `GET /microrutas/:id` | Detalle con macroruta y barrios ordenados por `ordenVisita` | 200, 404 |
+| `GET /microrutas/:id` | Detalle con macroruta y barrios ordenados por `ordenVisita` | 200, 400, 404 |
 | `POST /microrutas/:id/barrios` | Asocia barrios a una microruta y devuelve el detalle | 201, 400, 404, 409 |
 | `GET /barrios` | Lista barrios (solo lectura) | 200 |
-| `GET /barrios/:id` | Detalle de un barrio | 200, 404 |
+| `GET /barrios/:id` | Detalle de un barrio | 200, 400, 404 |
+
+Los `GET` por `:id` responden `400` si el identificador no es un UUID válido.
+Los `POST` de macrorutas y microrutas responden `409` si el `codigo` ya existe.
+
+## Autenticación
+
+Todos los endpoints requieren un token Bearer: `JwtAuthGuard` está registrado
+como guard global y estos controladores no usan `@Public()`. Ningún endpoint
+usa `@Roles()`, por lo que cualquier usuario autenticado puede acceder. La
+política de acceso por rol está pendiente de definición.
 
 Reglas de negocio:
 
+- `nombre` es una cadena no vacía de hasta 120 caracteres.
+- `codigo`, que se guarda en la columna `code`, es una cadena no vacía de hasta
+  30 caracteres. No se aplica una expresión de formato ni normalización. Es
+  único en su tabla; un duplicado responde `409`.
+- Al crear una macroruta o microruta se acepta `geom` como GeoJSON
+  `MultiLineString`: `coordinates` debe contener líneas con al menos dos
+  puntos; cada punto debe tener al menos dos valores numéricos finitos, con
+  longitud entre -180 y 180 y latitud entre -90 y 90. Se almacena como
+  geometría PostGIS con SRID 4326. Una geometría inválida responde `400`.
 - Una microruta requiere una macroruta existente; si no existe, responde `404`
   y no se guarda nada.
 - Al asociar barrios, deben existir la microruta y todos los barrios; si falta
@@ -86,11 +102,17 @@ Reglas de negocio:
 - Un barrio repetido en la solicitud responde `400`, y uno ya asociado responde
   `409`; en ambos casos no se guarda nada.
 - Un orden de visita repetido en la solicitud responde `400`, y uno ya usado
-  en la microruta responde `409` una vez que exista la restricción en el esquema.
-- Las entradas se validan con DTO: se rechazan propiedades desconocidas (por
-  ejemplo, `geom`) y valores inválidos con `400`.
+  en la microruta responde `409`.
+- Las entradas se validan con DTO: se rechazan propiedades desconocidas y
+  valores inválidos con `400`. `geom` es un campo admitido en los DTO de
+  creación de macroruta y microruta.
 - Los errores usan el formato `statusCode`, `code`, `message`, `details` y
   `requestId`.
+
+Las respuestas de detalle de macroruta incluyen `geom`; los listados no lo
+incluyen. La creación de microruta devuelve la macroruta relacionada y `geom`,
+sin `barrios`. El detalle de microruta y la respuesta al asociar barrios
+incluyen la macroruta, `geom` y los barrios ordenados por `ordenVisita`.
 
 ## Correspondencia con el diccionario de BD
 
@@ -112,10 +134,11 @@ npm test -- --runInBand
 
 ## Pendientes
 
-- Aprobar PR #115 y ajustar entidades (nombres, unicidades, tipos).
-- Migraciones y semillas, a la espera del esquema aprobado (#115).
-- Prueba de integración contra PostgreSQL cuando exista el esquema.
-- Restricción única en BD para (microruta, barrio): la entidad ya la declara; falta la restricción real en el esquema (#115 / VIN-026).
-- Decidir PostGIS y geometrías (#54); `geom` no se acepta ni se guarda.
-- Formato definitivo de errores y paginación (#66).
+- Crear semillas para barrios, macrorutas y microrutas.
+- Agregar pruebas de integración de rutas contra PostgreSQL.
+- Cerrar VIN-014 (#66): definir el formato definitivo de errores, la
+  paginación y cuándo usar `400` frente a `422`.
+- Decidir la política de acceso por rol (`@Roles()`) y si algún endpoint debe
+  ser público (`@Public()`).
+- Documentar el esquema de seguridad Bearer en Swagger.
 - Horarios (`schedule`, `microroute_schedule`) quedan fuera de este alcance.
