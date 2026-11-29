@@ -74,6 +74,9 @@ publica en `/api/docs`.
 | `GET /barrios` | Lista barrios (solo lectura) | 200 |
 | `GET /barrios/:id` | Detalle de un barrio | 200, 400, 404 |
 
+Todos los endpoints también pueden responder `401` si falta un token Bearer
+válido.
+
 Los `GET` por `:id` responden `400` si el identificador no es un UUID válido.
 Los `POST` de macrorutas y microrutas responden `409` si el `codigo` ya existe.
 
@@ -84,17 +87,30 @@ como guard global y estos controladores no usan `@Public()`. Ningún endpoint
 usa `@Roles()`, por lo que cualquier usuario autenticado puede acceder. La
 política de acceso por rol está pendiente de definición.
 
-Reglas de negocio:
+## Reglas de negocio
 
 - `nombre` es una cadena no vacía de hasta 120 caracteres.
-- `codigo`, que se guarda en la columna `code`, es una cadena no vacía de hasta
-  30 caracteres. No se aplica una expresión de formato ni normalización. Es
-  único en su tabla; un duplicado responde `409`.
+- `codigo`, que se guarda en la columna `code`, es obligatorio y debe ser una
+  cadena no vacía de hasta 30 caracteres. No se aplica una expresión de
+  formato ni normalización. Es único en su tabla; un duplicado responde `409`.
 - Al crear una macroruta o microruta se acepta `geom` como GeoJSON
-  `MultiLineString`: `coordinates` debe contener líneas con al menos dos
-  puntos; cada punto debe tener al menos dos valores numéricos finitos, con
-  longitud entre -180 y 180 y latitud entre -90 y 90. Se almacena como
-  geometría PostGIS con SRID 4326. Una geometría inválida responde `400`.
+  `MultiLineString`. Es obligatorio: `coordinates` debe contener líneas con
+  al menos dos puntos; cada punto debe tener al menos dos valores numéricos
+  finitos, con longitud entre -180 y 180 y latitud entre -90 y 90. Se almacena
+  como geometría PostGIS con SRID 4326. Una geometría inválida responde `400`.
+- Ejemplo mínimo de `POST /macrorutas`:
+
+  ```json
+  {
+    "nombre": "Macroruta Norte",
+    "codigo": "MAC-001",
+    "geom": {
+      "type": "MultiLineString",
+      "coordinates": [[[-76.53, 3.45], [-76.52, 3.46]]]
+    }
+  }
+  ```
+
 - Una microruta requiere una macroruta existente; si no existe, responde `404`
   y no se guarda nada.
 - Al asociar barrios, deben existir la microruta y todos los barrios; si falta
@@ -108,6 +124,8 @@ Reglas de negocio:
   creación de macroruta y microruta.
 - Los errores usan el formato `statusCode`, `code`, `message`, `details` y
   `requestId`.
+
+## Forma de las respuestas
 
 Las respuestas de detalle de macroruta incluyen `geom`; los listados no lo
 incluyen. La creación de microruta devuelve la macroruta relacionada y `geom`,
@@ -127,6 +145,9 @@ incluyen la macroruta, `geom` y los barrios ordenados por `ordenVisita`.
 
 Las pruebas unitarias usan repositorios simulados y no requieren base de datos:
 
+La prueba de arranque [main.spec.ts](../../main.spec.ts) aísla `CORS_ORIGIN` y
+`PORT` de las variables del entorno.
+
 ```bash
 cd backend
 npm test -- --runInBand
@@ -141,4 +162,7 @@ npm test -- --runInBand
 - Decidir la política de acceso por rol (`@Roles()`) y si algún endpoint debe
   ser público (`@Public()`).
 - Documentar el esquema de seguridad Bearer en Swagger.
+- Confirmar con BD si `geom` de macroruta debe ser multilínea: el DTO y el
+  esquema actuales usan `MultiLineString`, pero [API_SPECIFICATION.md](../../../docs/API_SPECIFICATION.md)
+  describe la macroruta como geometría de área.
 - Horarios (`schedule`, `microroute_schedule`) quedan fuera de este alcance.
