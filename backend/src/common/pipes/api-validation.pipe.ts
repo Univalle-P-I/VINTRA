@@ -1,15 +1,12 @@
-import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import type { ValidationError } from 'class-validator';
-
-interface ApiErrorDetail {
-  field: string;
-  reason: string;
-}
+import { createApiValidationException } from '../exceptions/api-validation.exception';
+import type { ApiValidationDetail } from '../exceptions/api-validation.exception';
 
 function collectValidationDetails(
   errors: ValidationError[],
   parent = '',
-): ApiErrorDetail[] {
+): ApiValidationDetail[] {
   return errors.flatMap((error) => {
     const field = parent ? `${parent}.${error.property}` : error.property;
     const current = error.constraints
@@ -29,10 +26,6 @@ export function createApiValidationPipe(): ValidationPipe {
     whitelist: true,
     forbidNonWhitelisted: true,
     exceptionFactory: (errors) =>
-      new BadRequestException({
-        code: 'VALIDATION_ERROR',
-        message: 'La solicitud contiene campos no válidos.',
-        details: collectValidationDetails(errors),
-      }),
+      createApiValidationException(collectValidationDetails(errors)),
   });
 }

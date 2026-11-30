@@ -1,11 +1,8 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
+import { createApiValidationException } from '../common/exceptions/api-validation.exception';
 import { translateDatabaseError } from './database-errors';
 import type { CreateCrewMemberDto } from './dto/create-crew-member.dto';
 import type { CreateDriverDto } from './dto/create-driver.dto';
@@ -39,7 +36,9 @@ export class PersonalService {
     const driver = this.driverRepository.create({
       userAccountId: dto.userAccountId,
       crewId: dto.crewId ?? null,
-      ...(dto.startedAt ? { startedAt: parseIsoDateTime(dto.startedAt) } : {}),
+      ...(dto.startedAt
+        ? { startedAt: parseIsoDateTime(dto.startedAt, 'startedAt') }
+        : {}),
     });
     const saved = await this.saveDriver(driver);
     return this.findDriver(saved.id);
@@ -70,18 +69,22 @@ export class PersonalService {
       driver.crewId = dto.crewId;
     }
     if (dto.startedAt !== undefined) {
-      driver.startedAt = parseIsoDateTime(dto.startedAt);
+      driver.startedAt = parseIsoDateTime(dto.startedAt, 'startedAt');
     }
     if (dto.endedAt !== undefined) {
       driver.endedAt =
-        dto.endedAt === null ? null : parseIsoDateTime(dto.endedAt);
+        dto.endedAt === null
+          ? null
+          : parseIsoDateTime(dto.endedAt, 'endedAt');
     }
     if (dto.isActive !== undefined) {
       driver.isActive = dto.isActive;
     }
     if (driver.endedAt && driver.endedAt < driver.startedAt) {
-      throw new BadRequestException(
-        'La fecha de fin no puede ser anterior a la de inicio.',
+      const reason = 'La fecha de fin no puede ser anterior a la de inicio.';
+      throw createApiValidationException(
+        [{ field: 'endedAt', reason }],
+        reason,
       );
     }
     await this.saveDriver(driver);

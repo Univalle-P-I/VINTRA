@@ -1,6 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
 import { buildMessage, ValidateBy } from 'class-validator';
 import type { ValidationOptions } from 'class-validator';
+import { createApiValidationException } from '../../common/exceptions/api-validation.exception';
 
 /**
  * Fecha y hora ISO 8601 completas con zona horaria: `AAAA-MM-DDTHH:MM:SS`,
@@ -44,10 +44,13 @@ export function isIsoDateTimeWithZone(value: unknown): value is string {
 }
 
 /** Convierte a `Date` o responde 400 si el texto no es una fecha válida. */
-export function parseIsoDateTime(value: unknown): Date {
+export function parseIsoDateTime(value: unknown, field = 'date'): Date {
   if (!isIsoDateTimeWithZone(value)) {
-    throw new BadRequestException(
-      'La fecha debe ser ISO 8601 completa con zona horaria, por ejemplo 2026-11-19T08:00:00Z.',
+    const reason =
+      'Debe ser una fecha ISO 8601 completa con zona horaria, por ejemplo 2026-11-19T08:00:00Z.';
+    throw createApiValidationException(
+      [{ field, reason }],
+      `La fecha ${field} no es válida.`,
     );
   }
   return new Date(value);
