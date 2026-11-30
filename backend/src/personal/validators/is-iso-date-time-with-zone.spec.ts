@@ -54,4 +54,22 @@ describe('parseIsoDateTime', () => {
     expect(() => parseIsoDateTime('2026-W47-5')).toThrow(BadRequestException);
     expect(() => parseIsoDateTime(null)).toThrow(BadRequestException);
   });
+
+  it('incluye el campo de la fecha inválida en los detalles del 400', () => {
+    try {
+      parseIsoDateTime('2026-W47-5', 'endedAt');
+      throw new Error('Se esperaba una excepción de validación.');
+    } catch (error) {
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as BadRequestException).getResponse()).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        details: [
+          {
+            field: 'endedAt',
+            reason: expect.stringContaining('ISO 8601'),
+          },
+        ],
+      });
+    }
+  });
 });
