@@ -84,16 +84,17 @@ Las bajas HTTP `DELETE` son bajas lógicas (`isActive: false`), no borrado físi
 
 | Recurso implementado | Operaciones | Entrada/filtros comprobados | Autorización actual |
 | --- | --- | --- | --- |
-| Conductores | `POST/GET /personal/drivers`, `GET/PATCH/DELETE /personal/drivers/:id` | Creación: `userAccountId`, `crewId?`, `startedAt?`. Listado: `isActive?`, `crewId?`. UUID en `:id`. | JWT requerido por guard global; el controlador no declara roles específicos. |
-| Integrantes | `POST/GET /personal/crew-members`, `GET/PATCH/DELETE /personal/crew-members/:id` | Creación: `fullName`, `crewId?`. Listado: `isActive?`, `crewId?`. UUID en `:id`. | JWT requerido por guard global; el controlador no declara roles específicos. |
-| Cuadrillas | `POST/GET /cuadrillas`, `GET/PATCH/DELETE /cuadrillas/:id` | Creación: `name`. Listado: `isActive?`. UUID en `:id`. | JWT requerido por guard global; el controlador no declara roles específicos. |
+| Conductores | `POST/GET /api/v1/personal/drivers`, `GET/PATCH/DELETE /api/v1/personal/drivers/:id` | Creación: `userAccountId`, `crewId?`, `startedAt?`. Listado: `isActive?`, `crewId?`. UUID en `:id`. | JWT requerido por guard global; el controlador no declara roles específicos. |
+| Integrantes | `POST/GET /api/v1/personal/crew-members`, `GET/PATCH/DELETE /api/v1/personal/crew-members/:id` | Creación: `fullName`, `crewId?`. Listado: `isActive?`, `crewId?`. UUID en `:id`. | JWT requerido por guard global; el controlador no declara roles específicos. |
+| Cuadrillas | `POST/GET /api/v1/cuadrillas`, `GET/PATCH/DELETE /api/v1/cuadrillas/:id` | Creación: `name`. Listado: `isActive?`. UUID en `:id`. | JWT requerido por guard global; el controlador no declara roles específicos. |
 | Health | `GET /health`, `GET /health/db` | Sin body. | Público. |
 
-No se configura un prefijo global versionado en `main.ts`. La issue #66 continúa
-siendo referencia para acordar convenciones comunes de versionado, envelope de
-respuesta y formato de errores. En las rutas protegidas, Frontend necesita un
-JWT, pero el flujo HTTP de autenticación no está implementado todavía; esta es
-una dependencia de integración pendiente.
+`main.ts` configura el prefijo global `/api/v1` para las rutas de negocio; por
+eso la matriz y OpenAPI muestran las rutas públicas completas. `/health` y
+`/health/db` permanecen fuera del prefijo. La issue #66 continúa siendo
+referencia para el envelope común de respuesta y el formato de errores. En las
+rutas protegidas, Frontend necesita un JWT, pero el flujo HTTP de autenticación
+no está implementado todavía; esta es una dependencia de integración pendiente.
 
 ## Propuesta de endpoints para pantallas y flujos sin API
 
