@@ -1,6 +1,6 @@
 # Contrato API común de VINTRA
 
-**Estado:** Aprobado como contrato canónico de la versión `1.0.0`  
+**Estado:** Aprobado como contrato canónico de la versión `1.0.0`
 **Issue:** [#66](https://github.com/Univalle-P-I/VINTRA/issues/66) · **OpenAPI:** [`openapi.yaml`](./openapi.yaml)
 
 ## Fuente de verdad y alcance

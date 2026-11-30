@@ -2312,7 +2312,7 @@ components:
           minLength: 6
           maxLength: 6
           pattern: '^[A-Z0-9-]{6}$'
-          description: The request must send the canonical value: exactly six uppercase letters, digits, or hyphens, with no whitespace. The client normalizes user input before sending it.
+          description: "The request must send the canonical value: exactly six uppercase letters, digits, or hyphens, with no whitespace. The client normalizes user input before sending it."
         capacityKg:
           $ref: '#/components/schemas/Capacity'
         capacityYd3:
