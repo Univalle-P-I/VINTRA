@@ -1,13 +1,14 @@
 openapi: 3.1.0
 info:
   title: VINTRA Backend API
-  version: 0.1.0
+  version: 1.0.0
   description: |
-    Draft contract for issue #66. This file distinguishes operations currently
+    Version 1.0.0 contract for issue #66. This file distinguishes operations currently
     implemented in the repository from proposed resources based on the database
     migrations, user stories, and current frontend screens.
-    `info.version` versions this contract document; it does not mean that the
-    running API has a versioned URL prefix.
+    Business routes use the global /api/v1 prefix. Health checks remain outside
+    that prefix for the infrastructure consumer. Proposed operations are not
+    implemented and their authorization still requires team confirmation.
 servers:
   - url: http://localhost:3002
     description: Local backend default from backend/src/main.ts
@@ -94,7 +95,7 @@ paths:
                 status: error
                 database: disconnected
 
-  /personal/drivers:
+  /api/v1/personal/drivers:
     get:
       tags: [Personal]
       operationId: listDrivers
@@ -153,7 +154,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
-  /personal/drivers/{id}:
+  /api/v1/personal/drivers/{id}:
     parameters:
       - $ref: '#/components/parameters/UuidId'
     get:
@@ -221,7 +222,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /personal/crew-members:
+  /api/v1/personal/crew-members:
     get:
       tags: [Personal]
       operationId: listCrewMembers
@@ -279,7 +280,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
-  /personal/crew-members/{id}:
+  /api/v1/personal/crew-members/{id}:
     parameters:
       - $ref: '#/components/parameters/UuidId'
     get:
@@ -348,7 +349,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /cuadrillas:
+  /api/v1/cuadrillas:
     get:
       tags: [Crews]
       operationId: listCrews
@@ -399,7 +400,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
-  /cuadrillas/{id}:
+  /api/v1/cuadrillas/{id}:
     parameters:
       - $ref: '#/components/parameters/UuidId'
     get:
@@ -467,7 +468,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /vehicles:
+  /api/v1/vehicles:
     get:
       tags: [Vehicles]
       operationId: listVehicles
@@ -565,7 +566,7 @@ paths:
         '409':
           $ref: '#/components/responses/ProposedApiError'
 
-  /vehicle-types:
+  /api/v1/vehicle-types:
     get:
       tags: [Vehicles]
       operationId: listVehicleTypes
@@ -590,7 +591,7 @@ paths:
         '401':
           $ref: '#/components/responses/ProposedApiError'
 
-  /vehicles/{vehicleId}:
+  /api/v1/vehicles/{vehicleId}:
     parameters:
       - name: vehicleId
         in: path
@@ -657,7 +658,7 @@ paths:
         '404':
           $ref: '#/components/responses/ProposedApiError'
 
-  /auth/login:
+  /api/v1/auth/login:
     post:
       tags: [Authentication]
       operationId: login
@@ -690,7 +691,7 @@ paths:
         '401':
           $ref: '#/components/responses/ProposedApiError'
 
-  /auth/me:
+  /api/v1/auth/me:
     get:
       tags: [Authentication]
       operationId: getCurrentUser
@@ -706,7 +707,7 @@ paths:
         '401':
           $ref: '#/components/responses/ProposedApiError'
 
-  /auth/refresh:
+  /api/v1/auth/refresh:
     post:
       tags: [Authentication]
       operationId: refreshSession
@@ -732,7 +733,7 @@ paths:
         '401':
           $ref: '#/components/responses/ProposedApiError'
 
-  /auth/logout:
+  /api/v1/auth/logout:
     post:
       tags: [Authentication]
       operationId: logout
@@ -745,7 +746,7 @@ paths:
         '401':
           $ref: '#/components/responses/ProposedApiError'
 
-  /auth/password-reset-requests:
+  /api/v1/auth/password-reset-requests:
     post:
       tags: [Authentication]
       operationId: requestPasswordReset
@@ -775,7 +776,7 @@ paths:
         '400':
           $ref: '#/components/responses/ProposedApiError'
 
-  /auth/password-resets:
+  /api/v1/auth/password-resets:
     post:
       tags: [Authentication]
       operationId: resetPassword
@@ -809,7 +810,7 @@ paths:
         '401':
           $ref: '#/components/responses/ProposedApiError'
 
-  /users:
+  /api/v1/users:
     get:
       tags: [Users]
       operationId: listUsers
@@ -890,7 +891,7 @@ paths:
         '409':
           $ref: '#/components/responses/ProposedApiError'
 
-  /users/{userId}:
+  /api/v1/users/{userId}:
     parameters:
       - name: userId
         in: path
@@ -943,7 +944,7 @@ paths:
         '404':
           $ref: '#/components/responses/ProposedApiError'
 
-  /users/{userId}/profiles:
+  /api/v1/users/{userId}/profiles:
     parameters:
       - name: userId
         in: path
@@ -986,7 +987,7 @@ paths:
         '409':
           $ref: '#/components/responses/ProposedApiError'
 
-  /cuadrillas/{id}/members:
+  /api/v1/cuadrillas/{id}/members:
     put:
       tags: [Crews]
       operationId: replaceCrewMembers
@@ -1024,7 +1025,7 @@ paths:
         '404':
           $ref: '#/components/responses/ProposedApiError'
 
-  /macrorutas:
+  /api/v1/macrorutas:
     get:
       tags: [Routes]
       operationId: listMacroroutes
@@ -1078,7 +1079,7 @@ paths:
         '409':
           $ref: '#/components/responses/ProposedApiError'
 
-  /microrutas:
+  /api/v1/microrutas:
     get:
       tags: [Routes]
       operationId: listMicroroutes
@@ -1135,7 +1136,7 @@ paths:
         '409':
           $ref: '#/components/responses/ProposedApiError'
 
-  /barrios:
+  /api/v1/barrios:
     get:
       tags: [Routes]
       operationId: listNeighborhoods
@@ -1159,7 +1160,7 @@ paths:
         '401':
           $ref: '#/components/responses/ProposedApiError'
 
-  /microrutas/{id}/barrios:
+  /api/v1/microrutas/{id}/barrios:
     parameters:
       - $ref: '#/components/parameters/UuidId'
     get:
@@ -1212,7 +1213,7 @@ paths:
         '409':
           $ref: '#/components/responses/ProposedApiError'
 
-  /schedules:
+  /api/v1/schedules:
     get:
       tags: [Schedules]
       operationId: listSchedules
@@ -1292,7 +1293,7 @@ paths:
         '409':
           $ref: '#/components/responses/ProposedApiError'
 
-  /drivers/{driverId}/availability:
+  /api/v1/drivers/{driverId}/availability:
     parameters:
       - name: driverId
         in: path
@@ -1379,7 +1380,7 @@ paths:
         '404':
           $ref: '#/components/responses/ProposedApiError'
 
-  /assignments:
+  /api/v1/assignments:
     get:
       tags: [Assignments]
       operationId: listAssignments
@@ -1476,7 +1477,7 @@ paths:
         '409':
           $ref: '#/components/responses/ProposedApiError'
 
-  /assignments/me:
+  /api/v1/assignments/me:
     get:
       tags: [Assignments]
       operationId: getMyAssignments
@@ -1505,7 +1506,7 @@ paths:
         '403':
           $ref: '#/components/responses/ProposedApiError'
 
-  /assignments/{assignmentId}:
+  /api/v1/assignments/{assignmentId}:
     parameters:
       - name: assignmentId
         in: path
@@ -1561,7 +1562,7 @@ paths:
         '409':
           $ref: '#/components/responses/ProposedApiError'
 
-  /assignments/{assignmentId}/history:
+  /api/v1/assignments/{assignmentId}/history:
     get:
       tags: [Assignments]
       operationId: getAssignmentHistory
@@ -1591,7 +1592,7 @@ paths:
         '404':
           $ref: '#/components/responses/ProposedApiError'
 
-  /assignments/{assignmentId}/positions:
+  /api/v1/assignments/{assignmentId}/positions:
     parameters:
       - name: assignmentId
         in: path
@@ -1664,7 +1665,7 @@ paths:
         '404':
           $ref: '#/components/responses/ProposedApiError'
 
-  /map-data:
+  /api/v1/map-data:
     get:
       tags: [Routes]
       operationId: getMapData
@@ -1705,7 +1706,7 @@ paths:
         '403':
           $ref: '#/components/responses/ProposedApiError'
 
-  /dashboard/summary:
+  /api/v1/dashboard/summary:
     get:
       tags: [Dashboard]
       operationId: getDashboardSummary
@@ -1750,29 +1751,50 @@ components:
 
   responses:
     BadRequest:
-      description: Request validation or UUID parsing failed; current NestJS error format.
+      description: Invalid DTO value, query parameter or UUID.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/NestException'
+            $ref: '#/components/schemas/ApiError'
     Unauthorized:
-      description: A valid bearer JWT is required; current NestJS error format.
+      description: Authentication is missing, expired or invalid.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/NestException'
+            $ref: '#/components/schemas/ApiError'
     NotFound:
-      description: The requested resource does not exist; current NestJS error format.
+      description: The requested resource does not exist or is not visible.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/NestException'
+            $ref: '#/components/schemas/ApiError'
     ProposedApiError:
-      description: Proposed common error envelope; not returned by current handlers.
+      description: Common error envelope used by implemented and proposed operations.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ProposedApiError'
+            $ref: '#/components/schemas/ApiError'
+
+  headers:
+    RequestId:
+      description: Correlation identifier returned in the body and response header.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._-]{1,128}$'
 
   schemas:
     HealthResponse:
@@ -1814,27 +1836,10 @@ components:
           type: string
           const: disconnected
 
-    NestException:
+    ApiError:
       type: object
-      description: Current NestJS exception shape; validation messages may be an array and the error label may be omitted.
-      required: [statusCode, message]
-      properties:
-        statusCode:
-          type: integer
-          example: 400
-        message:
-          oneOf:
-            - type: string
-            - type: array
-              items:
-                type: string
-        error:
-          type: string
-          example: Bad Request
-
-    ProposedApiError:
-      type: object
-      description: Proposed common error envelope for future handlers; not implemented.
+      description: Common error envelope for business APIs. Health checks retain their dedicated response shapes.
+      additionalProperties: false
       required: [statusCode, code, message, details, requestId]
       properties:
         statusCode:
@@ -1848,7 +1853,7 @@ components:
             - FORBIDDEN
             - NOT_FOUND
             - CONFLICT
-            - DEPENDENCY_UNAVAILABLE
+            - REQUEST_ERROR
             - INTERNAL_ERROR
         message:
           type: string
@@ -1864,7 +1869,9 @@ components:
                 type: string
         requestId:
           type: string
-          description: Correlation identifier; generation/propagation remains to be implemented.
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9._-]{1,128}$'
       example:
         statusCode: 400
         code: VALIDATION_ERROR
