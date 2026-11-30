@@ -2,7 +2,7 @@
 
 ## Estado y convenciones
 
-Contrato propuesto para discutir con frontend y backend. El issue #66 pide cerrar rutas, JSON, errores, validaciones, permisos y OpenAPI. No se debe presentar como API ya implementada. Las PR #47/#49/#50 aún están abiertas; #47 propone NestJS y health checks; deben alinearse sus nombres/rutas con el contrato aprobado.
+Contrato propuesto para discutir con frontend y backend. El issue #66 pide cerrar rutas, JSON, errores, validaciones, permisos y OpenAPI. No se debe presentar como API ya implementada. Las decisiones y cambios asociados a las PR #47/#49/#50 deben contrastarse con el estado actual del repositorio y los acuerdos del equipo. La implementación vigente utiliza NestJS y cuenta con controladores de salud del servicio.
 
 - Prefijo sugerido: `/api/v1`; publicar OpenAPI desde la aplicación y versionar cambios incompatibles.
 - JSON UTF-8. Fechas en ISO 8601 con zona/offset explícito; la zona operativa debe aprobarse. IDs opacos y estables, sin exponer detalles de base.
@@ -44,7 +44,9 @@ Comprueba disponibilidad de la conexión PostgreSQL para readiness. No muestra h
 Respuesta `200`: `{"status":"ok","dependencies":{"database":"ok"}}`.
 Respuesta `503`: `{"status":"error","dependencies":{"database":"unavailable"},"requestId":"..."}`.
 
-La PR #47 propone ambos chequeos. Confirmar la ruta exacta con #66 y mantener el chequeo de DB separado del liveness.
+Nota de implementación: el código de pruebas revisado contempla una respuesta HTTP 500 cuando ocurre un error de conexión a la base de datos. El código 503 se mantiene como respuesta propuesta del contrato y requiere alineación con la implementación y aprobación del equipo.
+
+La implementación vigente cuenta con comprobaciones de salud del servicio y de la conexión a PostgreSQL. Confirmar las rutas definitivas con #66 y mantener el chequeo de DB separado del liveness.
 
 ## Autenticación
 
@@ -141,7 +143,7 @@ Elegir entre `400` y `422` para validación semántica en #66; no emitir ambos i
 - No registrar credenciales, tokens, documentos personales o payloads completos sensibles.
 - OpenAPI debe incluir esquemas, ejemplos inocuos, códigos de error y seguridad por operación.
 - Cambios aditivos compatibles dentro de versión; cambios que rompen clientes requieren migración/versionado anunciado.
-- SonarQube revisa calidad del backend propuesto por PR #47; la cobertura debe importarse desde el pipeline y el quality gate bloquear PR según política aprobada. Sonar no valida que un contrato sea correcto ni sustituye pruebas.
+- El flujo de SonarQube está configurado para analizar el backend. Su ejecución satisfactoria, la importación de cobertura y el cumplimiento del quality gate deben verificarse en el pipeline. SonarQube no valida que un contrato sea correcto ni sustituye las pruebas.
 
 ## Alineación con el diccionario de BD
 
