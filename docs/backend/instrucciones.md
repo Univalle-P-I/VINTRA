@@ -52,15 +52,15 @@ El archivo contiene las siguientes variables de referencia:
 
 | Variable | Valor de referencia | Descripción |
 |---|---|---|
-| POSTGRES_DB | vintra | Nombre de la base de datos |
-| POSTGRES_USER | vintra_user | Usuario de PostgreSQL |
-| POSTGRES_PASSWORD | vintra_password | Contraseña de PostgreSQL |
-| POSTGRES_PORT | 5433 | Puerto publicado en el equipo |
-| DB_HOST | localhost | Dirección de PostgreSQL para ejecución local |
-| DB_PORT | 5433 | Puerto de conexión local |
-| PORT | 3002 | Puerto del backend |
-| CORS_ORIGIN | http://localhost:5173 | Origen permitido para solicitudes del frontend |
-| VITE_API_URL | http://localhost:3002 | Dirección de la API para el frontend |
+| `POSTGRES_DB` | `vintra` | Nombre de la base de datos |
+| `POSTGRES_USER` | `vintra_user` | Usuario de PostgreSQL |
+| `POSTGRES_PASSWORD` | `vintra_password` | Contraseña de PostgreSQL |
+| `POSTGRES_PORT` | `5433` | Puerto publicado en el equipo |
+| `DB_HOST` | `localhost` | Dirección de PostgreSQL para ejecución local |
+| `DB_PORT` | `5433` | Puerto de conexión local |
+| `PORT` | `3002` | Puerto del backend |
+| `CORS_ORIGIN` | `http://localhost:5173` | Origen permitido para solicitudes del frontend |
+| `VITE_API_URL` | `http://localhost:3002` | Dirección de la API para el frontend |
 
 Los valores del archivo `.env.example` son valores de referencia para desarrollo. En otros entornos deben utilizarse las credenciales y configuraciones correspondientes.
 
@@ -212,11 +212,13 @@ Este comando detiene el contenedor sin eliminar el volumen de datos.
 
 ## 12. Referencias
 
+Las siguientes rutas se indican tomando como punto de partida la raíz del repositorio:
+
 - `backend/README.md`
 - `backend/package.json`
 - `backend/Dockerfile`
 - `backend/src/app.module.ts`
 - `.env.example`
 - `docker-compose.yml`
-- docs/backend/GUIA_DE_PRUEBAS.md
-- docs/backend/DATABASE_MAPPING.md
+- `docs/backend/GUIA_DE_PRUEBAS.md`
+- `docs/backend/DATABASE_MAPPING.md`

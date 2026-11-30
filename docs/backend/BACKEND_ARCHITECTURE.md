@@ -25,7 +25,7 @@ El estado descrito corresponde a la rama revisada y no constituye una confirmaci
 | Framework | NestJS | Implementado |
 | Base de datos | PostgreSQL | Configurada |
 | ORM | TypeORM | Implementado |
-| Controlador PostgreSQL | pg | Configurado como dependencia |
+| Controlador PostgreSQL | `pg` | Configurado como dependencia |
 | API | REST sobre HTTP | Estructura inicial |
 | Contenedores | Docker y Docker Compose | Configurados |
 
@@ -157,7 +157,7 @@ Las relaciones declaradas son:
 
 - Una macroruta puede relacionarse con varias microrutas.
 - Una microruta se relaciona con una macroruta.
-- MicrorutaBarrio relaciona microrutas y barrios.
+- `MicrorutaBarrio` relaciona microrutas y barrios.
 - La entidad de asociación contiene el atributo `order_visit`.
 
 Estas correspondencias describen el mapeo TypeORM identificado en el código. No confirman que las tablas físicas estén creadas ni que el modelo haya sido aprobado definitivamente.
@@ -262,7 +262,7 @@ Las decisiones deben mantenerse alineadas con `ARCHITECTURE_DECISIONS.md` y `SEC
 - `GUIA_DE_PRUEBAS.md`: procedimientos de pruebas.
 - `instrucciones.md`: preparación y arranque del backend.
 - `../../backend/src/rutas/README.md`: documentación interna del módulo de rutas.
-- `../../docs/DATABASE_DESIGN.md`: propuesta de diseño de base de datos, pendiente de aprobación.
+- `../DATABASE_DESIGN.md`: propuesta de diseño de base de datos, pendiente de aprobación.
 
 ## 11. Fuentes y límites de la revisión
 

@@ -39,10 +39,10 @@ Por tanto, las entidades registradas no implican que TypeORM cree o actualice au
 
 | Campo en PostgreSQL | Propiedad en TypeScript | Tipo |
 |---|---|---|
-| id | id | UUID |
-| commune | comuna | VARCHAR(100) |
-| name | nombre | VARCHAR(150) |
-| created_at | creadoEn | TIMESTAMPTZ |
+| `id` | `id` | UUID |
+| `commune` | `comuna` | VARCHAR(100) |
+| `name` | `nombre` | VARCHAR(150) |
+| `created_at` | `creadoEn` | TIMESTAMPTZ |
 
 La entidad representa los barrios mediante un identificador UUID, comuna, nombre y fecha de creación.
 
@@ -54,11 +54,11 @@ La entidad representa los barrios mediante un identificador UUID, comuna, nombre
 
 | Campo en PostgreSQL | Propiedad en TypeScript | Tipo |
 |---|---|---|
-| id | id | UUID |
-| name | nombre | VARCHAR(100) |
-| is_active | activo | BOOLEAN |
-| updated_at | actualizadoEn | TIMESTAMPTZ |
-| created_at | creadoEn | TIMESTAMPTZ |
+| `id` | `id` | UUID |
+| `name` | `nombre` | VARCHAR(100) |
+| `is_active` | `activo` | BOOLEAN |
+| `updated_at` | `actualizadoEn` | TIMESTAMPTZ |
+| `created_at` | `creadoEn` | TIMESTAMPTZ |
 
 La entidad representa una macroruta e incluye su nombre, estado de actividad y fechas de creación y actualización.
 
@@ -70,12 +70,12 @@ La entidad representa una macroruta e incluye su nombre, estado de actividad y f
 
 | Campo en PostgreSQL | Propiedad en TypeScript | Tipo |
 |---|---|---|
-| id | id | UUID |
-| macroroute_id | macroruta | Relación con Macroruta |
-| name | nombre | VARCHAR(100) |
-| is_active | activo | BOOLEAN |
-| updated_at | actualizadoEn | TIMESTAMPTZ |
-| created_at | creadoEn | TIMESTAMPTZ |
+| `id` | `id` | UUID |
+| `macroroute_id` | `macroruta` | Relación con Macroruta |
+| `name` | `nombre` | VARCHAR(100) |
+| `is_active` | `activo` | BOOLEAN |
+| `updated_at` | `actualizadoEn` | TIMESTAMPTZ |
+| `created_at` | `creadoEn` | TIMESTAMPTZ |
 
 La entidad establece una relación `ManyToOne` con `Macroruta`, mediante la columna `macroroute_id`. La relación está declarada como obligatoria (`nullable: false`).
 
@@ -87,10 +87,10 @@ La entidad establece una relación `ManyToOne` con `Macroruta`, mediante la colu
 
 | Campo en PostgreSQL | Propiedad en TypeScript | Tipo |
 |---|---|---|
-| id | id | UUID |
-| neighborhood_id | barrio | Relación con Barrio |
-| microroute_id | microruta | Relación con Microruta |
-| order_visit | ordenVisita | INT |
+| `id` | `id` | UUID |
+| `neighborhood_id` | `barrio` | Relación con Barrio |
+| `microroute_id` | `microruta` | Relación con Microruta |
+| `order_visit` | `ordenVisita` | INT |
 
 Esta entidad representa la relación entre microrutas y barrios. Utiliza dos relaciones `ManyToOne`, ambas obligatorias, y registra el orden de visita mediante `order_visit`.
 
@@ -99,8 +99,8 @@ Esta entidad representa la relación entre microrutas y barrios. Utiliza dos rel
 Las relaciones declaradas en las entidades son:
 
 - Una microruta referencia una macroruta mediante `macroroute_id`.
-- Una relación de microruta y barrio referencia una entidad Barrio mediante `neighborhood_id`.
-- Una relación de microruta y barrio referencia una entidad Microruta mediante `microroute_id`.
+- Una relación de microruta y barrio referencia una entidad `Barrio` mediante `neighborhood_id`.
+- Una relación de microruta y barrio referencia una entidad `Microruta` mediante `microroute_id`.
 
 La entidad `MicrorutaBarrio` funciona como entidad intermedia para representar la asociación entre microrutas y barrios, incluyendo el orden de visita.
 
@@ -142,7 +142,7 @@ Estos puntos se registran como diferencias entre el código revisado y la propue
 | Entidad Microruta | Declarada y registrada |
 | Entidad MicrorutaBarrio | Declarada y registrada |
 | Relaciones entre las cuatro entidades | Declaradas en TypeORM |
-| Migraciones en la carpeta database | No encontradas |
+| Migraciones en la carpeta `database` | No encontradas |
 | Esquema físico aprobado | Pendiente de verificar |
 | Resto de entidades del diccionario | Sin implementación identificada en la búsqueda realizada |
 
