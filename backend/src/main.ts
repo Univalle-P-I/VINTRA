@@ -1,6 +1,6 @@
-
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { RequestMethod } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { FiltroExcepciones } from './common/filtro-excepciones';
 import { crearValidationPipe } from './common/validacion';
@@ -8,12 +8,20 @@ import { crearValidationPipe } from './common/validacion';
 export async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  app.setGlobalPrefix('api/v1', { exclude: ['health', 'health/db'] });
+  app.setGlobalPrefix('api/v1', {
+    exclude: [
+      { path: 'health', method: RequestMethod.ALL },
+      { path: 'health/db', method: RequestMethod.ALL },
+      { path: '/', method: RequestMethod.ALL },
+    ],
+  });
   app.useGlobalPipes(crearValidationPipe());
   app.useGlobalFilters(new FiltroExcepciones());
 
   app.enableCors({
     origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+    exposedHeaders: ['X-Request-Id'],
   });
 
   const swaggerConfig = new DocumentBuilder()

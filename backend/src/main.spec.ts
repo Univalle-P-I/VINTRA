@@ -11,8 +11,8 @@ jest.mock('@nestjs/core', () => ({
 describe('inicio de la aplicación', () => {
   const mockApp = {
     enableCors: jest.fn(),
-    listen: jest.fn().mockResolvedValue(undefined),
     setGlobalPrefix: jest.fn(),
+    listen: jest.fn().mockResolvedValue(undefined),
     useGlobalPipes: jest.fn(),
     useGlobalFilters: jest.fn(),
   };
@@ -58,11 +58,17 @@ describe('inicio de la aplicación', () => {
     await bootstrap();
 
     expect(NestFactory.create.mock.calls).toHaveLength(1);
+    expect(mockApp.setGlobalPrefix).toHaveBeenCalledWith('api/v1', {
+      exclude: [
+        { path: 'health', method: expect.any(Number) },
+        { path: 'health/db', method: expect.any(Number) },
+        { path: '/', method: expect.any(Number) },
+      ],
+    });
     expect(mockApp.enableCors).toHaveBeenCalledWith({
       origin: 'http://localhost:5173',
-    });
-    expect(mockApp.setGlobalPrefix).toHaveBeenCalledWith('api/v1', {
-      exclude: ['health', 'health/db'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+      exposedHeaders: ['X-Request-Id'],
     });
     expect(mockApp.useGlobalPipes).toHaveBeenCalledTimes(1);
     expect(mockApp.useGlobalFilters).toHaveBeenCalledTimes(1);

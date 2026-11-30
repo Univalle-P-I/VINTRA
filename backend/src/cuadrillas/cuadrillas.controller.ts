@@ -19,7 +19,8 @@ import { UpdateCrewDto } from './dto/update-crew.dto';
 /**
  * Endpoints de cuadrillas (VIN-024, #76). Rechaza propiedades desconocidas en
  * el cuerpo y en los filtros, según docs/API_SPECIFICATION.md.
- * Sin autenticación ni permisos hasta que se aprueben #54, #70 y #71.
+ * El guard JWT es global; los roles por operación se fijan en docs/openapi.yaml
+ * y deben aplicarse al completar la autorización de este módulo.
  */
 @Controller('cuadrillas')
 @UsePipes(
