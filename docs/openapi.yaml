@@ -1,0 +1,2853 @@
+openapi: 3.1.0
+info:
+  title: VINTRA Backend API
+  version: 0.1.0
+  description: |
+    Draft contract for issue #66. This file distinguishes operations currently
+    implemented in the repository from proposed resources based on the database
+    migrations, user stories, and current frontend screens.
+    `info.version` versions this contract document; it does not mean that the
+    running API has a versioned URL prefix.
+servers:
+  - url: http://localhost:3002
+    description: Local backend default from backend/src/main.ts
+tags:
+  - name: Health
+    description: Implemented public availability checks.
+  - name: Authentication
+    description: Proposed session endpoints; current controller has no handlers.
+  - name: Users
+    description: Proposed account/profile APIs; current controllers have no handlers.
+  - name: Personal
+    description: Implemented driver and crew-member CRUD.
+  - name: Crews
+    description: Implemented crew CRUD.
+  - name: Vehicles
+    description: Proposed contract based on the SQL schema and fleet screen; no vehicle handlers exist yet.
+  - name: Routes
+    description: Proposed route, neighborhood, and map-data APIs; current route controllers have no handlers.
+  - name: Schedules
+    description: Proposed route-schedule APIs; no schedule handlers exist yet.
+  - name: Assignments
+    description: Proposed assignment, history, and tracking APIs; no assignment handlers exist yet.
+  - name: Dashboard
+    description: Proposed aggregate read API for the overview screen.
+security:
+  - bearerAuth: []
+x-vintra-proposed-authorization:
+  status: proposed
+  scope: proposed operations only; this matrix is not enforced by the current API.
+  basis: Frontend navigation capabilities, user stories, and roles present in SQL.
+  roles:
+    ADMIN: Manage administrative catalogs, users, routes, vehicles, crews, and assignments.
+    OP: Read operational catalogs and routes; manage assignments and operations.
+    DRIVER: Read own assignments and submit own vehicle-position updates.
+    PUBLIC: Read route schedules only if the team approves a public experience.
+  pending:
+    - Confirm each operation's permission with the user stories and Backend.
+    - CITIZEN is absent from the SQL user_role enum and must not be used as an API role without a schema decision.
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Check backend process health
+      security: []
+      x-vintra-status: implemented
+      responses:
+        '200':
+          description: The backend process is responding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+                service: vintra-backend
+
+  /health/db:
+    get:
+      tags: [Health]
+      operationId: getDatabaseHealth
+      summary: Check PostgreSQL connectivity
+      security: []
+      x-vintra-status: implemented
+      responses:
+        '200':
+          description: The database query succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseHealthResponse'
+              example:
+                status: ok
+                database: connected
+                time: '2026-11-29T15:00:00.000Z'
+        '500':
+          description: The database query failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseHealthFailure'
+              example:
+                status: error
+                database: disconnected
+
+  /personal/drivers:
+    get:
+      tags: [Personal]
+      operationId: listDrivers
+      summary: List drivers
+      x-vintra-status: implemented
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          description: Defaults to true when omitted.
+          schema:
+            type: boolean
+        - name: crewId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Drivers ordered by creation time and ID; not paginated.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Personal]
+      operationId: createDriver
+      summary: Register a driver
+      x-vintra-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDriver'
+            example:
+              userAccountId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+              crewId: 9132db5c-19db-4359-9f2d-c8f91d5dd163
+              startedAt: '2026-11-29T08:00:00-05:00'
+      responses:
+        '201':
+          description: Driver created. The returned object is the serialized driver entity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /personal/drivers/{id}:
+    parameters:
+      - $ref: '#/components/parameters/UuidId'
+    get:
+      tags: [Personal]
+      operationId: getDriver
+      summary: Get a driver
+      x-vintra-status: implemented
+      responses:
+        '200':
+          description: Driver found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Personal]
+      operationId: updateDriver
+      summary: Update a driver
+      x-vintra-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDriver'
+            example:
+              crewId: null
+              isActive: true
+      responses:
+        '200':
+          description: Updated driver.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Personal]
+      operationId: deactivateDriver
+      summary: Logically deactivate a driver
+      description: Sets isActive to false and returns the updated driver; this is not a physical delete.
+      x-vintra-status: implemented
+      responses:
+        '200':
+          description: Deactivated driver.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /personal/crew-members:
+    get:
+      tags: [Personal]
+      operationId: listCrewMembers
+      summary: List crew members
+      x-vintra-status: implemented
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          description: Defaults to true when omitted.
+          schema:
+            type: boolean
+        - name: crewId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Crew members ordered by creation time and ID; not paginated.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CrewMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Personal]
+      operationId: createCrewMember
+      summary: Register a crew member
+      x-vintra-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCrewMember'
+            example:
+              fullName: Ana María Pérez
+              crewId: 9132db5c-19db-4359-9f2d-c8f91d5dd163
+      responses:
+        '201':
+          description: Crew member created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /personal/crew-members/{id}:
+    parameters:
+      - $ref: '#/components/parameters/UuidId'
+    get:
+      tags: [Personal]
+      operationId: getCrewMember
+      summary: Get a crew member
+      x-vintra-status: implemented
+      responses:
+        '200':
+          description: Crew member found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Personal]
+      operationId: updateCrewMember
+      summary: Update a crew member
+      x-vintra-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCrewMember'
+            example:
+              fullName: Ana María Pérez
+              crewId: null
+              isActive: true
+      responses:
+        '200':
+          description: Updated crew member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Personal]
+      operationId: deactivateCrewMember
+      summary: Logically deactivate a crew member
+      description: Sets isActive to false and returns the updated crew member; this is not a physical delete.
+      x-vintra-status: implemented
+      responses:
+        '200':
+          description: Deactivated crew member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /cuadrillas:
+    get:
+      tags: [Crews]
+      operationId: listCrews
+      summary: List crews
+      x-vintra-status: implemented
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          description: Defaults to true when omitted.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Crews ordered by creation time and ID; not paginated.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Crew'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Crews]
+      operationId: createCrew
+      summary: Create a crew
+      x-vintra-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCrew'
+            example:
+              name: Cuadrilla Norte
+      responses:
+        '201':
+          description: Crew created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Crew'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /cuadrillas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/UuidId'
+    get:
+      tags: [Crews]
+      operationId: getCrew
+      summary: Get a crew
+      x-vintra-status: implemented
+      responses:
+        '200':
+          description: Crew found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Crew'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Crews]
+      operationId: updateCrew
+      summary: Update a crew
+      x-vintra-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCrew'
+            example:
+              name: Cuadrilla Norte
+              isActive: true
+      responses:
+        '200':
+          description: Updated crew.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Crew'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Crews]
+      operationId: deactivateCrew
+      summary: Logically deactivate a crew
+      description: Sets isActive to false and returns the updated crew; this is not a physical delete.
+      x-vintra-status: implemented
+      responses:
+        '200':
+          description: Deactivated crew.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Crew'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /vehicles:
+    get:
+      tags: [Vehicles]
+      operationId: listVehicles
+      summary: List and filter vehicles (proposed)
+      description: |
+        Proposed for the FleetPanel inventory, plate search, status filter,
+        and active/inactive badge. Pagination is not specified; the team must
+        agree on limits before the collection grows.
+      x-vintra-status: proposed
+      parameters:
+        - name: plate
+          in: query
+          required: false
+          description: Case-insensitive partial plate search; normalization policy needs confirmation.
+          schema:
+            type: string
+        - name: vehicleStatus
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/VehicleStatus'
+        - name: vehicleTypeId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Vehicle list; pagination policy remains pending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedVehicle'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+    post:
+      tags: [Vehicles]
+      operationId: createVehicle
+      summary: Create a vehicle (proposed)
+      description: |
+        Proposed contract only. There is no vehicle controller or DTO in the
+        current Backend. Field names derive from the SQL columns and the UI's
+        numeric capacity fields. SQL requires both capacities and allows values
+        >= 0; the FleetPanel currently treats capacities as optional and
+        validates values > 0. Resolve that difference before implementation.
+        Confirm numeric serialization, authorization, catalog provisioning,
+        and route versioning with the teams.
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedCreateVehicle'
+            example:
+              vehicleTypeId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+              vehicleStatus: AVAILABLE
+              plate: ABC123
+              capacityKg: 1250
+              capacityYd3: 7
+              isActive: true
+      responses:
+        '201':
+          description: Proposed response; no implementation exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedVehicle'
+              example:
+                id: f7d4be9e-6cc7-4697-a9b4-ae295a45ae74
+                vehicleTypeId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+                vehicleStatus: AVAILABLE
+                plate: ABC123
+                capacityKg: 1250
+                capacityYd3: 7
+                isActive: true
+                createdAt: '2026-11-29T15:00:00.000Z'
+                updatedAt: '2026-11-29T15:00:00.000Z'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '409':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /vehicle-types:
+    get:
+      tags: [Vehicles]
+      operationId: listVehicleTypes
+      summary: List vehicle types (proposed)
+      description: The FleetPanel currently uses hard-coded display names; this endpoint would load the `vehicle_type` catalog.
+      x-vintra-status: proposed
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Active or all vehicle types, as agreed.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedVehicleType'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /vehicles/{vehicleId}:
+    parameters:
+      - name: vehicleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Vehicles]
+      operationId: getVehicle
+      summary: Get a vehicle (proposed)
+      description: Proposed example response based on the vehicle migration; not implemented.
+      x-vintra-status: proposed
+      responses:
+        '200':
+          description: Proposed vehicle response; no implementation exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedVehicle'
+              example:
+                id: f7d4be9e-6cc7-4697-a9b4-ae295a45ae74
+                vehicleTypeId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+                vehicleStatus: AVAILABLE
+                plate: ABC123
+                capacityKg: 1250
+                capacityYd3: 7
+                isActive: true
+                createdAt: '2026-11-29T15:00:00.000Z'
+                updatedAt: '2026-11-29T15:00:00.000Z'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+    patch:
+      tags: [Vehicles]
+      operationId: updateVehicle
+      summary: Update a vehicle (proposed)
+      description: The current FleetPanel has no edit action; include this only if HU3 requires status or record updates.
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedUpdateVehicle'
+            example:
+              vehicleStatus: MAINTENANCE
+      responses:
+        '200':
+          description: Updated vehicle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedVehicle'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Sign in with email and password (proposed)
+      description: |
+        Based on the existing LoginDto (`email`, `password`). The frontend
+        currently labels the identifier as "Usuario o correo"; document-number
+        login would require an agreed DTO change. The selected UI role must not
+        be trusted as an authorization claim; roles come from `profile`.
+      security: []
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedLogin'
+            example:
+              email: operador@example.org
+              password: 'Example-Password1!'
+      responses:
+        '200':
+          description: Proposed session tokens and authenticated account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedAuthSession'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /auth/me:
+    get:
+      tags: [Authentication]
+      operationId: getCurrentUser
+      summary: Get the authenticated account and roles (proposed)
+      x-vintra-status: proposed
+      responses:
+        '200':
+          description: Account and profile roles resolved by the backend.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedAuthUser'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: refreshSession
+      summary: Rotate session tokens (proposed)
+      description: Requires an approved refresh-token rotation and revocation policy.
+      security: []
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedRefreshRequest'
+      responses:
+        '200':
+          description: Rotated access and refresh tokens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedTokenPair'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      summary: Revoke the current session (proposed)
+      description: Revoke the session associated with the authenticated request.
+      x-vintra-status: proposed
+      responses:
+        '204':
+          description: Session revoked; no response body.
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /auth/password-reset-requests:
+    post:
+      tags: [Authentication]
+      operationId: requestPasswordReset
+      summary: Request a password-reset link (proposed)
+      description: |
+        No recovery form is present in LoginPage. Keep this operation out of
+        the frontend flow until HU and UI scope confirm it. The existing DTO
+        contains ipUser; the client must not choose the request IP, so derive it
+        from the HTTP request.
+      security: []
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '202':
+          description: A generic accepted response that does not disclose whether the account exists.
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /auth/password-resets:
+    post:
+      tags: [Authentication]
+      operationId: resetPassword
+      summary: Reset a password using a single-use token (proposed)
+      description: Based on the existing ResetPwdDto and password_reset_token migration; no controller handler exists.
+      security: []
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, newPassword]
+              properties:
+                token:
+                  type: string
+                  minLength: 1
+                newPassword:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                  format: password
+                  description: Must include uppercase, lowercase, number, and symbol.
+      responses:
+        '204':
+          description: Password changed; no response body.
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: List and filter user accounts (proposed)
+      description: Supports PeoplePanel name/document search and role filtering.
+      x-vintra-status: proposed
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Search by name or document identifier.
+          schema:
+            type: string
+        - name: userRole
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/UserRole'
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: User accounts with their profile role.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedUser'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+    post:
+      tags: [Users]
+      operationId: createUser
+      summary: Create an account and its initial profile (proposed)
+      description: |
+        This aggregates `user_account` and `profile` creation. The current
+        CreateUserDto requires email, firstName, lastName, and phone, while
+        PeoplePanel sends one full name, no email, and an optional phone. Agree
+        field mapping, account activation, and password provisioning first.
+        The user row requires `pwd_hash`; the API must create it server-side
+        through an approved invitation/initial-password workflow.
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedCreateUser'
+            example:
+              documentType: CC
+              documentId: '1234567890'
+              firstName: Ana
+              lastName: Pérez
+              email: ana.perez@example.org
+              phone: '+573001234567'
+              userRole: OP
+              userStatus: ACTIVE
+              isActive: true
+      responses:
+        '201':
+          description: Created account and profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedUser'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '409':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /users/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Users]
+      operationId: getUser
+      summary: Get an account and its profile (proposed)
+      x-vintra-status: proposed
+      responses:
+        '200':
+          description: Account and profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedUser'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+    patch:
+      tags: [Users]
+      operationId: updateUser
+      summary: Update user details or active state (proposed)
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedUpdateUser'
+      responses:
+        '200':
+          description: Updated account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedUser'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /users/{userId}/profiles:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Users]
+      operationId: createUserProfile
+      summary: Assign a profile role to a user (proposed)
+      description: Profile roles are persisted separately in `profile`; map UI roles to ADMIN, OP, or DRIVER.
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userRole]
+              properties:
+                userRole:
+                  $ref: '#/components/schemas/UserRole'
+      responses:
+        '201':
+          description: Profile assigned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedProfile'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+        '409':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /cuadrillas/{id}/members:
+    put:
+      tags: [Crews]
+      operationId: replaceCrewMembers
+      summary: Replace crew membership (proposed; requires schema decision)
+      description: |
+        PeoplePanel selects user account IDs, but PR #115's `crew_member`
+        table stores only `full_name` and `crew_id`, with no account FK. This
+        operation requires a migration (for example a user-account FK or
+        association table) before it can persist the selected members.
+      x-vintra-status: proposed
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedCrewMembership'
+            example:
+              memberAccountIds:
+                - 7cebd576-18dd-4b79-9a0d-3796465e9d76
+      responses:
+        '200':
+          description: Proposed crew membership projection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedCrewMembershipResponse'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /macrorutas:
+    get:
+      tags: [Routes]
+      operationId: listMacroroutes
+      summary: List macroroutes (proposed)
+      x-vintra-status: proposed
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Macroroutes including their required geometry.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedMacroroute'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+    post:
+      tags: [Routes]
+      operationId: createMacroroute
+      summary: Create a macroroute (proposed)
+      description: |
+        The screen currently asks only for a name. SQL also requires a unique
+        code and MULTILINESTRING geometry in SRID 4326; the UI or an approved
+        import/geometry workflow must provide them.
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedCreateMacroroute'
+      responses:
+        '201':
+          description: Created macroroute.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedMacroroute'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '409':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /microrutas:
+    get:
+      tags: [Routes]
+      operationId: listMicroroutes
+      summary: List microroutes (proposed)
+      x-vintra-status: proposed
+      parameters:
+        - name: macrorouteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Microroutes including their required geometry.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedMicroroute'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+    post:
+      tags: [Routes]
+      operationId: createMicroroute
+      summary: Create a microroute (proposed)
+      description: The current form collects name and parent route; SQL also requires a unique code and MULTILINESTRING geometry in SRID 4326.
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedCreateMicroroute'
+      responses:
+        '201':
+          description: Created microroute.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedMicroroute'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '409':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /barrios:
+    get:
+      tags: [Routes]
+      operationId: listNeighborhoods
+      summary: List neighborhoods (proposed)
+      x-vintra-status: proposed
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Neighborhoods with MULTIPOLYGON geometry in SRID 4326.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedNeighborhood'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /microrutas/{id}/barrios:
+    parameters:
+      - $ref: '#/components/parameters/UuidId'
+    get:
+      tags: [Routes]
+      operationId: listMicrorouteNeighborhoods
+      summary: List ordered neighborhoods for a microroute (proposed)
+      x-vintra-status: proposed
+      responses:
+        '200':
+          description: Ordered neighborhood associations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedMicrorouteNeighborhood'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+    put:
+      tags: [Routes]
+      operationId: replaceMicrorouteNeighborhoods
+      summary: Replace ordered neighborhood associations (proposed)
+      description: Requires unique neighborhood and visit order per microroute; orderVisit must be greater than zero.
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedNeighborhoodOrder'
+      responses:
+        '200':
+          description: Updated ordered associations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedMicrorouteNeighborhood'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+        '409':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /schedules:
+    get:
+      tags: [Schedules]
+      operationId: listSchedules
+      summary: List route schedules (proposed)
+      description: |
+        Returns the schedule table joined to microroute_schedule, flattened for
+        the RoutesPanel and citizen schedule view. Public read access is a
+        proposal only; the database has no CITIZEN role and the global guard
+        currently protects non-health endpoints.
+      security: []
+      x-vintra-status: proposed
+      parameters:
+        - name: microrouteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: dayOfWeek
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 7
+        - name: q
+          in: query
+          required: false
+          description: Search schedule or microroute display names.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Schedule entries flattened for frontend display.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedSchedule'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+    post:
+      tags: [Schedules]
+      operationId: createSchedule
+      summary: Create a microroute schedule (proposed)
+      description: |
+        In one transaction, create a schedule row and one microroute_schedule
+        association for each dayOfWeek. This models the current form without
+        treating route schedules as workforce shifts.
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedCreateSchedule'
+            example:
+              name: Ruta mañana
+              microrouteId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+              startTime: '06:00:00'
+              endTime: '10:00:00'
+              daysOfWeek: [1, 3, 5]
+      responses:
+        '201':
+          description: Created schedule and weekday associations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedSchedule'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '409':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /drivers/{driverId}/availability:
+    parameters:
+      - name: driverId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Personal]
+      operationId: getDriverAvailability
+      summary: Get driver availability (proposed; blocked by schema gap)
+      description: |
+        HU5-HU6 require staff availability, but PR #115 has no table for
+        availability intervals. `schedule` and `microroute_schedule` are route
+        schedules. Do not implement this operation until a migration and
+        availability rules are approved.
+      x-vintra-status: proposed
+      x-vintra-blocked-by: missing staff-availability schema and HU rule details
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Availability intervals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedAvailability'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+    put:
+      tags: [Personal]
+      operationId: replaceDriverAvailability
+      summary: Replace driver availability (proposed; blocked by schema gap)
+      description: Requires an approved staff-availability migration before implementation.
+      x-vintra-status: proposed
+      x-vintra-blocked-by: missing staff-availability schema and HU rule details
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedAvailability'
+      responses:
+        '200':
+          description: Availability replacement accepted after schema approval.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedAvailability'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /assignments:
+    get:
+      tags: [Assignments]
+      operationId: listAssignments
+      summary: List and filter assignments (proposed)
+      description: |
+        Supports operations filters by date, crew, vehicle, and microroute.
+        The proposed response includes derived display data and conflict
+        findings; conflict rules must be enforced by the service, not trusted
+        from client state.
+      x-vintra-status: proposed
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: crewId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: vehicleId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: microrouteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Assignment projections for the selected filters.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedAssignment'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+    post:
+      tags: [Assignments]
+      operationId: createAssignment
+      summary: Create an assignment (proposed)
+      description: |
+        DDL requires driverId, microrouteScheduleId, and vehicleId. The
+        OperationsPanel currently selects crewId and microrouteId instead and
+        has no driver or schedule-slot selector. Decide whether to change the
+        UI, derive those FKs deterministically, or add a crew_id/relationship
+        migration before implementing this contract. The proposed conflict
+        check must be transactional; a conflict returns 409.
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedCreateAssignment'
+            example:
+              driverId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+              microrouteScheduleId: 9132db5c-19db-4359-9f2d-c8f91d5dd163
+              vehicleId: f7d4be9e-6cc7-4697-a9b4-ae295a45ae74
+              scheduledStartAt: '2026-11-30T06:00:00-05:00'
+              scheduledEndAt: '2026-11-30T10:00:00-05:00'
+      responses:
+        '201':
+          description: Assignment created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedAssignment'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+        '409':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /assignments/me:
+    get:
+      tags: [Assignments]
+      operationId: getMyAssignments
+      summary: Get the authenticated driver's assignments (proposed)
+      description: Supports the DriverPanel "Mi recorrido" screen; restrict results to the authenticated driver.
+      x-vintra-status: proposed
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Local service date; timezone policy must be agreed.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The driver's assignments for the selected service date.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedAssignment'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /assignments/{assignmentId}:
+    parameters:
+      - name: assignmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assignments]
+      operationId: getAssignment
+      summary: Get an assignment (proposed)
+      x-vintra-status: proposed
+      responses:
+        '200':
+          description: Assignment with display relations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedAssignment'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+    patch:
+      tags: [Assignments]
+      operationId: updateAssignment
+      summary: Update assignment state or actual times (proposed)
+      description: Allowed state transitions and operational roles must be defined from the HU before implementation.
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedUpdateAssignment'
+      responses:
+        '200':
+          description: Updated assignment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedAssignment'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+        '409':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /assignments/{assignmentId}/history:
+    get:
+      tags: [Assignments]
+      operationId: getAssignmentHistory
+      summary: Get assignment audit history (proposed)
+      description: Reads assignment_log; actor attribution depends on setting app.current_user_id and app.request_ip on each write transaction.
+      x-vintra-status: proposed
+      parameters:
+        - name: assignmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Audit entries ordered by creation time.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedAssignmentLog'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /assignments/{assignmentId}/positions:
+    parameters:
+      - name: assignmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assignments]
+      operationId: listAssignmentPositions
+      summary: Get position history for an assignment (proposed)
+      x-vintra-status: proposed
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Position samples ordered by recordedAt.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProposedPosition'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+    post:
+      tags: [Assignments]
+      operationId: recordAssignmentPosition
+      summary: Record a vehicle position (proposed)
+      description: Persists a WGS84 point in vehicle_position; source/device identity, sampling rate, and retention need approval.
+      x-vintra-status: proposed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposedCreatePosition'
+            example:
+              lat: 3.8801
+              lng: -77.0312
+              recordedAt: '2026-11-30T07:15:00-05:00'
+      responses:
+        '201':
+          description: Position recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedPosition'
+        '400':
+          $ref: '#/components/responses/ProposedApiError'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+        '404':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /map-data:
+    get:
+      tags: [Routes]
+      operationId: getMapData
+      summary: Get route geometry and position data for map views (proposed)
+      description: |
+        Aggregates GeoJSON from macroroute, microroute, and btura_neighborhood
+        with position samples. The response mirrors frontend MapData; access to
+        live positions must be role-filtered and citizen exposure is not assumed.
+      x-vintra-status: proposed
+      parameters:
+        - name: assignmentId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Map features and optional positions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedMapData'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+
+  /dashboard/summary:
+    get:
+      tags: [Dashboard]
+      operationId: getDashboardSummary
+      summary: Get overview metrics and alerts (proposed)
+      description: Derived from vehicle, crew, route, schedule, and assignment tables; date/timezone and conflict semantics need agreement.
+      x-vintra-status: proposed
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Service date in the agreed operational timezone.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Counts and attention indicators for OverviewPanel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposedDashboardSummary'
+        '401':
+          $ref: '#/components/responses/ProposedApiError'
+        '403':
+          $ref: '#/components/responses/ProposedApiError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    UuidId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Request validation or UUID parsing failed; current NestJS error format.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/NestException'
+    Unauthorized:
+      description: A valid bearer JWT is required; current NestJS error format.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/NestException'
+    NotFound:
+      description: The requested resource does not exist; current NestJS error format.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/NestException'
+    ProposedApiError:
+      description: Proposed common error envelope; not returned by current handlers.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProposedApiError'
+
+  schemas:
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, service]
+      properties:
+        status:
+          type: string
+          const: ok
+        service:
+          type: string
+          const: vintra-backend
+
+    DatabaseHealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, database, time]
+      properties:
+        status:
+          type: string
+          const: ok
+        database:
+          type: string
+          const: connected
+        time:
+          type: string
+          format: date-time
+
+    DatabaseHealthFailure:
+      type: object
+      additionalProperties: false
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          const: error
+        database:
+          type: string
+          const: disconnected
+
+    NestException:
+      type: object
+      description: Current NestJS exception shape; validation messages may be an array and the error label may be omitted.
+      required: [statusCode, message]
+      properties:
+        statusCode:
+          type: integer
+          example: 400
+        message:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+        error:
+          type: string
+          example: Bad Request
+
+    ProposedApiError:
+      type: object
+      description: Proposed common error envelope for future handlers; not implemented.
+      required: [statusCode, code, message, details, requestId]
+      properties:
+        statusCode:
+          type: integer
+          example: 400
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - AUTHENTICATION_REQUIRED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - DEPENDENCY_UNAVAILABLE
+            - INTERNAL_ERROR
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            type: object
+            required: [field, reason]
+            properties:
+              field:
+                type: string
+              reason:
+                type: string
+        requestId:
+          type: string
+          description: Correlation identifier; generation/propagation remains to be implemented.
+      example:
+        statusCode: 400
+        code: VALIDATION_ERROR
+        message: La solicitud contiene campos no válidos.
+        details:
+          - field: plate
+            reason: Debe tener seis caracteres.
+        requestId: 8f0e2b64-a735-4e70-9d8e-69b960e7122a
+
+    Driver:
+      type: object
+      required: [id, userAccountId, crewId, startedAt, endedAt, isActive, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userAccountId:
+          type: string
+          format: uuid
+        crewId:
+          type: [string, 'null']
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateDriver:
+      type: object
+      additionalProperties: false
+      required: [userAccountId]
+      properties:
+        userAccountId:
+          type: string
+          format: uuid
+        crewId:
+          type: [string, 'null']
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 date-time with an explicit timezone or offset.
+
+    UpdateDriver:
+      type: object
+      additionalProperties: false
+      properties:
+        crewId:
+          type: [string, 'null']
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 date-time with an explicit timezone or offset.
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+        isActive:
+          type: boolean
+
+    CrewMember:
+      type: object
+      required: [id, crewId, fullName, isActive, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        crewId:
+          type: [string, 'null']
+          format: uuid
+        fullName:
+          type: string
+          maxLength: 120
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateCrewMember:
+      type: object
+      additionalProperties: false
+      required: [fullName]
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Trimmed by the current DTO.
+        crewId:
+          type: [string, 'null']
+          format: uuid
+
+    UpdateCrewMember:
+      type: object
+      additionalProperties: false
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Trimmed by the current DTO.
+        crewId:
+          type: [string, 'null']
+          format: uuid
+        isActive:
+          type: boolean
+
+    Crew:
+      type: object
+      required: [id, name, isActive, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 100
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateCrew:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Trimmed by the current DTO.
+
+    UpdateCrew:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Trimmed by the current DTO.
+        isActive:
+          type: boolean
+
+    ProposedCreateVehicle:
+      type: object
+      additionalProperties: false
+      required: [vehicleTypeId, vehicleStatus, plate, capacityKg, capacityYd3]
+      properties:
+        vehicleTypeId:
+          type: string
+          format: uuid
+          description: Must reference an existing vehicle_type row.
+        vehicleStatus:
+          $ref: '#/components/schemas/VehicleStatus'
+        plate:
+          type: string
+          minLength: 6
+          maxLength: 6
+          description: Proposed exact-six-character API validation; SQL CHAR(6) alone does not establish this validation.
+        capacityKg:
+          $ref: '#/components/schemas/ProposedCapacity'
+        capacityYd3:
+          $ref: '#/components/schemas/ProposedCapacity'
+        isActive:
+          type: boolean
+          default: true
+
+    ProposedVehicle:
+      type: object
+      required: [id, vehicleTypeId, vehicleStatus, plate, capacityKg, capacityYd3, isActive, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        vehicleTypeId:
+          type: string
+          format: uuid
+        vehicleStatus:
+          $ref: '#/components/schemas/VehicleStatus'
+        plate:
+          type: string
+          minLength: 6
+          maxLength: 6
+        capacityKg:
+          $ref: '#/components/schemas/ProposedCapacity'
+        capacityYd3:
+          $ref: '#/components/schemas/ProposedCapacity'
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    VehicleStatus:
+      type: string
+      enum: [AVAILABLE, IN_USE, MAINTENANCE, OUT_OF_SERVICE]
+      description: |
+        Values from the vehicle_status SQL enum. Frontend labels map Disponible
+        to AVAILABLE, En operación to IN_USE, Mantenimiento to MAINTENANCE,
+        and Inhabilitado to OUT_OF_SERVICE.
+
+    ProposedCapacity:
+      type: number
+      minimum: 0
+      description: |
+        JSON number to match the current Frontend numeric model. SQL NUMERIC has
+        no declared precision/scale; define precision limits before production.
+        The screen currently treats capacities as optional and validates > 0,
+        while SQL requires both values and only checks >= 0.
+      example: 1250
+
+    ProposedUpdateVehicle:
+      type: object
+      additionalProperties: false
+      properties:
+        vehicleTypeId:
+          type: string
+          format: uuid
+        vehicleStatus:
+          $ref: '#/components/schemas/VehicleStatus'
+        plate:
+          type: string
+          minLength: 6
+          maxLength: 6
+        capacityKg:
+          $ref: '#/components/schemas/ProposedCapacity'
+        capacityYd3:
+          $ref: '#/components/schemas/ProposedCapacity'
+        isActive:
+          type: boolean
+
+    ProposedVehicleType:
+      type: object
+      required: [id, code, name, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 100
+        isActive:
+          type: boolean
+
+    UserRole:
+      type: string
+      enum: [ADMIN, OP, DRIVER]
+      description: |
+        Values from the user_role SQL enum; CITIZEN is not present.
+        Frontend labels map admin to ADMIN, ops to OP, and driver to DRIVER.
+
+    ProposedLogin:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    ProposedTokenPair:
+      type: object
+      required: [accessToken, refreshToken]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+
+    ProposedRefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+
+    ProposedAuthSession:
+      allOf:
+        - $ref: '#/components/schemas/ProposedTokenPair'
+        - type: object
+          required: [user]
+          properties:
+            user:
+              $ref: '#/components/schemas/ProposedAuthUser'
+
+    ProposedAuthUser:
+      type: object
+      required: [id, firstName, lastName, roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        lastName:
+          type: string
+        roles:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/UserRole'
+
+    ProposedCreateUser:
+      type: object
+      additionalProperties: false
+      required: [documentType, documentId, firstName, lastName, email, userRole, userStatus]
+      properties:
+        documentType:
+          type: string
+          enum: [CC]
+        documentId:
+          type: string
+          minLength: 1
+          maxLength: 20
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+        userRole:
+          $ref: '#/components/schemas/UserRole'
+        userStatus:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+          description: The UI exposes one account-active switch; mapping this with the separate isActive column needs agreement.
+        isActive:
+          type: boolean
+          default: true
+
+    ProposedUpdateUser:
+      type: object
+      additionalProperties: false
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          type: [string, 'null']
+          format: email
+          maxLength: 254
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+        userStatus:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+        isActive:
+          type: boolean
+
+    ProposedUser:
+      type: object
+      required: [id, documentType, documentId, firstName, lastName, userStatus, isActive, userRole]
+      properties:
+        id:
+          type: string
+          format: uuid
+        documentType:
+          type: string
+          enum: [CC]
+        documentId:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: [string, 'null']
+          format: email
+        phone:
+          type: [string, 'null']
+        userStatus:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+        isActive:
+          type: boolean
+        userRole:
+          $ref: '#/components/schemas/UserRole'
+
+    ProposedProfile:
+      type: object
+      required: [id, userAccountId, userRole, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userAccountId:
+          type: string
+          format: uuid
+        userRole:
+          $ref: '#/components/schemas/UserRole'
+        isActive:
+          type: boolean
+
+    ProposedCrewMembership:
+      type: object
+      additionalProperties: false
+      required: [memberAccountIds]
+      properties:
+        memberAccountIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+
+    ProposedCrewMembershipResponse:
+      type: object
+      required: [crewId, members]
+      properties:
+        crewId:
+          type: string
+          format: uuid
+        members:
+          type: array
+          items:
+            type: object
+            required: [userAccountId, fullName]
+            properties:
+              userAccountId:
+                type: string
+                format: uuid
+              fullName:
+                type: string
+              userRole:
+                $ref: '#/components/schemas/UserRole'
+
+    GeoJsonPosition:
+      type: array
+      minItems: 2
+      maxItems: 2
+      prefixItems:
+        - type: number
+          description: Longitude in EPSG:4326.
+        - type: number
+          description: Latitude in EPSG:4326.
+
+    GeoJsonLine:
+      type: array
+      minItems: 2
+      items:
+        $ref: '#/components/schemas/GeoJsonPosition'
+
+    GeoJsonLinearRing:
+      type: array
+      minItems: 4
+      items:
+        $ref: '#/components/schemas/GeoJsonPosition'
+
+    ProposedMultiLineString:
+      type: object
+      additionalProperties: false
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          const: MultiLineString
+        coordinates:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/GeoJsonLine'
+
+    ProposedMultiPolygon:
+      type: object
+      additionalProperties: false
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          const: MultiPolygon
+        coordinates:
+          type: array
+          minItems: 1
+          items:
+            type: array
+            minItems: 1
+            items:
+              $ref: '#/components/schemas/GeoJsonLinearRing'
+
+    ProposedCreateMacroroute:
+      type: object
+      additionalProperties: false
+      required: [code, name, geom]
+      properties:
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 120
+        geom:
+          $ref: '#/components/schemas/ProposedMultiLineString'
+
+    ProposedMacroroute:
+      type: object
+      required: [id, code, name, geom, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        geom:
+          $ref: '#/components/schemas/ProposedMultiLineString'
+        isActive:
+          type: boolean
+
+    ProposedCreateMicroroute:
+      type: object
+      additionalProperties: false
+      required: [macrorouteId, code, name, geom]
+      properties:
+        macrorouteId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 120
+        geom:
+          $ref: '#/components/schemas/ProposedMultiLineString'
+
+    ProposedMicroroute:
+      type: object
+      required: [id, macrorouteId, code, name, geom, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        macrorouteId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        geom:
+          $ref: '#/components/schemas/ProposedMultiLineString'
+        isActive:
+          type: boolean
+
+    ProposedNeighborhood:
+      type: object
+      required: [id, name, geom, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        commune:
+          type: [string, 'null']
+          maxLength: 80
+        name:
+          type: string
+          maxLength: 120
+        geom:
+          $ref: '#/components/schemas/ProposedMultiPolygon'
+        isActive:
+          type: boolean
+
+    ProposedNeighborhoodOrder:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [neighborhoodId, orderVisit]
+            properties:
+              neighborhoodId:
+                type: string
+                format: uuid
+              orderVisit:
+                type: integer
+                minimum: 1
+
+    ProposedMicrorouteNeighborhood:
+      type: object
+      required: [id, microrouteId, neighborhoodId, orderVisit]
+      properties:
+        id:
+          type: string
+          format: uuid
+        microrouteId:
+          type: string
+          format: uuid
+        neighborhoodId:
+          type: string
+          format: uuid
+        orderVisit:
+          type: integer
+          minimum: 1
+        neighborhood:
+          $ref: '#/components/schemas/ProposedNeighborhood'
+
+    ProposedCreateSchedule:
+      type: object
+      additionalProperties: false
+      required: [name, microrouteId, startTime, endTime, daysOfWeek]
+      properties:
+        name:
+          type: string
+          maxLength: 20
+        microrouteId:
+          type: string
+          format: uuid
+        startTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+        endTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+          description: Must be later than startTime, per ck_schedule_time_range.
+        daysOfWeek:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+
+    ProposedSchedule:
+      type: object
+      required: [id, name, microrouteId, startTime, endTime, daysOfWeek, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: schedule.id; day associations are grouped for the UI.
+        name:
+          type: [string, 'null']
+          maxLength: 20
+        microrouteId:
+          type: string
+          format: uuid
+        microrouteName:
+          type: string
+        startTime:
+          type: string
+        endTime:
+          type: string
+        daysOfWeek:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        isActive:
+          type: boolean
+
+    ProposedAvailability:
+      type: object
+      description: Illustrative only; none of these intervals are persisted by the current DDL.
+      required: [driverId, windows]
+      properties:
+        driverId:
+          type: string
+          format: uuid
+        windows:
+          type: array
+          items:
+            type: object
+            required: [startAt, endAt, isAvailable]
+            properties:
+              startAt:
+                type: string
+                format: date-time
+              endAt:
+                type: string
+                format: date-time
+              isAvailable:
+                type: boolean
+
+    AssignmentStatus:
+      type: string
+      enum: [SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED]
+      description: Values from the assignment_status SQL enum.
+
+    ProposedCreateAssignment:
+      type: object
+      additionalProperties: false
+      required: [driverId, microrouteScheduleId, vehicleId, scheduledStartAt, scheduledEndAt]
+      properties:
+        driverId:
+          type: string
+          format: uuid
+        microrouteScheduleId:
+          type: string
+          format: uuid
+        vehicleId:
+          type: string
+          format: uuid
+        scheduledStartAt:
+          type: string
+          format: date-time
+        scheduledEndAt:
+          type: string
+          format: date-time
+          description: Must be later than scheduledStartAt for this proposed API, matching the frontend validation.
+        assignmentStatus:
+          $ref: '#/components/schemas/AssignmentStatus'
+          default: SCHEDULED
+
+    ProposedAssignment:
+      type: object
+      required: [id, driverId, microrouteScheduleId, vehicleId, assignmentStatus, scheduledStartAt, scheduledEndAt, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        driverId:
+          type: string
+          format: uuid
+        microrouteScheduleId:
+          type: string
+          format: uuid
+        vehicleId:
+          type: string
+          format: uuid
+        assignmentStatus:
+          $ref: '#/components/schemas/AssignmentStatus'
+        scheduledStartAt:
+          type: string
+          format: date-time
+        scheduledEndAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: [string, 'null']
+          format: date-time
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+        isActive:
+          type: boolean
+        crew:
+          $ref: '#/components/schemas/ProposedCrewSummary'
+          description: Derived through driver.crew_id; not stored on assignment.
+        microroute:
+          $ref: '#/components/schemas/ProposedMicrorouteSummary'
+        vehicle:
+          $ref: '#/components/schemas/ProposedVehicleSummary'
+        conflicts:
+          type: array
+          items:
+            type: string
+            enum: [CREW_OVERLAP, VEHICLE_OVERLAP]
+
+    ProposedCrewSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+
+    ProposedMicrorouteSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+
+    ProposedVehicleSummary:
+      type: object
+      required: [id, plate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        plate:
+          type: string
+
+    ProposedUpdateAssignment:
+      type: object
+      additionalProperties: false
+      properties:
+        assignmentStatus:
+          $ref: '#/components/schemas/AssignmentStatus'
+        startedAt:
+          type: [string, 'null']
+          format: date-time
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+        isActive:
+          type: boolean
+
+    ProposedAssignmentLog:
+      type: object
+      required: [id, action, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        entityId:
+          type: [string, 'null']
+          format: uuid
+        actorId:
+          type: [string, 'null']
+          format: uuid
+        action:
+          type: string
+          enum: [CREATE, UPDATE, DELETE, SOFT_DELETE, RESTORE]
+        old:
+          type: [object, 'null']
+          additionalProperties: true
+        new:
+          type: [object, 'null']
+          additionalProperties: true
+        requestIp:
+          type: [string, 'null']
+          format: ipv4
+        createdAt:
+          type: string
+          format: date-time
+
+    ProposedCreatePosition:
+      type: object
+      additionalProperties: false
+      required: [lat, lng, recordedAt]
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        recordedAt:
+          type: string
+          format: date-time
+
+    ProposedPosition:
+      type: object
+      required: [id, assignmentId, lat, lng, recordedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        assignmentId:
+          type: string
+          format: uuid
+        lat:
+          type: number
+        lng:
+          type: number
+        recordedAt:
+          type: string
+          format: date-time
+        vehiclePlate:
+          type: string
+        microrouteName:
+          type: string
+
+    ProposedGeoJsonFeatureCollection:
+      type: object
+      required: [type, features]
+      properties:
+        type:
+          type: string
+          const: FeatureCollection
+        features:
+          type: array
+          items:
+            type: object
+            required: [type, geometry, properties]
+            properties:
+              type:
+                type: string
+                const: Feature
+              id:
+                type: [string, number]
+              geometry:
+                oneOf:
+                  - $ref: '#/components/schemas/ProposedMultiLineString'
+                  - $ref: '#/components/schemas/ProposedMultiPolygon'
+              properties:
+                type: object
+                additionalProperties: true
+
+    ProposedMapData:
+      type: object
+      required: [macroroutes, microroutes, neighborhoods, positions]
+      properties:
+        macroroutes:
+          $ref: '#/components/schemas/ProposedGeoJsonFeatureCollection'
+        microroutes:
+          $ref: '#/components/schemas/ProposedGeoJsonFeatureCollection'
+        neighborhoods:
+          $ref: '#/components/schemas/ProposedGeoJsonFeatureCollection'
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProposedPosition'
+
+    ProposedDashboardSummary:
+      type: object
+      required: [serviceDate, assignmentsToday, vehiclesAvailable, crews, microroutes, alerts]
+      properties:
+        serviceDate:
+          type: string
+          format: date
+        assignmentsToday:
+          type: integer
+          minimum: 0
+        vehiclesAvailable:
+          type: integer
+          minimum: 0
+        crews:
+          type: integer
+          minimum: 0
+        microroutes:
+          type: integer
+          minimum: 0
+        alerts:
+          type: array
+          items:
+            type: object
+            required: [code, count]
+            properties:
+              code:
+                type: string
+                enum: [ASSIGNMENT_CONFLICT, VEHICLE_UNAVAILABLE, MICROROUTE_WITHOUT_SCHEDULE]
+              count:
+                type: integer
+                minimum: 0
