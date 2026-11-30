@@ -1,176 +1,178 @@
-# Especificación de API de VINTRA
+# Contrato API común de VINTRA
 
-**Versión del contrato:** 1.0.0 · **OpenAPI:** [`openapi.yaml`](./openapi.yaml) · **Issue:** [#66](https://github.com/Univalle-P-I/VINTRA/issues/66)
+**Estado:** Aprobado como contrato canónico de la versión `1.0.0`  
+**Issue:** [#66](https://github.com/Univalle-P-I/VINTRA/issues/66) · **OpenAPI:** [`openapi.yaml`](./openapi.yaml)
 
-## Contrato común
+## Fuente de verdad y alcance
 
-Estas convenciones técnicas quedan implementadas en el backend. Las operaciones marcadas `proposed` en OpenAPI siguen siendo ejemplos de diseño y no endpoints disponibles. El contrato no decide reglas de negocio que pertenecen a otros tickets.
+[`openapi.yaml`](./openapi.yaml) define las rutas, métodos, parámetros, cuerpos,
+respuestas y esquemas de la API v1. Este documento fija las reglas comunes que
+aplican a todas esas operaciones. Ambos documentos son normativos: los tickets,
+el Frontend y las PR posteriores deben ajustarse a ellos después de integrar
+este contrato. No se deben introducir rutas ni campos alternativos en una
+implementación.
 
-| Tema | Regla común |
-| --- | --- |
-| Versionado | Las rutas de negocio usan `/api/v1`, aplicado una vez como prefijo global en NestJS. Cambios incompatibles requieren `/api/v2` y periodo de migración. |
-| Health | `GET /health` y `GET /health/db` permanecen públicos y fuera de `/api/v1`; sus respuestas actuales son contratos independientes para la infraestructura. |
-| Transporte | JSON UTF-8 sobre HTTPS en producción. Las propiedades públicas usan `camelCase`; no se exponen nombres SQL ni estructuras internas del ORM como contrato nuevo. |
-| Identificadores | Los recursos persistidos usan UUID. Un UUID mal formado produce `400`; un UUID válido sin recurso visible produce `404`. |
-| Validación | DTOs transforman entradas explícitamente, permiten solo campos declarados y rechazan propiedades desconocidas. Los errores de validación y parámetros inválidos usan `400`. |
-| Autenticación | Las operaciones de negocio requieren Bearer JWT; `/health` y `/health/db` son las excepciones públicas. Roles y permisos por operación se especifican solo cuando los tickets de autorización (#70/#71) los confirmen. |
-| Paginación | Los endpoints actuales que listan personal y cuadrillas no están paginados. No se deben enviar `page`/`limit` hasta que el endpoint declare ese soporte en OpenAPI; el formato se decide por recurso antes de implementarlo. |
-| Fechas | Instantes se serializan como ISO 8601 con zona explícita; las fechas operativas usan `YYYY-MM-DD` sin conversión que cambie el día. Reglas horarias de negocio siguen sujetas a sus tickets. |
+`x-vintra-implementation-status` solo informa si el handler está integrado en
+Backend. `implemented` significa disponible en runtime; `pending` significa
+que la operación ya tiene contrato y debe implementarse conforme a él. Ese
+estado no convierte el contrato en una propuesta.
 
-La especificación OpenAPI se versiona como `1.0.0` y es la fuente canónica para las rutas y payloads. La confirmación de que Frontend puede consumirla sigue pendiente: debe registrarse en el issue #66 antes de marcar completo ese criterio.
+La versión `1.0.0` usa OpenAPI `3.1.0`, JSON y se alinea con el stack Backend de
+VIN-002 presente en este repositorio: Node.js/NestJS, PostgreSQL y TypeORM. Los
+nombres públicos son `camelCase` y no
+exponen nombres de columnas SQL ni entidades internas. Los identificadores de
+recursos persistidos son UUID. Los valores y restricciones de dominio se
+contrastan con las migraciones y enums SQL vigentes; cuando una operación
+requiera una migración, la PR que la implemente debe incluirla sin cambiar el
+contrato publicado.
+
+## Rutas y versionado
+
+- Todas las rutas de negocio comienzan con `/api/v1`; NestJS agrega el prefijo
+  global una sola vez.
+- `GET /health` y `GET /health/db` son públicos y quedan fuera de `/api/v1`.
+- Dentro de v1 solo se permiten cambios aditivos compatibles. Cambiar una ruta,
+  método, nombre de campo, obligatoriedad, semántica, código HTTP o forma de una
+  respuesta requiere una nueva versión de API y un periodo de migración.
+- En v1 las colecciones se devuelven como arreglos sin paginación. No se envían
+  ni se esperan `page`, `limit` o `cursor`. Cambiar una colección a un objeto
+  paginado requiere una versión incompatible.
+- Las fechas que representan instantes usan ISO 8601 con zona horaria. Las
+  fechas operativas sin hora usan `YYYY-MM-DD` y no se convierten de zona.
+
+## Autenticación y permisos
+
+Las operaciones de negocio requieren `Authorization: Bearer <JWT>`, salvo las
+operaciones que OpenAPI marque expresamente como públicas: autenticación,
+recuperación de credenciales y health checks. Una identidad autenticada sin el
+rol requerido recibe `403`; la ausencia o invalidez del token recibe `401`.
+
+Los únicos roles válidos en el contrato son `ADMIN`, `OP` y `DRIVER`, coherentes
+con el enum de la base de datos. `CITIZEN` no es un rol válido ni habilita rutas
+públicas. La matriz de roles de OpenAPI es obligatoria para las PR que
+implementen cada operación; el Frontend no puede seleccionar ni enviar el rol
+que el Backend asigna a la identidad.
+
+La definición de una operación de autenticación en OpenAPI no significa que su
+handler esté implementado. El estado de disponibilidad se consulta en
+`x-vintra-implementation-status`; su forma y seguridad sí quedan fijadas por
+este contrato.
 
 ## Formato de errores
+
+Todos los errores de rutas de negocio usan este envelope. `details` siempre es
+un arreglo; solo contiene razones seguras y campos públicos. No se envían SQL,
+stack traces, secretos ni datos personales.
 
 ```json
 {
   "statusCode": 400,
   "code": "VALIDATION_ERROR",
   "message": "La solicitud contiene campos no válidos.",
-  "details": [{"field": "capacity", "reason": "Debe cumplir la unidad y el rango aprobados."}],
+  "details": [
+    { "field": "plate", "reason": "Debe contener seis caracteres." }
+  ],
   "requestId": "8ac88c08-39a9-4cbb-88e1-7941a2b8b420"
 }
 ```
 
-`details` siempre es una lista y puede estar vacía. No incluye SQL, stack traces, secretos ni datos personales. Los códigos estables son `VALIDATION_ERROR`, `AUTHENTICATION_REQUIRED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `REQUEST_ERROR` e `INTERNAL_ERROR`. `400`, `401`, `403`, `404` y `409` conservan su significado HTTP; excepciones no controladas se responden como `500` con mensaje genérico.
-
-El backend genera un UUID `requestId` por error. Acepta un `X-Request-Id` entrante solo si cumple `^[A-Za-z0-9._-]{1,128}$`; en caso contrario genera uno nuevo. Devuelve el identificador en el cuerpo y en la cabecera `X-Request-Id`. CORS permite `Authorization` y `X-Request-Id` y expone esta última cabecera al frontend.
-
-## Health checks
-
-### `GET /health`
-
-Comprueba que el proceso responde. No requiere autenticación si el entorno necesita health checks del orquestador; la política de exposición debe confirmarse. No consulta ni revela datos de la DB.
-
-Respuesta `200`:
-
-```json
-{"status":"ok","service":"vintra-backend"}
-```
-
-### `GET /health/db`
-
-Comprueba disponibilidad de la conexión PostgreSQL para readiness. No muestra host, nombre de base, usuario ni error técnico.
-
-Respuesta `200`: `{"status":"ok","database":"connected","time":"fecha-ISO-8601"}`.
-Respuesta `500`: `{"status":"error","database":"disconnected"}`.
-
-Estos formatos corresponden al controlador actual. El chequeo de DB se mantiene separado del liveness; no se cambia a `503` porque la infraestructura consume el `500` y el cuerpo definidos aquí.
-
-## Autenticación y conexión con Frontend
-
-El backend valida Bearer JWT en rutas de negocio mediante el guard existente. Este contrato no agrega endpoints de inicio, renovación o recuperación de sesión: su flujo y permisos por rol siguen sujetos a #54, #70 y #71. El OpenAPI distingue esas operaciones futuras como `proposed`.
-
-Frontend configura `VITE_API_URL` con el origen del backend (por ejemplo, `http://localhost:3002`). Para negocio concatena `/api/v1` y la ruta documentada; el indicador de conexión sigue consultando `/health/db` sin prefijo. CORS permite `Authorization` y `X-Request-Id` desde el origen definido por `CORS_ORIGIN`, y expone `X-Request-Id` para correlacionar errores.
-
-## Recursos candidatos del MVP
-
-Ejemplo de esquema genérico para vehículos, que el issue #66 propone como ejemplo a validar:
-
-### `GET /api/v1/vehicles`
-
-Consulta vehículos; parámetros candidatos `status`, `type`, `cursor`/`page` definidos al aprobar paginación. Permiso sugerido: `vehicles:read` según #70.
-
-`200`:
-
-```json
-{"items":[{"id":"veh_...","identifier":"...","type":"...","capacity":{"value":0,"unit":"..."},"status":"..."}],"page":{"nextCursor":null}}
-```
-
-Los valores `...` se reemplazan por campos/catálogos aprobados; `0` ilustra tipo numérico y no es valor válido de negocio.
-
-### `POST /api/v1/vehicles`
-
-Permiso sugerido: `vehicles:create`.
-
-Request conceptual:
-
-```json
-{"identifier":"...","type":"...","capacity":{"value":1,"unit":"unidad-aprobada"}}
-```
-
-Validar campos requeridos, identificador duplicado, formato, tipo permitido, unidad y rango aprobado. Respuestas `201`, `400`, `401`, `403`, `409`.
-
-### `GET /api/v1/vehicles/{vehicleId}`
-
-Devuelve vehículo o `404`; no filtra información interna.
-
-### `PATCH /api/v1/vehicles/{vehicleId}`
-
-Actualiza campos expresamente permitidos. Proteger cambios de estado con reglas aprobadas. Respuestas `200`, `400`, `401`, `403`, `404`, `409`.
-
-### `GET /api/v1/routes` y `POST /api/v1/routes`
-
-Rutas de API candidatas. El diccionario de BD propone `macroroute` (nombre y geometría de área), `microroute` (macroruta, nombre y geometría de trayecto), `btura_neighborhood` (comuna, nombre y geometría) y relaciones de microruta con barrios/horarios. Los nombres HTTP, campos públicos, alcance GIS y operaciones CRUD se cierran con BD/producto en #54/#63/#66/#78/#79. Si se aprueba geometría, el contrato debe fijar SRID y formato; no aceptar coordenadas sin referencia espacial.
-
-### `GET /api/v1/assignments` y `POST /api/v1/assignments`
-
-`POST` es una operación transaccional. El diccionario de BD propone `microroute_id`, `crew_id`, `vehicle_id`, `assignment_status_id` y `scheduled_date`, con `started_at`/`ended_at` opcionales. El contrato final debe alinearse con esos campos aprobados y resolver cómo se selecciona el horario, porque `assignment` no incluye una referencia a `microroute_schedule`. La hoja propone una asignación única por microruta y fecha; confirmar que no bloquee el segundo viaje de HU11 antes de crear esa restricción. Respuestas candidatas: `201`, `400`, `401`, `403`, `404` y `409`.
-
-Validaciones obligatorias una vez fijadas reglas: disponibilidad, compatibilidad, conflicto temporal, estado habilitado, referencias válidas y concurrencia. Una respuesta `409` debe identificar el conflicto con un código seguro y accionable. No permitir que dos solicitudes concurrentes creen la misma asignación incompatible; usar transacción y restricción/estrategia aprobada.
-
-### `GET /api/v1/assignments/{assignmentId}`
-
-Consulta asignación y estado autorizado. `404` si no existe o no puede exponerse según política de seguridad.
-
-### Auditoría y órdenes
-
-`GET /api/v1/assignments/{assignmentId}/history` y `GET /api/v1/work-orders/{id}` son candidatos sujetos a #84/#85 y autorización. No exponer historial a todo rol por defecto. Impresión de orden es P2 según issue #85, no parte del contrato inicial hasta priorización.
-
-## Matriz preliminar de permisos
-
-| Recurso/acción | Permiso candidato | Validación de acceso |
+| HTTP | Código estable | Uso |
 | --- | --- | --- |
-| Consultar vehículos/rutas | `vehicles:read`, `routes:read` | Sesión/identidad y rol con acción autorizada |
-| Crear/editar vehículos | `vehicles:create`, `vehicles:update` | Roles admin definidos por #70 |
-| Consultar personal/cuadrillas | `staff:read`, `crews:read` | Minimizar campos personales |
-| Crear/editar asignación | `assignments:create`, `assignments:update` | Actor autorizado y reglas transaccionales |
-| Leer auditoría | `assignments:audit:read` | Solo roles aprobados; registrar acceso si política lo exige |
+| `400` | `VALIDATION_ERROR` | JSON, UUID, parámetro o regla de dominio inválidos. |
+| `401` | `AUTHENTICATION_REQUIRED` | Token ausente, expirado o inválido. |
+| `403` | `FORBIDDEN` | La identidad no tiene el rol requerido. |
+| `404` | `NOT_FOUND` | Recurso inexistente o no visible. |
+| `409` | `CONFLICT` | Duplicado o conflicto con el estado actual. |
+| Otros `4xx` | `REQUEST_ERROR` | Solicitud no procesable; se conserva el estado HTTP. |
+| `5xx` | `INTERNAL_ERROR` | Error inesperado; el status público es `500` y el mensaje es genérico. |
 
-Esto es vocabulario de propuesta, no roles confirmados. El issue #70 define que en MVP solo se consideran roles administrativos; los roles públicos/de campo requieren aprobación de alcance.
+El Backend devuelve el mismo `requestId` en el cuerpo y en `X-Request-Id` para
+los errores de negocio. Acepta el header entrante solo si coincide con
+`^[A-Za-z0-9._-]{1,128}$`; si no, genera un UUID. CORS permite `Authorization` y
+`X-Request-Id`, y expone esta última cabecera al navegador.
 
-## Códigos HTTP
+Los health checks conservan sus respuestas pequeñas y propias. En particular,
+`/health/db` responde `500` con `{ "status": "error", "database":
+"disconnected" }` si PostgreSQL no responde; no usa el envelope de negocio.
 
-| Código | Uso |
-| --- | --- |
-| `200` | Consulta o actualización exitosa |
-| `201` | Recurso creado |
-| `204` | Éxito sin cuerpo, solo si contrato lo requiere |
-| `400` | JSON, parámetros o validación de dominio inválidos |
-| `401` | Falta autenticación válida |
-| `403` | Identidad sin permiso |
-| `404` | Recurso inexistente/no visible |
-| `409` | Duplicado o conflicto de estado/operación |
-| Otros `4xx` | `REQUEST_ERROR` con el estado HTTP correspondiente |
-| `500` | Error inesperado sin detalles internos |
+## Ejemplos contractuales
 
-Esta versión usa `400` para errores de entrada y validación; no usa `422`. Las respuestas de dependencias requieren un contrato por servicio antes de adoptar `503`.
+### Crear un vehículo
 
-## Validación, observabilidad y compatibilidad
+`POST /api/v1/vehicles` usa el catálogo `vehicle_type`, el enum SQL
+`vehicle_status` y las capacidades de la migración de vehículos:
 
-- Validar en borde con DTO y repetir invariantes críticos en dominio/DB.
-- `requestId` generado o propagado de forma segura para correlación.
-- No registrar credenciales, tokens, documentos personales o payloads completos sensibles.
-- OpenAPI debe incluir esquemas, ejemplos inocuos, códigos de error y seguridad por operación.
-- Cambios aditivos compatibles dentro de versión; cambios que rompen clientes requieren migración/versionado anunciado.
-- SonarQube revisa calidad del backend propuesto por PR #47; la cobertura debe importarse desde el pipeline y el quality gate bloquear PR según política aprobada. Sonar no valida que un contrato sea correcto ni sustituye pruebas.
+```json
+{
+  "vehicleTypeId": "7cebd576-18dd-4b79-9a0d-3796465e9d76",
+  "vehicleStatus": "AVAILABLE",
+  "plate": "ABC123",
+  "capacityKg": 1250,
+  "capacityYd3": 7,
+  "isActive": true
+}
+```
 
-## Alineación con el diccionario de BD
+La respuesta `201` incluye esos campos junto con `id`, `createdAt` y
+`updatedAt`:
 
-El diccionario compartido por el equipo de BD es una propuesta de esquema, no una API publicada. Estos nombres deben guiar el mapeo del backend cuando el modelo quede aprobado:
+```json
+{
+  "id": "f7d4be9e-6cc7-4697-a9b4-ae295a45ae74",
+  "vehicleTypeId": "7cebd576-18dd-4b79-9a0d-3796465e9d76",
+  "vehicleStatus": "AVAILABLE",
+  "plate": "ABC123",
+  "capacityKg": 1250,
+  "capacityYd3": 7,
+  "isActive": true,
+  "createdAt": "2026-11-29T15:00:00.000Z",
+  "updatedAt": "2026-11-29T15:00:00.000Z"
+}
+```
 
-| Recurso | Campos propuestos en el modelo | Consideración para el contrato |
-| --- | --- | --- |
-| Vehículo | `plate`, `vehicle_type_id`, `vehicle_status_id`, `capacity_kg`, `capacity_yd3`, `is_active` | Validar unicidad de placa, unidades/rangos y catálogos con #64/#72. |
-| Cuenta/perfil | `user_account`, `user_data`, `profile`, `user_role` | No publicar documentos, hashes ni datos personales en responses generales. Los endpoints de autenticación todavía requieren decisión. |
-| Cuadrilla | `crew`, `crew_member`, conductor asociado | Acordar si los integrantes son cuentas o solo nombres y resolver perfiles/permisos de conductor. |
-| Ruta | Macroruta, microruta, barrio, horarios y relaciones de días | Confirmar PostGIS/SRID y qué datos necesita realmente el frontend. |
-| Asignación | Microruta, cuadrilla, vehículo, estado, fecha y tiempos reales | Resolver unicidad por día, segundo viaje y conflictos de horario antes del contrato definitivo. |
-| Seguimiento | `vehicle_position` con punto geográfico y marca de tiempo | No exponer posiciones hasta aprobar necesidad, autorización, frecuencia y retención (#91). |
+Ambas capacidades son obligatorias, numéricas y mayores o iguales
+a cero, conforme al DDL. `isActive` es opcional y por defecto `true`. Los
+estados permitidos son `AVAILABLE`, `IN_USE`, `MAINTENANCE` y
+`OUT_OF_SERVICE`. El cliente normaliza la placa y envía exactamente seis
+caracteres alfanuméricos o guiones, en mayúscula y sin espacios; el Backend
+valida ese formato y su unicidad. El listado devuelve un arreglo sin paginación.
 
-Las rutas marcadas como propuestas y sus reglas de dominio siguen pendientes hasta que BD y producto confirmen el diccionario y las HUs. No codificar límites, estados o valores de catálogo por inferencia. Los endpoints implementados y marcados en OpenAPI permanecen sujetos al contrato común de esta versión.
+Estos endpoints son parte del contrato v1 aunque todavía no tengan handlers;
+las historias de vehículos deben implementarlos sin inventar otro payload.
 
-## Fuentes y decisiones abiertas
+### Health
 
-Issue #66 (contrato), #70 (permisos), #71 (auth), #72 (vehículos), #78–#79 (rutas), #81/#93 (asignaciones), #84 (auditoría), #85 (órdenes), PR #47 (health), PR #50 (alcance y reglas todavía pendientes). El estado real de cada operación se indica en OpenAPI con `x-vintra-status`; el resto de rutas son propuestas.
+`GET /health` devuelve `200` con:
 
-Validación del documento: `npx --yes @redocly/cli lint docs/openapi.yaml`.
+```json
+{ "status": "ok", "service": "vintra-backend" }
+```
+
+`GET /health/db` devuelve `200` con:
+
+```json
+{
+  "status": "ok",
+  "database": "connected",
+  "time": "2026-11-29T15:00:00.000Z"
+}
+```
+
+Ambos endpoints son públicos y no llevan el prefijo `/api/v1`.
+
+## Conexión desde Frontend
+
+`VITE_API_URL` contiene solo el origen del Backend, por ejemplo
+`http://localhost:3002`. Las rutas de negocio se forman como
+`${VITE_API_URL}/api/v1/<ruta-openapi>`; health se consulta directamente como
+`${VITE_API_URL}/health/db`. Las solicitudes protegidas envían el Bearer JWT.
+El Frontend puede leer `X-Request-Id` para soporte y correlación de errores.
+
+## Validación del contrato
+
+OpenAPI debe pasar el lint definido en CI. La revisión de cada operación
+implementada compara ruta, DTO, respuesta, códigos HTTP, seguridad y validación
+con `openapi.yaml`; las pruebas de integración confirman comportamiento, no
+modifican el contrato por una diferencia de implementación. Las PR futuras que
+necesiten un cambio incompatible deben actualizar el contrato y versionarlo
+antes de adaptar el cliente.

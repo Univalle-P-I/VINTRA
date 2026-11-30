@@ -69,11 +69,11 @@ campos en `camelCase` (`id`, `crewId`, `isActive`, `createdAt`, etc.).
 | --- | --- |
 | Baja | `DELETE` pone `is_active` en `false` y devuelve el registro. No hay borrado físico, porque las claves foráneas usan `ON DELETE CASCADE`. |
 | Restaurar | `PATCH` con `{ "isActive": true }`. |
-| Listados | Solo registros activos por defecto; `?isActive=false` devuelve los inactivos. Orden estable por `created_at` e `id`. Sin paginación hasta que #66 la defina. |
+| Listados | Solo registros activos por defecto; `?isActive=false` devuelve los inactivos. Orden estable por `created_at` e `id`. Las colecciones v1 no tienen paginación. |
 | Validación | Se rechazan propiedades desconocidas en el cuerpo y en los filtros. Los identificadores deben ser UUID y las fechas ISO 8601 con zona horaria. Solo `crewId` y `endedAt` admiten `null`; en el resto de campos se rechaza. `fullName` admite hasta 120 caracteres y se recortan los espacios. |
 | Fechas del conductor | `endedAt` no puede ser anterior a `startedAt`. |
-| Errores | Id inexistente: `404`. Cuadrilla o cuenta de usuario inexistente (clave foránea) y fechas inválidas: `400`. El formato común de errores queda pendiente de #66, así que se usan las respuestas por defecto de NestJS. |
-| Seguridad | Sin autenticación ni permisos hasta que se aprueben #54, #70 y #71. |
+| Errores | Id inexistente: `404`. Cuadrilla o cuenta de usuario inexistente (clave foránea) y fechas inválidas: `400`. El filtro global devuelve el envelope v1 definido en `docs/openapi.yaml` e incluye `X-Request-Id`. |
+| Seguridad | El guard global requiere Bearer JWT. Los roles por operación están definidos en `docs/openapi.yaml`; este módulo aún no aplica guards específicos por rol y debe alinearse en su PR de implementación. |
 
 ## Contrato de entrada
 
