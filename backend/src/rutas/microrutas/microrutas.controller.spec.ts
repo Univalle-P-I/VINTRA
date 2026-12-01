@@ -1,5 +1,5 @@
 import { AsociarBarriosDto } from './dto/asociar-barrios.dto';
-import { CrearMicrorutaDto } from './dto/crear-microruta.dto';
+import { CreateMicrorouteDto } from './dto/create-microroute.dto';
 import { MicrorutasController } from './microrutas.controller';
 import { MicrorutasService } from './microrutas.service';
 
@@ -14,18 +14,22 @@ describe('MicrorutasController', () => {
     const controller = new MicrorutasController(
       servicio as unknown as MicrorutasService,
     );
-    const crearDto = {
-      macrorutaId: 'macro-id',
-      nombre: 'Ruta',
-      codigo: 'm-001',
+    const crearDto: CreateMicrorouteDto = {
+      macrorouteId: '09b2c3dc-0035-4e29-aa18-d9a4e803191d',
+      name: 'Ruta',
+      code: 'm-001',
       geom: { type: 'MultiLineString', coordinates: [] },
+    };
+    const query = {
+      macrorouteId: '09b2c3dc-0035-4e29-aa18-d9a4e803191d',
+      isActive: false,
     };
     const asociarDto = { barrios: [{ barrioId: 'barrio-id', ordenVisita: 1 }] };
 
-    expect(controller.crear(crearDto as CrearMicrorutaDto)).toBe('creada');
+    expect(controller.crear(crearDto)).toBe('creada');
     expect(servicio.crear).toHaveBeenCalledWith(crearDto);
-    expect(controller.listar()).toBe('listado');
-    expect(servicio.listar).toHaveBeenCalledWith();
+    expect(controller.listar(query)).toBe('listado');
+    expect(servicio.listar).toHaveBeenCalledWith(query);
     expect(controller.obtener('micro-id')).toBe('detalle');
     expect(servicio.obtener).toHaveBeenCalledWith('micro-id');
     expect(

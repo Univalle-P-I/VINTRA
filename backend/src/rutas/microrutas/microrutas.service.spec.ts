@@ -9,7 +9,8 @@ import { In, QueryFailedError } from 'typeorm';
 import { createApiValidationPipe } from '../../common/pipes/api-validation.pipe';
 import { Barrio } from '../barrios/entities/barrios.entity';
 import { Macroruta } from '../macrorutas/entities/macroruta.entity';
-import { CrearMicrorutaDto } from './dto/crear-microruta.dto';
+import { CreateMicrorouteDto } from './dto/create-microroute.dto';
+import { ListMicroroutesQueryDto } from './dto/list-microroutes-query.dto';
 import { MicrorutaBarrio } from './entities/microruta-barrio.entity';
 import { Microruta } from './entities/microruta.entity';
 import { MicrorutasService } from './microrutas.service';
@@ -36,7 +37,10 @@ describe('MicrorutasService', () => {
     execute: jest.fn(),
     leftJoinAndSelect: jest.fn().mockReturnThis(),
     addSelect: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
+    addOrderBy: jest.fn().mockReturnThis(),
     getRawAndEntities: jest.fn(),
   };
   const repositorioMacrorutas = {
@@ -104,21 +108,90 @@ describe('MicrorutasService', () => {
 
     await expect(
       servicio.crear({
-        macrorutaId: 'macro-id',
-        nombre: 'Ruta',
-        codigo: 'm-001',
+        macrorouteId: 'macro-id',
+        name: 'Ruta',
+        code: 'm-001',
         geom,
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(queryBuilder.execute).not.toHaveBeenCalled();
   });
 
-  it('lista las microrutas desde el repositorio', async () => {
-    const microrutas = [{ id: 'micro-id' }] as Microruta[];
-    repositorioMicrorutas.find.mockResolvedValue(microrutas);
+  it('mapea campos y geometría al listar con orden estable', async () => {
+    const macroruta = { id: 'macro-id' } as Macroruta;
+    const microruta = {
+      id: 'micro-id',
+      macroruta,
+      codigo: 'm-001',
+      nombre: 'Ruta',
+      activo: true,
+      creadoEn: new Date('2026-01-01T00:00:00.000Z'),
+    } as Microruta;
+    queryBuilder.getRawAndEntities.mockResolvedValue({
+      entities: [microruta],
+      raw: [{ geom_json: geom }],
+    });
 
-    await expect(servicio.listar()).resolves.toBe(microrutas);
-    expect(repositorioMicrorutas.find).toHaveBeenCalledWith();
+    await expect(servicio.listar()).resolves.toEqual([
+      {
+        id: 'micro-id',
+        macrorouteId: 'macro-id',
+        code: 'm-001',
+        name: 'Ruta',
+        geom,
+        isActive: true,
+      },
+    ]);
+    expect(repositorioMicrorutas.createQueryBuilder).toHaveBeenCalledWith(
+      'microruta',
+    );
+    expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+      'microruta.macroruta',
+      'macroruta',
+    );
+    expect(queryBuilder.addSelect).toHaveBeenCalledWith(
+      'ST_AsGeoJSON(microruta.geom)::json',
+      'geom_json',
+    );
+    expect(queryBuilder.orderBy).toHaveBeenCalledWith(
+      'microruta.creadoEn',
+      'ASC',
+    );
+    expect(queryBuilder.addOrderBy).toHaveBeenCalledWith(
+      'microruta.id',
+      'ASC',
+    );
+  });
+
+  it.each([true, false])(
+    'filtra microrutas con isActive=%s',
+    async (isActive) => {
+      queryBuilder.getRawAndEntities.mockResolvedValue({
+        entities: [],
+        raw: [],
+      });
+
+      await servicio.listar({ isActive });
+
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        'microruta.activo = :isActive',
+        { isActive },
+      );
+    },
+  );
+
+  it('filtra microrutas por macrorouteId', async () => {
+    queryBuilder.getRawAndEntities.mockResolvedValue({
+      entities: [],
+      raw: [],
+    });
+
+    await servicio.listar({ macrorouteId: 'macro-id' });
+
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+      'macroroute.id = :macrorouteId',
+      { macrorouteId: 'macro-id' },
+    );
   });
 
   it('crea una microruta con macroruta válida y asigna sus campos iniciales', async () => {
@@ -135,9 +208,9 @@ describe('MicrorutasService', () => {
     mockDetalle(entidad);
 
     const creada = await servicio.crear({
-      macrorutaId: macroruta.id,
-      nombre: 'Ruta',
-      codigo: 'm-001',
+      macrorouteId: macroruta.id,
+      name: 'Ruta',
+      code: 'm-001',
       geom,
     });
 
@@ -154,8 +227,14 @@ describe('MicrorutasService', () => {
       'geom',
       JSON.stringify(geom),
     );
-    expect(creada).toEqual(expect.objectContaining({ geom }));
-    expect(creada).not.toHaveProperty('barrios');
+    expect(creada).toEqual({
+      id: 'micro-id',
+      macrorouteId: macroruta.id,
+      code: 'm-001',
+      name: 'Ruta',
+      geom,
+      isActive: true,
+    });
   });
 
   it('responde 409 cuando el código de microruta ya existe', async () => {
@@ -167,9 +246,9 @@ describe('MicrorutasService', () => {
 
     await expect(
       servicio.crear({
-        macrorutaId: macroruta.id,
-        nombre: 'Ruta',
-        codigo: 'm-001',
+        macrorouteId: macroruta.id,
+        name: 'Ruta',
+        code: 'm-001',
         geom,
       }),
     ).rejects.toThrow(
@@ -186,9 +265,9 @@ describe('MicrorutasService', () => {
 
     await expect(
       servicio.crear({
-        macrorutaId: macroruta.id,
-        nombre: 'Ruta',
-        codigo: 'm-001',
+        macrorouteId: macroruta.id,
+        name: 'Ruta',
+        code: 'm-001',
         geom,
       }),
     ).rejects.toThrow(
@@ -453,12 +532,17 @@ describe('MicrorutasService', () => {
     const validationPipe = createApiValidationPipe();
     const opciones = {
       type: 'body' as const,
-      metatype: CrearMicrorutaDto,
+      metatype: CreateMicrorouteDto,
     };
 
     await expect(
       validationPipe.transform(
-        { macrorutaId: 'no-es-uuid', nombre: '' },
+        {
+          macrorouteId: 'no-es-uuid',
+          code: 'm-001',
+          name: 'Ruta',
+          geom,
+        },
         opciones,
       ),
     ).rejects.toMatchObject({
@@ -466,55 +550,133 @@ describe('MicrorutasService', () => {
         code: 'VALIDATION_ERROR',
         message: 'La solicitud contiene campos no válidos.',
         details: expect.arrayContaining([
-          expect.objectContaining({ field: 'macrorutaId' }),
+          expect.objectContaining({ field: 'macrorouteId' }),
         ]),
       },
     });
   });
 
-  it('rechaza propiedades desconocidas y acepta geom como campo del DTO', async () => {
+  it.each([
+    ['code', { code: 'x'.repeat(31), name: 'Ruta' }],
+    ['name', { code: 'm-001', name: 'x'.repeat(121) }],
+    ['code', { code: '', name: 'Ruta' }],
+    ['name', { code: 'm-001', name: '' }],
+  ])('rechaza %s vacío o fuera de su longitud máxima', async (field, values) => {
     const validationPipe = createApiValidationPipe();
+    const validParentId = '09b2c3dc-0035-4e29-aa18-d9a4e803191d';
 
     await expect(
       validationPipe.transform(
         {
-          macrorutaId: '09b2c3dc-0035-4e29-aa18-d9a4e803191d',
-          nombre: 'Ruta',
-          codigo: 'm-001',
+          macrorouteId: validParentId,
+          ...values,
           geom,
-          extra: true,
         },
-        { type: 'body', metatype: CrearMicrorutaDto },
+        { type: 'body', metatype: CreateMicrorouteDto },
       ),
     ).rejects.toMatchObject({
       response: {
         code: 'VALIDATION_ERROR',
-        message: 'La solicitud contiene campos no válidos.',
         details: expect.arrayContaining([
-          expect.objectContaining({ field: 'extra' }),
+          expect.objectContaining({ field }),
         ]),
       },
     });
   });
 
-  it('acepta codigo y geom válidos en el DTO de creación', async () => {
+  it('rechaza codigo adicional y geometría inválida', async () => {
     const validationPipe = createApiValidationPipe();
+    const validParentId = '09b2c3dc-0035-4e29-aa18-d9a4e803191d';
 
     await expect(
       validationPipe.transform(
         {
-          macrorutaId: '09b2c3dc-0035-4e29-aa18-d9a4e803191d',
-          nombre: 'Ruta',
-          codigo: 'm-001',
+          macrorouteId: validParentId,
+          code: 'm-001',
+          name: 'Ruta',
           geom,
+          codigo: 'legacy',
         },
-        { type: 'body', metatype: CrearMicrorutaDto },
+        { type: 'body', metatype: CreateMicrorouteDto },
       ),
-    ).resolves.toEqual({
-      macrorutaId: '09b2c3dc-0035-4e29-aa18-d9a4e803191d',
-      nombre: 'Ruta',
-      codigo: 'm-001',
+    ).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: 'codigo' }),
+        ]),
+      },
+    });
+
+    await expect(
+      validationPipe.transform(
+        {
+          macrorouteId: validParentId,
+          code: 'm-001',
+          name: 'Ruta',
+          geom: { type: 'LineString', coordinates: [] },
+        },
+        { type: 'body', metatype: CreateMicrorouteDto },
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: 'geom' }),
+        ]),
+      },
+    });
+  });
+
+  it('acepta el DTO contractual de microruta', async () => {
+    const validationPipe = createApiValidationPipe();
+    const payload = {
+      macrorouteId: '09b2c3dc-0035-4e29-aa18-d9a4e803191d',
+      code: 'm-001',
+      name: 'Ruta',
       geom,
+    };
+
+    await expect(
+      validationPipe.transform(payload, {
+        type: 'body',
+        metatype: CreateMicrorouteDto,
+      }),
+    ).resolves.toEqual(payload);
+  });
+
+  it('valida macrorouteId e isActive en los filtros', async () => {
+    const validationPipe = createApiValidationPipe();
+    const metadata = {
+      type: 'query' as const,
+      metatype: ListMicroroutesQueryDto,
+    };
+
+    await expect(
+      validationPipe.transform({ macrorouteId: 'not-a-uuid' }, metadata),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: 'macrorouteId' }),
+        ]),
+      },
+    });
+    await expect(
+      validationPipe.transform({ isActive: 'true' }, metadata),
+    ).resolves.toMatchObject({ isActive: true });
+    await expect(
+      validationPipe.transform({ isActive: 'false' }, metadata),
+    ).resolves.toMatchObject({ isActive: false });
+    await expect(
+      validationPipe.transform({ isActive: 'no' }, metadata),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: 'isActive' }),
+        ]),
+      },
     });
   });
 });

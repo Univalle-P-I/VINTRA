@@ -4,7 +4,9 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CrearMacrorutaDto } from './dto/crear-macroruta.dto';
+import { CreateMacrorouteDto } from './dto/create-macroroute.dto';
+import { ListMacroroutesQueryDto } from './dto/list-macroroutes-query.dto';
+import { MacrorouteContractResponseDto } from './dto/macroroute-contract-response.dto';
 import { Macroruta } from './entities/macroruta.entity';
 import { lanzarErrorDeCreacionRuta } from '../errores-rutas';
 
@@ -15,7 +17,9 @@ export class MacrorutasService {
     private readonly macrorutasRepository: Repository<Macroruta>,
   ) {}
 
-  async crear(dto: CrearMacrorutaDto): Promise<Macroruta> {
+  async crear(
+    dto: CreateMacrorouteDto,
+  ): Promise<MacrorouteContractResponseDto> {
     let id: string;
     try {
       const resultado = await this.macrorutasRepository
@@ -23,8 +27,8 @@ export class MacrorutasService {
         .insert()
         .into(Macroruta)
         .values({
-          nombre: dto.nombre,
-          codigo: dto.codigo,
+          nombre: dto.name,
+          codigo: dto.code,
           activo: true,
           geom: () => 'ST_SetSRID(ST_GeomFromGeoJSON(:geom), 4326)',
         })
@@ -47,11 +51,30 @@ export class MacrorutasService {
       );
     }
 
-    return this.obtener(id);
+    return this.toContractResponse(await this.obtener(id));
   }
 
-  listar(): Promise<Macroruta[]> {
-    return this.macrorutasRepository.find();
+  async listar(
+    query: ListMacroroutesQueryDto = {},
+  ): Promise<MacrorouteContractResponseDto[]> {
+    const queryBuilder = this.macrorutasRepository
+      .createQueryBuilder('macroruta')
+      .addSelect('ST_AsGeoJSON(macroruta.geom)::json', 'geom_json');
+
+    if (query.isActive !== undefined) {
+      queryBuilder.andWhere('macroruta.activo = :isActive', {
+        isActive: query.isActive,
+      });
+    }
+
+    const { entities, raw } = await queryBuilder
+      .orderBy('macroruta.creadoEn', 'ASC')
+      .addOrderBy('macroruta.id', 'ASC')
+      .getRawAndEntities();
+
+    return entities.map((macroruta, index) =>
+      this.toContractResponse(macroruta, raw[index]?.geom_json),
+    );
   }
 
   async obtener(id: string): Promise<Macroruta> {
@@ -68,5 +91,18 @@ export class MacrorutasService {
 
     macroruta.geom = raw[0]?.geom_json;
     return macroruta;
+  }
+
+  private toContractResponse(
+    macroruta: Macroruta,
+    geom: unknown = macroruta.geom,
+  ): MacrorouteContractResponseDto {
+    return {
+      id: macroruta.id,
+      code: macroruta.codigo,
+      name: macroruta.nombre,
+      geom,
+      isActive: macroruta.activo,
+    };
   }
 }

@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -14,9 +15,10 @@ import {
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { CrearMacrorutaDto } from './dto/crear-macroruta.dto';
+import { CreateMacrorouteDto } from './dto/create-macroroute.dto';
+import { ListMacroroutesQueryDto } from './dto/list-macroroutes-query.dto';
+import { MacrorouteContractResponseDto } from './dto/macroroute-contract-response.dto';
 import { MacrorouteDetailResponseDto } from './dto/macroroute-detail-response.dto';
-import { MacrorouteResponseDto } from './dto/macroroute-response.dto';
 import { MacrorutasService } from './macrorutas.service';
 
 @ApiTags('Macrorutas')
@@ -27,23 +29,23 @@ export class MacrorutasController {
   @Post()
   @ApiCreatedResponse({
     description: 'Macroruta creada.',
-    type: MacrorouteDetailResponseDto,
+    type: MacrorouteContractResponseDto,
   })
   @ApiBadRequestResponse({ description: 'Solicitud inválida.' })
   @ApiConflictResponse({ description: 'El código de la macroruta ya existe.' })
-  crear(@Body() dto: CrearMacrorutaDto) {
+  crear(@Body() dto: CreateMacrorouteDto) {
     return this.macrorutasService.crear(dto);
   }
 
   @Get()
   @ApiOkResponse({
     description: 'Listado de macrorutas.',
-    type: MacrorouteResponseDto,
+    type: MacrorouteContractResponseDto,
     isArray: true,
   })
   @ApiBadRequestResponse({ description: 'Solicitud inválida.' })
-  listar() {
-    return this.macrorutasService.listar();
+  listar(@Query() query: ListMacroroutesQueryDto) {
+    return this.macrorutasService.listar(query);
   }
 
   @Get(':id')

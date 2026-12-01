@@ -6,7 +6,9 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
-import { CrearMacrorutaDto } from './dto/crear-macroruta.dto';
+import { createApiValidationPipe } from '../../common/pipes/api-validation.pipe';
+import { CreateMacrorouteDto } from './dto/create-macroroute.dto';
+import { ListMacroroutesQueryDto } from './dto/list-macroroutes-query.dto';
 import { Macroruta } from './entities/macroruta.entity';
 import { MacrorutasService } from './macrorutas.service';
 
@@ -19,7 +21,10 @@ describe('MacrorutasService', () => {
     returning: jest.fn().mockReturnThis(),
     execute: jest.fn(),
     addSelect: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
+    addOrderBy: jest.fn().mockReturnThis(),
     getRawAndEntities: jest.fn(),
   };
   const repositorio = {
@@ -29,9 +34,9 @@ describe('MacrorutasService', () => {
   let moduleRef: TestingModule;
   let servicio: MacrorutasService;
 
-  const dto: CrearMacrorutaDto = {
-    nombre: 'Centro',
-    codigo: 'M-001',
+  const dto: CreateMacrorouteDto = {
+    name: 'Centro',
+    code: 'M-001',
     geom: {
       type: 'MultiLineString',
       coordinates: [
@@ -65,8 +70,8 @@ describe('MacrorutasService', () => {
     const geom = dto.geom;
     const macroruta = {
       id: 'macro-id',
-      nombre: dto.nombre,
-      codigo: dto.codigo,
+      nombre: dto.name,
+      codigo: dto.code,
       activo: true,
     } as Macroruta;
     queryBuilder.execute.mockResolvedValue({ raw: [{ id: 'macro-id' }] });
@@ -75,12 +80,18 @@ describe('MacrorutasService', () => {
       raw: [{ geom_json: geom }],
     });
 
-    await expect(servicio.crear(dto)).resolves.toBe(macroruta);
+    await expect(servicio.crear(dto)).resolves.toEqual({
+      id: 'macro-id',
+      code: dto.code,
+      name: dto.name,
+      geom,
+      isActive: true,
+    });
 
     expect(queryBuilder.values).toHaveBeenCalledWith(
       expect.objectContaining({
-        nombre: dto.nombre,
-        codigo: dto.codigo,
+        nombre: dto.name,
+        codigo: dto.code,
         activo: true,
         geom: expect.any(Function),
       }),
@@ -113,12 +124,141 @@ describe('MacrorutasService', () => {
     );
   });
 
-  it('lista las macrorutas desde el repositorio', async () => {
-    const macrorutas = [{ id: 'macro-id' }] as Macroruta[];
-    repositorio.find.mockResolvedValue(macrorutas);
+  it('mapea campos y geometría al listar con orden estable', async () => {
+    const geom = { type: 'MultiLineString', coordinates: [] };
+    const macroruta = {
+      id: 'macro-id',
+      codigo: 'M-001',
+      nombre: 'Centro',
+      activo: true,
+      creadoEn: new Date('2026-01-01T00:00:00.000Z'),
+    } as Macroruta;
+    queryBuilder.getRawAndEntities.mockResolvedValue({
+      entities: [macroruta],
+      raw: [{ geom_json: geom }],
+    });
 
-    await expect(servicio.listar()).resolves.toBe(macrorutas);
-    expect(repositorio.find).toHaveBeenCalledWith();
+    await expect(servicio.listar()).resolves.toEqual([
+      {
+        id: 'macro-id',
+        code: 'M-001',
+        name: 'Centro',
+        geom,
+        isActive: true,
+      },
+    ]);
+    expect(repositorio.createQueryBuilder).toHaveBeenCalledWith('macroruta');
+    expect(queryBuilder.addSelect).toHaveBeenCalledWith(
+      'ST_AsGeoJSON(macroruta.geom)::json',
+      'geom_json',
+    );
+    expect(queryBuilder.orderBy).toHaveBeenCalledWith(
+      'macroruta.creadoEn',
+      'ASC',
+    );
+    expect(queryBuilder.addOrderBy).toHaveBeenCalledWith(
+      'macroruta.id',
+      'ASC',
+    );
+  });
+
+  it.each([true, false])('filtra macrorutas con isActive=%s', async (isActive) => {
+    queryBuilder.getRawAndEntities.mockResolvedValue({
+      entities: [],
+      raw: [],
+    });
+
+    await servicio.listar({ isActive });
+
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+      'macroruta.activo = :isActive',
+      { isActive },
+    );
+  });
+
+  it.each([
+    ['code', { code: 'x'.repeat(31), name: 'Centro', geom: dto.geom }],
+    ['name', { code: 'M-001', name: 'x'.repeat(121), geom: dto.geom }],
+    ['code', { code: '', name: 'Centro', geom: dto.geom }],
+    ['name', { code: 'M-001', name: '', geom: dto.geom }],
+  ])('rechaza %s vacío o fuera de su longitud máxima', async (field, payload) => {
+    const pipe = createApiValidationPipe();
+
+    await expect(
+      pipe.transform(payload, {
+        type: 'body',
+        metatype: CreateMacrorouteDto,
+      }),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field }),
+        ]),
+      },
+    });
+  });
+
+  it('rechaza campos antiguos y geometría inválida en el DTO de creación', async () => {
+    const pipe = createApiValidationPipe();
+    const metadata = { type: 'body' as const, metatype: CreateMacrorouteDto };
+
+    await expect(
+      pipe.transform(
+        { code: 'M-001', name: 'Centro', geom: dto.geom, codigo: 'legacy' },
+        metadata,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: 'codigo' }),
+        ]),
+      },
+    });
+
+    await expect(
+      pipe.transform(
+        {
+          code: 'M-001',
+          name: 'Centro',
+          geom: { type: 'LineString', coordinates: [] },
+        },
+        metadata,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: 'geom' }),
+        ]),
+      },
+    });
+  });
+
+  it('transforma isActive solo para las cadenas true y false', async () => {
+    const pipe = createApiValidationPipe();
+    const metadata = {
+      type: 'query' as const,
+      metatype: ListMacroroutesQueryDto,
+    };
+
+    await expect(
+      pipe.transform({ isActive: 'true' }, metadata),
+    ).resolves.toMatchObject({ isActive: true });
+    await expect(
+      pipe.transform({ isActive: 'false' }, metadata),
+    ).resolves.toMatchObject({ isActive: false });
+    await expect(
+      pipe.transform({ isActive: 'invalid' }, metadata),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: 'isActive' }),
+        ]),
+      },
+    });
   });
 
   it('obtiene por id y falla con 404 cuando no existe', async () => {

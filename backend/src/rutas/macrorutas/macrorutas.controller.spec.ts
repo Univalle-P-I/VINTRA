@@ -12,15 +12,16 @@ describe('MacrorutasController', () => {
       servicio as unknown as MacrorutasService,
     );
     const dto = {
-      nombre: 'Centro',
-      codigo: 'M-001',
+      name: 'Centro',
+      code: 'M-001',
       geom: { type: 'MultiLineString', coordinates: [] },
     };
+    const query = { isActive: false };
 
     expect(controller.crear(dto)).toBe('creada');
     expect(servicio.crear).toHaveBeenCalledWith(dto);
-    expect(controller.listar()).toBe('listado');
-    expect(servicio.listar).toHaveBeenCalledWith();
+    expect(controller.listar(query)).toBe('listado');
+    expect(servicio.listar).toHaveBeenCalledWith(query);
     expect(controller.obtener('macro-id')).toBe('detalle');
     expect(servicio.obtener).toHaveBeenCalledWith('macro-id');
   });

@@ -10,7 +10,9 @@ import { Barrio } from '../barrios/entities/barrios.entity';
 import { Macroruta } from '../macrorutas/entities/macroruta.entity';
 import { lanzarErrorDeCreacionRuta } from '../errores-rutas';
 import { AsociarBarriosDto } from './dto/asociar-barrios.dto';
-import { CrearMicrorutaDto } from './dto/crear-microruta.dto';
+import { CreateMicrorouteDto } from './dto/create-microroute.dto';
+import { ListMicroroutesQueryDto } from './dto/list-microroutes-query.dto';
+import { MicrorouteContractResponseDto } from './dto/microroute-contract-response.dto';
 import { MicrorutaBarrio } from './entities/microruta-barrio.entity';
 import { Microruta } from './entities/microruta.entity';
 
@@ -28,8 +30,6 @@ export type MicrorutaDetalle = Pick<
   barrios: MicrorutaBarrio[];
 };
 
-type MicrorutaCreada = Omit<MicrorutaDetalle, 'barrios'>;
-
 @Injectable()
 export class MicrorutasService {
   constructor(
@@ -43,9 +43,11 @@ export class MicrorutasService {
     private readonly barriosRepository: Repository<Barrio>,
   ) {}
 
-  async crear(dto: CrearMicrorutaDto): Promise<MicrorutaCreada> {
+  async crear(
+    dto: CreateMicrorouteDto,
+  ): Promise<MicrorouteContractResponseDto> {
     const macroruta = await this.macrorutasRepository.findOne({
-      where: { id: dto.macrorutaId },
+      where: { id: dto.macrorouteId },
     });
 
     if (!macroruta) {
@@ -59,9 +61,9 @@ export class MicrorutasService {
         .insert()
         .into(Microruta)
         .values({
-          nombre: dto.nombre,
-          codigo: dto.codigo,
-          macroruta: { id: dto.macrorutaId },
+          nombre: dto.name,
+          codigo: dto.code,
+          macroruta: { id: dto.macrorouteId },
           activo: true,
           geom: () => 'ST_SetSRID(ST_GeomFromGeoJSON(:geom), 4326)',
         })
@@ -83,12 +85,37 @@ export class MicrorutasService {
       );
     }
 
-    const { barrios: _barrios, ...creada } = await this.obtener(id);
-    return creada;
+    return this.toContractResponse(await this.obtener(id));
   }
 
-  listar(): Promise<Microruta[]> {
-    return this.microrutasRepository.find();
+  async listar(
+    query: ListMicroroutesQueryDto = {},
+  ): Promise<MicrorouteContractResponseDto[]> {
+    const queryBuilder = this.microrutasRepository
+      .createQueryBuilder('microruta')
+      .leftJoinAndSelect('microruta.macroruta', 'macroruta')
+      .addSelect('ST_AsGeoJSON(microruta.geom)::json', 'geom_json');
+
+    if (query.macrorouteId !== undefined) {
+      queryBuilder.andWhere('macroroute.id = :macrorouteId', {
+        macrorouteId: query.macrorouteId,
+      });
+    }
+
+    if (query.isActive !== undefined) {
+      queryBuilder.andWhere('microruta.activo = :isActive', {
+        isActive: query.isActive,
+      });
+    }
+
+    const { entities, raw } = await queryBuilder
+      .orderBy('microruta.creadoEn', 'ASC')
+      .addOrderBy('microruta.id', 'ASC')
+      .getRawAndEntities();
+
+    return entities.map((microruta, index) =>
+      this.toContractResponse(microruta, raw[index]?.geom_json),
+    );
   }
 
   async obtener(id: string): Promise<MicrorutaDetalle> {
@@ -121,6 +148,20 @@ export class MicrorutasService {
       actualizadoEn: microruta.actualizadoEn,
       creadoEn: microruta.creadoEn,
       barrios: barrios.sort((a, b) => a.ordenVisita - b.ordenVisita),
+    };
+  }
+
+  private toContractResponse(
+    microruta: Microruta | MicrorutaDetalle,
+    geom: unknown = microruta.geom,
+  ): MicrorouteContractResponseDto {
+    return {
+      id: microruta.id,
+      macrorouteId: microruta.macroruta.id,
+      code: microruta.codigo,
+      name: microruta.nombre,
+      geom,
+      isActive: microruta.activo,
     };
   }
 

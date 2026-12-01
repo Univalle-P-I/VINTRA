@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -15,10 +16,10 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AsociarBarriosDto } from './dto/asociar-barrios.dto';
-import { CrearMicrorutaDto } from './dto/crear-microruta.dto';
-import { MicrorouteCreatedResponseDto } from './dto/microroute-created-response.dto';
+import { CreateMicrorouteDto } from './dto/create-microroute.dto';
+import { ListMicroroutesQueryDto } from './dto/list-microroutes-query.dto';
+import { MicrorouteContractResponseDto } from './dto/microroute-contract-response.dto';
 import { MicrorouteDetailResponseDto } from './dto/microroute-detail-response.dto';
-import { MicrorouteResponseDto } from './dto/microroute-response.dto';
 import { MicrorutasService } from './microrutas.service';
 
 @ApiTags('Microrutas')
@@ -29,24 +30,24 @@ export class MicrorutasController {
   @Post()
   @ApiCreatedResponse({
     description: 'Microruta creada.',
-    type: MicrorouteCreatedResponseDto,
+    type: MicrorouteContractResponseDto,
   })
   @ApiBadRequestResponse({ description: 'Solicitud inválida.' })
   @ApiConflictResponse({ description: 'El código de la microruta ya existe.' })
   @ApiNotFoundResponse({ description: 'Macroruta no encontrada.' })
-  crear(@Body() dto: CrearMicrorutaDto) {
+  crear(@Body() dto: CreateMicrorouteDto) {
     return this.microrutasService.crear(dto);
   }
 
   @Get()
   @ApiOkResponse({
     description: 'Listado de microrutas.',
-    type: MicrorouteResponseDto,
+    type: MicrorouteContractResponseDto,
     isArray: true,
   })
   @ApiBadRequestResponse({ description: 'Solicitud inválida.' })
-  listar() {
-    return this.microrutasService.listar();
+  listar(@Query() query: ListMicroroutesQueryDto) {
+    return this.microrutasService.listar(query);
   }
 
   @Get(':id')
