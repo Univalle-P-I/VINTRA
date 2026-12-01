@@ -1312,7 +1312,10 @@ paths:
       operationId: createMicroroute
       x-vintra-roles: [ADMIN]
       summary: Create a microroute (contracted)
-      description: The current form must be adapted to send the required unique code and GeoJSON MULTILINESTRING geometry in SRID 4326, in addition to the parent route.
+      description: >-
+        The request must include the required unique code and GeoJSON
+        MULTILINESTRING geometry in SRID 4326. Returns 404 when macrorouteId
+        does not identify an existing parent macroroute.
       x-vintra-implementation-status: implemented
       requestBody:
         required: true
@@ -1332,6 +1335,8 @@ paths:
         '401':
           $ref: '#/components/responses/ApiError'
         '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
           $ref: '#/components/responses/ApiError'
         '409':
           $ref: '#/components/responses/ApiError'

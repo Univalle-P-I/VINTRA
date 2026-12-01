@@ -9,7 +9,7 @@ const databaseName = process.env.POSTGRES_DB;
 
 if (databaseName !== 'vintra_test') {
   throw new Error(
-    'E2E database setup is restricted to POSTGRES_DB=vintra_test.',
+    'E2E database setup is restricted to POSTGRES_DB=vintra_test. Configure .env.e2e from e2e.env.example or set the E2E environment variables.',
   );
 }
 

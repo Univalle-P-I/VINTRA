@@ -135,8 +135,10 @@ microruta usan `id`, `microrouteId`, `neighborhoodId`, `orderVisit` y el barrio
 contractual anidado.
 
 El seeder `database/seeders/010_insert_btura_neighborhood.sql` proporciona
-geometrías sintéticas de muestra para desarrollo y pruebas. No son límites
-oficiales ni deben usarse en producción; el seeder es repetible.
+barrios sintéticos para probar consultas y asociaciones desde una base recién
+preparada. No son límites oficiales ni deben usarse en producción; la carga de
+geometrías reales requiere una fuente oficial y queda como trabajo separado.
+El seeder es repetible.
 
 ## Correspondencia con el diccionario de BD
 
@@ -159,14 +161,26 @@ cd backend
 npm test -- --runInBand
 ```
 
-Las pruebas e2e necesitan una base vacía llamada `vintra_test` con PostgreSQL
-y PostGIS. El comando de preparación aplica migraciones, seeders y triggers del
-repositorio; está protegido para rechazar cualquier otra base:
+Las pruebas e2e necesitan Node.js 24 y una base vacía llamada `vintra_test`
+con PostgreSQL y PostGIS. El comando de preparación aplica migraciones,
+seeders y triggers del repositorio; está protegido para rechazar cualquier otra
+base:
 
 ```bash
+# Desde la raíz, copia y ajusta la configuración E2E para tu servicio PostGIS.
+if [ ! -f .env.e2e ]; then cp e2e.env.example .env.e2e; fi
+
+cd backend
 npm run test:e2e:prepare
 npm run test:e2e -- --runInBand
 ```
+
+En PowerShell, crea la copia desde `backend/` solo si aún no existe:
+`if (-not (Test-Path ..\.env.e2e)) { Copy-Item ..\e2e.env.example ..\.env.e2e }`.
+Los dos comandos cargan ese archivo si existe; las variables
+definidas en el entorno del proceso tienen prioridad. Jest también se detiene si
+`POSTGRES_DB` no es `vintra_test`. La configuración debe apuntar a una base de
+prueba vacía, nunca a la base de desarrollo o producción.
 
 ## Pendientes
 
