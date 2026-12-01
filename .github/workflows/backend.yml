@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgis/postgis:16-3.6
         env:
           POSTGRES_DB: vintra_test
           POSTGRES_USER: vintra_test
@@ -51,6 +51,9 @@ jobs:
 
       - name: Run unit tests
         run: npm run test:cov -- --runInBand
+
+      - name: Prepare PostgreSQL and PostGIS schema for e2e tests
+        run: npm run test:e2e:prepare
 
       - name: Run e2e tests against PostgreSQL
         run: npm run test:e2e -- --runInBand

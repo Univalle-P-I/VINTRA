@@ -631,6 +631,7 @@ El orden respeta las dependencias entre tablas: primero las entidades base, desp
 | 001 | `001_insert_user_account.sql` | — |
 | 003 | `003_insert_profile.sql` | `user_account` |
 | 007 | `007_insert_vehicle_type.sql` | — |
+| 010 | `010_insert_btura_neighborhood.sql` | PostGIS 3.6 |
 | 015 | `015_insert_crew.sql` | — |
 | 016 | `016_insert_crew_member.sql` | `crew` |
 | 017 | `017_insert_driver.sql` | `user_account`, `crew` |
@@ -668,6 +669,7 @@ Los triggers `001` a `018` son de auditoría; el archivo `100` instala los trigg
 
 - Las migraciones crean cada tabla con sus restricciones (`PK`, `FK`, `UNIQUE`, `CHECK`) y los [índices mínimos](#34-índices-mínimos).
 - Los seeders insertan datos mínimos y ficticios (`user_account`, `vehicle_type`, entre otras tablas). Usan `ON CONFLICT DO NOTHING` para poder ejecutarse más de una vez sin duplicar registros.
+- `010_insert_btura_neighborhood.sql` agrega barrios y geometrías sintéticas solo para desarrollo y pruebas; no representa límites oficiales ni debe usarse en producción.
 - Los seeders solo se ejecutan en desarrollo y pruebas; nunca en producción, porque incluyen cuentas de usuario de ejemplo (ver [sección 7.2](#72-reglas-de-tratamiento)).
 
 ### 3.4. Índices Mínimos
