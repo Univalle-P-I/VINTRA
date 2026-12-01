@@ -73,7 +73,7 @@ campos en `camelCase` (`id`, `crewId`, `isActive`, `createdAt`, etc.).
 | Validación | Se rechazan propiedades desconocidas en el cuerpo y en los filtros. Los identificadores deben ser UUID y las fechas ISO 8601 con zona horaria. Solo `crewId` y `endedAt` admiten `null`; en el resto de campos se rechaza. `fullName` admite hasta 120 caracteres y se recortan los espacios. |
 | Fechas del conductor | `endedAt` no puede ser anterior a `startedAt`. |
 | Errores | Id inexistente: `404`. Cuadrilla o cuenta de usuario inexistente (clave foránea) y fechas inválidas: `400`. El filtro global devuelve el envelope v1 definido en `docs/openapi.yaml` e incluye `X-Request-Id`. |
-| Seguridad | El guard global requiere Bearer JWT. Los roles por operación están definidos en `docs/openapi.yaml`; este módulo aún no aplica guards específicos por rol y debe alinearse en su PR de implementación. |
+| Seguridad | El guard global requiere Bearer JWT. Los roles por operación están definidos en `docs/openapi.yaml`; este módulo aún no aplica guards específicos por rol y requiere una corrección de autorización posterior a su integración. |
 
 ## Contrato de entrada
 

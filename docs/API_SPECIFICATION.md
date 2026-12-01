@@ -141,8 +141,11 @@ caracteres alfanuméricos o guiones, en mayúscula y sin espacios; el Backend
 valida ese formato y su unicidad. El listado devuelve un arreglo y admite
 paginación opcional mediante `page` y `limit` según los límites indicados arriba.
 
-Estos endpoints son parte del contrato v1 aunque todavía no tengan handlers;
-las historias de vehículos deben implementarlos sin inventar otro payload.
+Este contrato es normativo aunque la operación no tenga handler. El estado de
+runtime se indica por operación en `openapi.yaml`; un handler existente que no
+cumple su esquema, autorización o respuesta no se considera conforme. En
+particular, las rutas de vehículos integradas deben alinearse con este payload
+antes de declararse compatibles.
 
 ### Health
 

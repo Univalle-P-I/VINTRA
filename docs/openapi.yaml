@@ -644,11 +644,12 @@ paths:
       x-vintra-roles: [ADMIN]
       summary: Create a vehicle
       description: |
-        Normative v1 request. No vehicle handler is integrated yet. The
-        implementation must require both capacities, accept zero, validate the
-        canonical plate and enforce uniqueness, and default isActive to true. The
-        FleetPanel must be updated to this contract by its follow-up PR.
-      x-vintra-implementation-status: pending
+        A runtime handler exists, but it does not yet conform to this contract:
+        its DTO accepts capacities as numeric strings, uses the internal
+        lowercase vehicle-status values, and permits OP in addition to ADMIN.
+        Align the implementation to this normative request and role before
+        declaring the operation contract-compliant.
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -696,8 +697,12 @@ paths:
       operationId: listVehicleTypes
       x-vintra-roles: [ADMIN, OP]
       summary: List vehicle types
-      description: Returns the vehicle_type catalog as an unpaginated array. Omitting isActive returns active types only; false selects inactive types.
-      x-vintra-implementation-status: pending
+      description: |
+        Returns the vehicle_type catalog as an unpaginated array. Omitting
+        isActive returns active types only; false selects inactive types.
+        A runtime handler exists, but currently ignores isActive and also
+        permits DRIVER, so it does not yet conform to this contract.
+      x-vintra-implementation-status: implemented
       parameters:
         - name: isActive
           in: query
@@ -735,8 +740,12 @@ paths:
       operationId: getVehicle
       x-vintra-roles: [ADMIN, OP]
       summary: Get a vehicle
-      description: Returns the vehicle identified by vehicleId or the common 404 error.
-      x-vintra-implementation-status: pending
+      description: |
+        Returns the vehicle identified by vehicleId or the common 404 error.
+        A runtime handler exists, but it also permits DRIVER and returns a
+        runtime entity representation that must be checked against the
+        normative Vehicle schema.
+      x-vintra-implementation-status: implemented
       responses:
         '200':
           description: Vehicle representation.
@@ -769,8 +778,12 @@ paths:
       operationId: updateVehicle
       x-vintra-roles: [ADMIN]
       summary: Update a vehicle
-      description: Applies the supplied mutable fields and returns the updated vehicle. At least one field must be supplied.
-      x-vintra-implementation-status: pending
+      description: |
+        Applies the supplied mutable fields and returns the updated vehicle.
+        At least one field must be supplied. A runtime handler exists, but it
+        also permits OP; align its authorization and response with this
+        normative contract.
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
