@@ -126,8 +126,12 @@ Al comparar las entidades del backend con el diccionario de datos, se identifica
 - Las geometrías PostGIS descritas para barrios, macrorutas y microrutas no aparecen declaradas en las entidades revisadas.
 - No se observaron restricciones de unicidad explícitas en estas cuatro entidades.
 - No se declararon explícitamente valores por defecto para las columnas revisadas.
-- No se encontraron migraciones ni archivos de esquema en la carpeta `database`.
-- La creación física de las tablas y sus restricciones debe contrastarse con el esquema que apruebe el equipo de Base de Datos.
+- La carpeta `database/migrations/` contiene 37 migraciones versionadas, desde
+  `000_create_extensions.sql` hasta `036_create_vehicle_position_log.sql`.
+- Las tablas físicas deben crearse mediante esas migraciones y los triggers;
+  `synchronize: false` impide que TypeORM las genere automáticamente.
+- La aprobación funcional del esquema y de sus restricciones debe contrastarse
+  con el equipo de Base de Datos y los issues vigentes.
 
 Estos puntos se registran como diferencias entre el código revisado y la propuesta documental, no como errores confirmados de la base de datos.
 
@@ -142,7 +146,7 @@ Estos puntos se registran como diferencias entre el código revisado y la propue
 | Entidad Microruta | Declarada y registrada |
 | Entidad MicrorutaBarrio | Declarada y registrada |
 | Relaciones entre las cuatro entidades | Declaradas en TypeORM |
-| Migraciones en la carpeta `database` | No encontradas |
+| Migraciones en `database/migrations/` | 37 archivos presentes |
 | Esquema físico aprobado | Pendiente de verificar |
 | Resto de entidades del diccionario | Sin implementación identificada en la búsqueda realizada |
 

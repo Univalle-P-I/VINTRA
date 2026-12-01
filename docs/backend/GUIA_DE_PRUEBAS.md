@@ -50,7 +50,7 @@ La contraseña del archivo de ejemplo debe reemplazarse por una contraseña segu
 Desde la raíz del repositorio ejecutar:
 
 ```cmd
-docker compose up -d postgres
+docker compose up -d database
 ```
 
 Comprobar el estado del servicio:
@@ -62,7 +62,7 @@ docker compose ps
 Para consultar los registros del contenedor:
 
 ```cmd
-docker compose logs postgres
+docker compose logs database
 ```
 
 El servicio utiliza PostgreSQL 16 y conserva sus datos mediante el volumen `postgres_data`.

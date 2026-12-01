@@ -114,22 +114,22 @@ La estructura de carpetas incluye DTO y entidades para cada componente.
 
 **Límite funcional:** según el README interno del módulo, este desarrollo corresponde a un andamiaje. No implementa todavía operaciones funcionales de creación, consulta ni asociación geográfica. Estas actividades se relacionan con el issue #79.
 
-### 4.4. Módulos propuestos para el MVP
+### 4.4. Módulos ya registrados en `AppModule`
 
-Los siguientes dominios aparecen en la planificación y documentación del proyecto, pero no se identifican como módulos independientes implementados en `backend/src` durante esta revisión:
+Además de salud y rutas, el estado actual registrado en
+`backend/src/app.module.ts` incluye:
 
-- Autenticación y autorización.
-- Usuarios y roles.
-- Vehículos.
-- Personal y cuadrillas.
-- Asignaciones.
-- Órdenes de trabajo.
-- Auditoría.
-- Seguimiento GPS.
-- Reportes e indicadores.
-- Notificaciones.
+- `auth`: autenticación y autorización.
+- `users`: cuentas y operaciones de usuario.
+- `profiles`: perfiles.
+- `cuadrillas`: gestión de cuadrillas.
+- `personal`: conductores e integrantes de cuadrilla.
+- `vehiculos`: tipos y vehículos.
+- `seguimiento`: posiciones y seguimiento operativo.
 
-Su organización definitiva depende de las historias de usuario, las decisiones de arquitectura y las aprobaciones correspondientes.
+Los módulos de asignaciones, órdenes de trabajo, auditoría avanzada,
+reportes e indicadores y notificaciones permanecen pendientes o requieren
+validación funcional adicional.
 
 ## 5. Persistencia y modelo de datos
 
@@ -241,7 +241,7 @@ Antes de un despliegue productivo se deben validar las variables de entorno, mig
 | Estructura modular | Implementada inicialmente |
 | Módulo de rutas | Andamiaje estructural |
 | Operaciones funcionales de rutas | Pendientes |
-| Autenticación y autorización | Pendientes de aprobación e implementación |
+| Autenticación y autorización | Módulos básicos registrados; credenciales, sesiones y endurecimiento pendientes |
 | Modelo físico definitivo | Pendiente |
 | Migración inicial | Pendiente de validar |
 | Contrato API común | Pendiente de cierre |

@@ -71,7 +71,7 @@ Los valores del archivo `.env.example` son valores de referencia para desarrollo
 Desde la raíz del repositorio, ejecutar:
 
 ```cmd
-docker compose up -d postgres
+docker compose up -d database
 ```
 
 Este comando inicia el servicio PostgreSQL 16 definido en `docker-compose.yml`.
@@ -85,7 +85,7 @@ docker compose ps
 Para consultar los registros del servicio:
 
 ```cmd
-docker compose logs postgres
+docker compose logs database
 ```
 
 La configuración utiliza el puerto 5433 del equipo y el puerto 5432 dentro del contenedor.
@@ -196,7 +196,7 @@ Ctrl + C
 Para detener PostgreSQL desde la raíz del repositorio:
 
 ```cmd
-docker compose stop postgres
+docker compose stop database
 ```
 
 Este comando detiene el contenedor sin eliminar el volumen de datos.
