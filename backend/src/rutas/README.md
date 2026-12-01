@@ -66,14 +66,14 @@ publica en `/api/docs`.
 | --- | --- | --- |
 | `GET /macrorutas?isActive=` | `ADMIN`, `OP` | Lista con filtros opcionales; devuelve geometría y estado. `200` |
 | `POST /macrorutas` | `ADMIN` | Crea usando `code`, `name` y `geom`. `201`, `400`, `409` |
-| `GET /macrorutas/:id` | `ADMIN`, `OP` | Detalle de una macroruta. `200`, `400`, `404` |
+| `GET /macrorutas/:id` | `ADMIN`, `OP` | Detalle con campos contractuales `id`, `code`, `name`, `geom` e `isActive`. `200`, `400`, `404` |
 | `GET /microrutas?macrorouteId=&isActive=` | `ADMIN`, `OP` | Lista con filtros opcionales; devuelve geometría y estado. `200` |
 | `POST /microrutas` | `ADMIN` | Crea usando `macrorouteId`, `code`, `name` y `geom`. `201`, `400`, `404`, `409` |
-| `GET /microrutas/:id` | `ADMIN`, `OP` | Detalle con macroruta y asociaciones ordenadas. `200`, `400`, `404` |
+| `GET /microrutas/:id` | `ADMIN`, `OP` | Detalle con campos contractuales y `neighborhoods` ordenados, cada uno con su barrio. `200`, `400`, `404` |
 | `GET /microrutas/:id/barrios` | `ADMIN`, `OP` | Lista las asociaciones ordenadas. `200`, `400`, `404` |
 | `PUT /microrutas/:id/barrios` | `ADMIN` | Reemplaza las asociaciones con `{ "items": [...] }`. `200`, `400`, `404`, `409` |
 | `GET /barrios?isActive=` | `ADMIN`, `OP` | Lista barrios con geometría y estado; filtro opcional. `200`, `400` |
-| `GET /barrios/:id` | `ADMIN`, `OP` | Detalle de un barrio. `200`, `400`, `404` |
+| `GET /barrios/:id` | `ADMIN`, `OP` | Detalle contractual con geometría y estado. `200`, `400`, `404` |
 
 Todos los endpoints requieren un token Bearer y pueden responder `401` o
 `403` si el usuario no tiene uno de los roles permitidos.
@@ -95,7 +95,7 @@ de asociaciones se reservan a `ADMIN`, según `docs/openapi.yaml`.
   responde `409`.
 - Al crear una macroruta o microruta se acepta `geom` como GeoJSON
   `MultiLineString`. Es obligatorio: `coordinates` debe contener líneas con
-  al menos dos puntos; cada punto debe tener al menos dos valores numéricos
+  al menos dos puntos; cada punto debe tener exactamente dos valores numéricos
   finitos, con longitud entre -180 y 180 y latitud entre -90 y 90. Se almacena
   como geometría PostGIS con SRID 4326. Una geometría inválida responde `400`.
 - Ejemplo mínimo de `POST /macrorutas`:
@@ -130,7 +130,7 @@ Los listados de macrorutas y microrutas devuelven `id`, `code`, `name`, `geom`
 y `isActive`; los filtros `isActive` y `macrorouteId` se validan como
 parámetros contractuales. Los barrios responden con `id`, `commune`, `name`,
 `geom` e `isActive`. Los listados seleccionan la geometría PostGIS en la misma
-consulta, sin N+1. Las asociaciones y el campo `barrios` del detalle de
+consulta, sin N+1. Las asociaciones y el campo `neighborhoods` del detalle de
 microruta usan `id`, `microrouteId`, `neighborhoodId`, `orderVisit` y el barrio
 contractual anidado.
 
@@ -159,9 +159,17 @@ cd backend
 npm test -- --runInBand
 ```
 
+Las pruebas e2e necesitan una base vacía llamada `vintra_test` con PostgreSQL
+y PostGIS. El comando de preparación aplica migraciones, seeders y triggers del
+repositorio; está protegido para rechazar cualquier otra base:
+
+```bash
+npm run test:e2e:prepare
+npm run test:e2e -- --runInBand
+```
+
 ## Pendientes
 
-- Agregar pruebas de integración de rutas contra PostgreSQL.
 - `docs/openapi.yaml` v1 es la fuente contractual para la geometría
   `MultiLineString`; `docs/API_SPECIFICATION.md` contiene una descripción
   anterior de macroruta como área y no debe prevalecer sobre v1.

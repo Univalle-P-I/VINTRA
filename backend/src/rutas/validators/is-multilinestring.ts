@@ -26,7 +26,7 @@ function esMultiLineString(valor: unknown): boolean {
       linea.every(
         (punto: unknown) =>
           Array.isArray(punto) &&
-          punto.length >= 2 &&
+          punto.length === 2 &&
           punto.every(
             (coordenada: unknown) =>
               typeof coordenada === 'number' && Number.isFinite(coordenada),

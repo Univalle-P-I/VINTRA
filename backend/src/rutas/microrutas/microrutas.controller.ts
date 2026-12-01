@@ -66,8 +66,9 @@ export class MicrorutasController {
   })
   @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
   @ApiNotFoundResponse({ description: 'Microruta no encontrada.' })
+  @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
   obtener(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.microrutasService.obtener(id);
+    return this.microrutasService.obtenerContrato(id);
   }
 
   @Get(':id/barrios')

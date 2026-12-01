@@ -7,6 +7,7 @@ import { Repository } from 'typeorm';
 import { CreateMacrorouteDto } from './dto/create-macroroute.dto';
 import { ListMacroroutesQueryDto } from './dto/list-macroroutes-query.dto';
 import { MacrorouteContractResponseDto } from './dto/macroroute-contract-response.dto';
+import { MacrorouteDetailResponseDto } from './dto/macroroute-detail-response.dto';
 import { Macroruta } from './entities/macroruta.entity';
 import { lanzarErrorDeCreacionRuta } from '../errores-rutas';
 
@@ -91,6 +92,10 @@ export class MacrorutasService {
 
     macroruta.geom = raw[0]?.geom_json;
     return macroruta;
+  }
+
+  async obtenerContrato(id: string): Promise<MacrorouteDetailResponseDto> {
+    return this.toContractResponse(await this.obtener(id));
   }
 
   private toContractResponse(

@@ -9,7 +9,7 @@ describe('MacrorutasController', () => {
     const servicio = {
       crear: jest.fn().mockReturnValue('creada'),
       listar: jest.fn().mockReturnValue('listado'),
-      obtener: jest.fn().mockReturnValue('detalle'),
+      obtenerContrato: jest.fn().mockReturnValue('detalle'),
     };
     const controller = new MacrorutasController(
       servicio as unknown as MacrorutasService,
@@ -26,7 +26,7 @@ describe('MacrorutasController', () => {
     expect(controller.listar(query)).toBe('listado');
     expect(servicio.listar).toHaveBeenCalledWith(query);
     expect(controller.obtener('macro-id')).toBe('detalle');
-    expect(servicio.obtener).toHaveBeenCalledWith('macro-id');
+    expect(servicio.obtenerContrato).toHaveBeenCalledWith('macro-id');
   });
 
   it('limita las lecturas a ADMIN/OP y la creación a ADMIN', () => {

@@ -10,6 +10,7 @@ import {
   ApiBadRequestResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -43,6 +44,7 @@ export class BarriosController {
   })
   @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
   @ApiNotFoundResponse({ description: 'Barrio no encontrado.' })
+  @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
   obtener(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.barriosService.obtener(id);
   }

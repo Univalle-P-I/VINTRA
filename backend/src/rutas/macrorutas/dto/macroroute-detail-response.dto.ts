@@ -1,7 +1,3 @@
-import { ApiMultiLineString } from '../../decorators/api-multilinestring.decorator';
-import { MacrorouteResponseDto } from './macroroute-response.dto';
+import { MacrorouteContractResponseDto } from './macroroute-contract-response.dto';
 
-export class MacrorouteDetailResponseDto extends MacrorouteResponseDto {
-  @ApiMultiLineString()
-  geom: unknown;
-}
+export class MacrorouteDetailResponseDto extends MacrorouteContractResponseDto {}

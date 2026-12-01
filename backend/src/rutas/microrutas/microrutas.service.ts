@@ -13,6 +13,7 @@ import { lanzarErrorDeCreacionRuta } from '../errores-rutas';
 import { CreateMicrorouteDto } from './dto/create-microroute.dto';
 import { ListMicroroutesQueryDto } from './dto/list-microroutes-query.dto';
 import { MicrorouteContractResponseDto } from './dto/microroute-contract-response.dto';
+import { MicrorouteDetailResponseDto } from './dto/microroute-detail-response.dto';
 import { MicrorouteNeighborhoodResponseDto } from './dto/microroute-neighborhood-response.dto';
 import { ReplaceMicrorouteNeighborhoodsDto } from './dto/replace-microroute-neighborhoods.dto';
 import { MicrorutaBarrio } from './entities/microruta-barrio.entity';
@@ -145,6 +146,15 @@ export class MicrorutasService {
       creadoEn: microruta.creadoEn,
       barrios: await this.cargarBarriosAsociados(id),
     };
+  }
+
+  async obtenerContrato(id: string): Promise<MicrorouteDetailResponseDto> {
+    const detalle = await this.obtener(id);
+    return Object.assign(
+      new MicrorouteDetailResponseDto(),
+      this.toContractResponse(detalle),
+      { neighborhoods: detalle.barrios },
+    );
   }
 
   private toContractResponse(

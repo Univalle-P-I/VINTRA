@@ -14,6 +14,7 @@ import {
   ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -61,7 +62,8 @@ export class MacrorutasController {
   })
   @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
   @ApiNotFoundResponse({ description: 'Macroruta no encontrada.' })
+  @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
   obtener(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.macrorutasService.obtener(id);
+    return this.macrorutasService.obtenerContrato(id);
   }
 }

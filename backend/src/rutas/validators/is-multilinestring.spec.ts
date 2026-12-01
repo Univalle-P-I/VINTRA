@@ -32,6 +32,18 @@ describe('IsMultiLineString', () => {
       { type: 'MultiLineString', coordinates: [[[-76.53, 3.43]]] },
     ],
     [
+      'punto con una coordenada extra',
+      {
+        type: 'MultiLineString',
+        coordinates: [
+          [
+            [-76.53, 3.43, 20],
+            [-76.52, 3.44],
+          ],
+        ],
+      },
+    ],
+    [
       'latitud fuera de rango',
       {
         type: 'MultiLineString',

@@ -11,7 +11,7 @@ describe('MicrorutasController', () => {
     const servicio = {
       crear: jest.fn().mockReturnValue('creada'),
       listar: jest.fn().mockReturnValue('listado'),
-      obtener: jest.fn().mockReturnValue('detalle'),
+      obtenerContrato: jest.fn().mockReturnValue('detalle'),
       listarBarriosAsociados: jest.fn().mockReturnValue('barrios'),
       reemplazarBarrios: jest.fn().mockReturnValue('reemplazados'),
     };
@@ -37,7 +37,7 @@ describe('MicrorutasController', () => {
     expect(controller.listar(query)).toBe('listado');
     expect(servicio.listar).toHaveBeenCalledWith(query);
     expect(controller.obtener('micro-id')).toBe('detalle');
-    expect(servicio.obtener).toHaveBeenCalledWith('micro-id');
+    expect(servicio.obtenerContrato).toHaveBeenCalledWith('micro-id');
     expect(controller.listarBarrios('micro-id')).toBe('barrios');
     expect(servicio.listarBarriosAsociados).toHaveBeenCalledWith('micro-id');
     expect(
