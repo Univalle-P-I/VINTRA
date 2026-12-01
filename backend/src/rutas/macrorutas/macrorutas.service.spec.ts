@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
@@ -109,9 +105,17 @@ describe('MacrorutasService', () => {
       new QueryFailedError('INSERT', [], { code: '23505' }),
     );
 
-    await expect(servicio.crear(dto)).rejects.toThrow(
-      new ConflictException('El código de la macroruta ya existe.'),
-    );
+    await expect(servicio.crear(dto)).rejects.toMatchObject({
+      response: {
+        message: 'El código de la macroruta ya existe.',
+        details: [
+          {
+            field: 'code',
+            reason: 'El código de la macroruta ya existe.',
+          },
+        ],
+      },
+    });
   });
 
   it('responde 400 cuando PostGIS rechaza la geometría', async () => {
@@ -119,9 +123,21 @@ describe('MacrorutasService', () => {
       new QueryFailedError('INSERT', [], { code: 'XX000' }),
     );
 
-    await expect(servicio.crear(dto)).rejects.toThrow(
-      new BadRequestException('geom no es un GeoJSON válido.'),
-    );
+    await expect(servicio.crear(dto)).rejects.toMatchObject({
+      response: {
+        message: 'geom no es un GeoJSON válido.',
+        details: [
+          { field: 'geom', reason: 'geom no es un GeoJSON válido.' },
+        ],
+      },
+    });
+  });
+
+  it('relanza errores que no son de PostgreSQL', async () => {
+    const error = new Error('Error al crear la macroruta.');
+    queryBuilder.execute.mockRejectedValue(error);
+
+    await expect(servicio.crear(dto)).rejects.toBe(error);
   });
 
   it('mapea campos y geometría al listar con orden estable', async () => {

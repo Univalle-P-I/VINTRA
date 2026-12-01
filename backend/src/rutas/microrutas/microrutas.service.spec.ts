@@ -251,9 +251,17 @@ describe('MicrorutasService', () => {
         code: 'm-001',
         geom,
       }),
-    ).rejects.toThrow(
-      new ConflictException('El código de la microruta ya existe.'),
-    );
+    ).rejects.toMatchObject({
+      response: {
+        message: 'El código de la microruta ya existe.',
+        details: [
+          {
+            field: 'code',
+            reason: 'El código de la microruta ya existe.',
+          },
+        ],
+      },
+    });
   });
 
   it('responde 400 cuando PostGIS rechaza la geometría de microruta', async () => {
@@ -270,9 +278,14 @@ describe('MicrorutasService', () => {
         code: 'm-001',
         geom,
       }),
-    ).rejects.toThrow(
-      new BadRequestException('geom no es un GeoJSON válido.'),
-    );
+    ).rejects.toMatchObject({
+      response: {
+        message: 'geom no es un GeoJSON válido.',
+        details: [
+          { field: 'geom', reason: 'geom no es un GeoJSON válido.' },
+        ],
+      },
+    });
   });
 
   it('devuelve los barrios del detalle ordenados por ordenVisita', async () => {

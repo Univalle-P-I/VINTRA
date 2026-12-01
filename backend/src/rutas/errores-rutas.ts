@@ -9,11 +9,18 @@ export function lanzarErrorDeCreacionRuta(
     const codigo = error.driverError.code;
 
     if (codigo === '23505') {
-      throw new ConflictException(mensajeCodigoDuplicado);
+      throw new ConflictException({
+        message: mensajeCodigoDuplicado,
+        details: [{ field: 'code', reason: mensajeCodigoDuplicado }],
+      });
     }
 
     if (['22023', 'XX000', '22P02'].includes(codigo)) {
-      throw new BadRequestException('geom no es un GeoJSON válido.');
+      const mensaje = 'geom no es un GeoJSON válido.';
+      throw new BadRequestException({
+        message: mensaje,
+        details: [{ field: 'geom', reason: mensaje }],
+      });
     }
   }
 
