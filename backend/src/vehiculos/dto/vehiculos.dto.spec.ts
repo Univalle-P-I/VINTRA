@@ -11,15 +11,13 @@ import { CrearTipoVehiculoDto } from './crear-tipo-vehiculo.dto';
 import { CrearVehiculoDto } from './crear-vehiculo.dto';
 
 describe('DTOs de VehÃ­culos', () => {
-  it('normaliza filtros, booleanos y paginaciÃ³n en ConsultarVehiculosDto', async () => {
+  it('normaliza filtros y booleanos en ConsultarVehiculosDto', async () => {
     const dto = plainToInstance(ConsultarVehiculosDto, {
-      status: EstadoVehiculo.DISPONIBLE,
+      vehicleStatus: 'AVAILABLE',
       vehicleTypeId: '00000000-0000-4000-8000-000000000001',
       plate: ' abc12 ',
       isActive: 'true',
       onlyAssignable: 'false',
-      page: '2',
-      limit: '15',
     });
 
     const errors = await validate(dto);
@@ -27,8 +25,7 @@ describe('DTOs de VehÃ­culos', () => {
     expect(dto.plate).toBe('ABC12');
     expect(dto.isActive).toBe(true);
     expect(dto.onlyAssignable).toBe(false);
-    expect(dto.page).toBe(2);
-    expect(dto.limit).toBe(15);
+    expect(dto.vehicleStatus).toBe(EstadoVehiculo.DISPONIBLE);
 
     const emptyDto = plainToInstance(ConsultarVehiculosDto, {
       isActive: '',

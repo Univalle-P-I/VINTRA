@@ -566,7 +566,7 @@ paths:
         partial match after trimming whitespace and converting to uppercase.
         Omitting isActive returns active records only; true or false selects
         that state explicitly.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: plate
           in: query
@@ -588,6 +588,12 @@ paths:
         - name: isActive
           in: query
           required: false
+          schema:
+            type: boolean
+        - name: onlyAssignable
+          in: query
+          required: false
+          description: Restricts results to active vehicles in AVAILABLE status.
           schema:
             type: boolean
       responses:
@@ -613,11 +619,9 @@ paths:
       x-vintra-roles: [ADMIN]
       summary: Create a vehicle
       description: |
-        Normative v1 request. No vehicle handler is integrated yet. The
-        implementation must require both capacities, accept zero, validate the
-        canonical plate and enforce uniqueness, and default isActive to true. The
-        FleetPanel must be updated to this contract by its follow-up PR.
-      x-vintra-implementation-status: pending
+        The implementation requires both capacities, accepts zero, validates
+        the canonical plate, enforces uniqueness, and defaults isActive to true.
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -646,6 +650,7 @@ paths:
                 capacityKg: 1250
                 capacityYd3: 7
                 isActive: true
+                isAssignable: true
                 createdAt: '2026-11-29T15:00:00.000Z'
                 updatedAt: '2026-11-29T15:00:00.000Z'
         '400':
@@ -666,7 +671,7 @@ paths:
       x-vintra-roles: [ADMIN, OP]
       summary: List vehicle types
       description: Returns the vehicle_type catalog as an unpaginated array. Omitting isActive returns active types only; false selects inactive types.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: isActive
           in: query
@@ -691,6 +696,90 @@ paths:
           $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Vehicles]
+      operationId: createVehicleType
+      x-vintra-roles: [ADMIN, OP]
+      summary: Create a vehicle type
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVehicleType'
+      responses:
+        '201':
+          description: Created vehicle type.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/vehicle-types/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Vehicles]
+      operationId: updateVehicleType
+      x-vintra-roles: [ADMIN, OP]
+      summary: Update a vehicle type
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVehicleType'
+      responses:
+        '200':
+          description: Updated vehicle type.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/vehicles/statuses:
+    get:
+      tags: [Vehicles]
+      operationId: listVehicleStatuses
+      x-vintra-roles: [ADMIN, OP]
+      summary: List vehicle statuses and transition rules
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: Vehicle status catalog with allowed transitions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VehicleStatusRule'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
   /api/v1/vehicles/{vehicleId}:
     parameters:
       - name: vehicleId
@@ -705,7 +794,7 @@ paths:
       x-vintra-roles: [ADMIN, OP]
       summary: Get a vehicle
       description: Returns the vehicle identified by vehicleId or the common 404 error.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       responses:
         '200':
           description: Vehicle representation.
@@ -721,6 +810,7 @@ paths:
                 capacityKg: 1250
                 capacityYd3: 7
                 isActive: true
+                isAssignable: true
                 createdAt: '2026-11-29T15:00:00.000Z'
                 updatedAt: '2026-11-29T15:00:00.000Z'
         '401':
@@ -739,7 +829,7 @@ paths:
       x-vintra-roles: [ADMIN]
       summary: Update a vehicle
       description: Applies the supplied mutable fields and returns the updated vehicle. At least one field must be supplied.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -764,6 +854,46 @@ paths:
         '404':
           $ref: '#/components/responses/ApiError'
 
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/vehicles/{vehicleId}/status:
+    parameters:
+      - name: vehicleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Vehicles]
+      operationId: updateVehicleStatus
+      x-vintra-roles: [ADMIN, OP]
+      summary: Change a vehicle's operational status
+      description: A reason of at least five characters is required when setting OUT_OF_SERVICE. Vehicles in OUT_OF_SERVICE can only move to MAINTENANCE.
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVehicleStatus'
+      responses:
+        '200':
+          description: Updated vehicle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
   /api/v1/auth/login:
@@ -2403,10 +2533,14 @@ components:
         isActive:
           type: boolean
           default: true
+        reason:
+          type: string
+          maxLength: 500
+          description: Required with at least five non-whitespace characters for OUT_OF_SERVICE.
 
     Vehicle:
       type: object
-      required: [id, vehicleTypeId, vehicleStatus, plate, capacityKg, capacityYd3, isActive, createdAt, updatedAt]
+      required: [id, vehicleTypeId, vehicleStatus, plate, capacityKg, capacityYd3, isActive, isAssignable, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2427,6 +2561,14 @@ components:
           $ref: '#/components/schemas/Capacity'
         isActive:
           type: boolean
+        isAssignable:
+          type: boolean
+          description: True when the vehicle is active and has AVAILABLE status.
+        outOfServiceReason:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: Reason recorded when the vehicle is OUT_OF_SERVICE.
         createdAt:
           type: string
           format: date-time
@@ -2441,6 +2583,21 @@ components:
         Values from the vehicle_status SQL enum. Frontend labels map Disponible
         to AVAILABLE, En operación to IN_USE, Mantenimiento to MAINTENANCE,
         and Inhabilitado to OUT_OF_SERVICE.
+
+    VehicleStatusRule:
+      type: object
+      required: [code, label, allowsAssignment, allowedNextStatuses]
+      properties:
+        code:
+          $ref: '#/components/schemas/VehicleStatus'
+        label:
+          type: string
+        allowsAssignment:
+          type: boolean
+        allowedNextStatuses:
+          type: array
+          items:
+            $ref: '#/components/schemas/VehicleStatus'
 
     Capacity:
       type: number
@@ -2473,6 +2630,22 @@ components:
           $ref: '#/components/schemas/Capacity'
         isActive:
           type: boolean
+        reason:
+          type: string
+          maxLength: 500
+          description: Required with at least five non-whitespace characters when vehicleStatus changes to OUT_OF_SERVICE.
+
+    UpdateVehicleStatus:
+      type: object
+      additionalProperties: false
+      required: [vehicleStatus]
+      properties:
+        vehicleStatus:
+          $ref: '#/components/schemas/VehicleStatus'
+        reason:
+          type: string
+          maxLength: 500
+          description: Required with at least five non-whitespace characters for OUT_OF_SERVICE.
 
     VehicleType:
       type: object
@@ -2486,6 +2659,39 @@ components:
           maxLength: 30
         name:
           type: string
+          maxLength: 100
+        isActive:
+          type: boolean
+
+    CreateVehicleType:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        isActive:
+          type: boolean
+          default: true
+
+    UpdateVehicleType:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        name:
+          type: string
+          minLength: 1
           maxLength: 100
         isActive:
           type: boolean

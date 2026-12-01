@@ -41,17 +41,6 @@ function parseBooleanFilter(value: unknown): boolean | undefined {
   return undefined;
 }
 
-function parsePositiveInt(value: unknown): number | undefined {
-  if (value === undefined || value === null || value === '') {
-    return undefined;
-  }
-  const parsed = typeof value === 'number' ? value : Number(value);
-  if (!Number.isInteger(parsed) || parsed < 1) {
-    return undefined;
-  }
-  return parsed;
-}
-
 @Injectable()
 export class VehiculosService {
   constructor(
@@ -66,9 +55,9 @@ export class VehiculosService {
     return VEHICLE_STATUS_CATALOG;
   }
 
-  listarTipos(): Promise<TipoVehiculo[]> {
+  listarTipos(isActive?: boolean): Promise<TipoVehiculo[]> {
     return this.tipoRepository.find({
-      where: { activo: true },
+      where: { activo: isActive ?? true },
       order: { nombre: 'ASC' },
     });
   }
@@ -134,18 +123,19 @@ export class VehiculosService {
     const onlyAssignable = parseBooleanFilter(query.onlyAssignable);
     const isActive = parseBooleanFilter(query.isActive);
 
-    if (onlyAssignable === true) {
-      qb.andWhere('vehiculo.activo = :activo', { activo: true });
-      qb.andWhere('vehiculo.estado = :estadoDisponible', {
-        estadoDisponible: EstadoVehiculo.DISPONIBLE,
-      });
-    } else if (isActive !== undefined) {
+    if (isActive !== undefined) {
       qb.andWhere('vehiculo.activo = :activo', { activo: isActive });
     } else {
       qb.andWhere('vehiculo.activo = :activo', { activo: true });
     }
 
-    const effectiveStatus = query.status ?? query.vehicleStatus;
+    if (onlyAssignable === true) {
+      qb.andWhere('vehiculo.estado = :estadoDisponible', {
+        estadoDisponible: EstadoVehiculo.DISPONIBLE,
+      });
+    }
+
+    const effectiveStatus = query.vehicleStatus;
     if (effectiveStatus) {
       qb.andWhere('vehiculo.estado = :status', { status: effectiveStatus });
     }
@@ -160,14 +150,6 @@ export class VehiculosService {
       qb.andWhere('UPPER(vehiculo.placa) LIKE :plate', {
         plate: `%${query.plate.trim().toUpperCase()}%`,
       });
-    }
-
-    const page = parsePositiveInt(query.page);
-    const limit = parsePositiveInt(query.limit);
-    if (page !== undefined || limit !== undefined) {
-      const resolvedPage = page ?? 1;
-      const resolvedLimit = limit ?? 20;
-      qb.skip((resolvedPage - 1) * resolvedLimit).take(resolvedLimit);
     }
 
     const items = await qb.getMany();

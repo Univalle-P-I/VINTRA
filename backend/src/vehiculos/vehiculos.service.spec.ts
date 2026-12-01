@@ -44,12 +44,12 @@ describe('VehiculosService', () => {
     expect((await service.listar({ onlyAssignable: true }))[0].esAsignable).toBe(true);
     const qb2 = mk();
     vehiculoRepoMock.createQueryBuilder.mockReturnValueOnce(qb2);
-    await service.listar({ onlyAssignable: 'false' as any, isActive: 'false' as any, page: '2' as any, limit: '5' as any });
+    await service.listar({ onlyAssignable: 'false' as any, isActive: 'false' as any });
     expect(qb2.andWhere).toHaveBeenCalledWith('vehiculo.activo = :activo', { activo: false });
     expect(qb2.andWhere).not.toHaveBeenCalledWith('vehiculo.estado = :estadoDisponible', expect.anything());
     const qb3 = mk();
     vehiculoRepoMock.createQueryBuilder.mockReturnValueOnce(qb3);
-    expect(await service.listar({ isActive: false, status: EstadoVehiculo.MANTENIMIENTO, vehicleTypeId: tipoMock.id, plate: 'abc' })).toHaveLength(1);
+    expect(await service.listar({ isActive: false, vehicleStatus: EstadoVehiculo.MANTENIMIENTO, vehicleTypeId: tipoMock.id, plate: 'abc' })).toHaveLength(1);
     vehiculoRepoMock.findOne.mockResolvedValueOnce(vehiculoMock);
     await expect(service.obtener(vehiculoMock.id)).resolves.toMatchObject({ esAsignable: true });
     vehiculoRepoMock.findOne.mockResolvedValueOnce(null);

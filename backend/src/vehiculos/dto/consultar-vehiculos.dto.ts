@@ -1,17 +1,15 @@
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
-  IsInt,
   IsOptional,
   IsString,
   IsUUID,
-  Max,
   MaxLength,
-  Min,
 } from 'class-validator';
 
 import { EstadoVehiculo } from '../entidades/vehiculo.entity';
+import { toDomainVehicleStatus } from './vehicle-status.transformer';
 
 function parseOptionalBoolean(value: unknown): boolean | undefined {
   if (value === undefined || value === null || value === '') {
@@ -30,10 +28,7 @@ function parseOptionalBoolean(value: unknown): boolean | undefined {
 
 export class ConsultarVehiculosDto {
   @IsOptional()
-  @IsEnum(EstadoVehiculo)
-  status?: EstadoVehiculo;
-
-  @IsOptional()
+  @Transform(({ value }) => toDomainVehicleStatus(value))
   @IsEnum(EstadoVehiculo)
   vehicleStatus?: EstadoVehiculo;
 
@@ -59,16 +54,4 @@ export class ConsultarVehiculosDto {
   @IsBoolean()
   onlyAssignable?: boolean;
 
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit?: number;
 }

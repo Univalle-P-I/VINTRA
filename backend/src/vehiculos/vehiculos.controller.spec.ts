@@ -31,6 +31,26 @@ describe('VehiculosController', () => {
     roles: [roles.ADMIN],
   };
 
+  const vehicle = {
+    id: 'v1',
+    tipoVehiculo: { id: 't1' },
+    estado: EstadoVehiculo.DISPONIBLE,
+    placa: 'ABC123',
+    capacidadKg: '5000',
+    capacidadYd3: '12',
+    activo: true,
+    creadoEn: new Date('2026-01-01T00:00:00.000Z'),
+    actualizadoEn: new Date('2026-01-01T00:00:00.000Z'),
+    esAsignable: true,
+    motivoInhabilitacion: null,
+  };
+  const vehicleType = {
+    id: 't1',
+    codigo: 'COMP',
+    nombre: 'Compactador',
+    activo: true,
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
@@ -43,27 +63,39 @@ describe('VehiculosController', () => {
 
   it('delega todas las rutas del controlador al servicio', async () => {
     serviceMock.listarTipos.mockResolvedValue([]);
-    serviceMock.crearTipo.mockResolvedValue({ id: 't1' });
-    serviceMock.actualizarTipo.mockResolvedValue({ id: 't1' });
+    serviceMock.crearTipo.mockResolvedValue(vehicleType);
+    serviceMock.actualizarTipo.mockResolvedValue(vehicleType);
     serviceMock.listarEstados.mockReturnValue([]);
     serviceMock.listar.mockResolvedValue([]);
-    serviceMock.obtener.mockResolvedValue({ id: 'v1' });
-    serviceMock.crear.mockResolvedValue({ id: 'v1' });
-    serviceMock.actualizarEstado.mockResolvedValue({ id: 'v1' });
-    serviceMock.actualizar.mockResolvedValue({ id: 'v1' });
+    serviceMock.obtener.mockResolvedValue(vehicle);
+    serviceMock.crear.mockResolvedValue(vehicle);
+    serviceMock.actualizarEstado.mockResolvedValue(vehicle);
+    serviceMock.actualizar.mockResolvedValue(vehicle);
 
     await expect(controller.listarTipos()).resolves.toEqual([]);
     await expect(
       controller.crearTipo({ code: 'COMP', name: 'Compactador' }, actor, '127.0.0.1'),
-    ).resolves.toEqual({ id: 't1' });
+    ).resolves.toEqual({ id: 't1', code: 'COMP', name: 'Compactador', isActive: true });
     await expect(
       controller.actualizarTipo('t1', { name: 'Nuevo' }, actor, '127.0.0.1'),
-    ).resolves.toEqual({ id: 't1' });
+    ).resolves.toEqual({ id: 't1', code: 'COMP', name: 'Compactador', isActive: true });
     expect(controller.listarEstados()).toEqual([]);
     await expect(
-      controller.listar({ status: EstadoVehiculo.DISPONIBLE }),
+      controller.listar({ vehicleStatus: EstadoVehiculo.DISPONIBLE }),
     ).resolves.toEqual([]);
-    await expect(controller.obtener('v1')).resolves.toEqual({ id: 'v1' });
+    await expect(controller.obtener('v1')).resolves.toEqual({
+      id: 'v1',
+      vehicleTypeId: 't1',
+      vehicleStatus: 'AVAILABLE',
+      plate: 'ABC123',
+      capacityKg: 5000,
+      capacityYd3: 12,
+      isActive: true,
+      isAssignable: true,
+      outOfServiceReason: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
     await expect(
       controller.crear(
         {
@@ -76,7 +108,19 @@ describe('VehiculosController', () => {
         actor,
         '127.0.0.1',
       ),
-    ).resolves.toEqual({ id: 'v1' });
+    ).resolves.toEqual({
+      id: 'v1',
+      vehicleTypeId: 't1',
+      vehicleStatus: 'AVAILABLE',
+      plate: 'ABC123',
+      capacityKg: 5000,
+      capacityYd3: 12,
+      isActive: true,
+      isAssignable: true,
+      outOfServiceReason: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
     await expect(
       controller.actualizarEstado(
         'v1',
@@ -84,10 +128,34 @@ describe('VehiculosController', () => {
         actor,
         '127.0.0.1',
       ),
-    ).resolves.toEqual({ id: 'v1' });
+    ).resolves.toEqual({
+      id: 'v1',
+      vehicleTypeId: 't1',
+      vehicleStatus: 'AVAILABLE',
+      plate: 'ABC123',
+      capacityKg: 5000,
+      capacityYd3: 12,
+      isActive: true,
+      isAssignable: true,
+      outOfServiceReason: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
     await expect(
       controller.actualizar('v1', { plate: 'XYZ999' }, actor, '127.0.0.1'),
-    ).resolves.toEqual({ id: 'v1' });
+    ).resolves.toEqual({
+      id: 'v1',
+      vehicleTypeId: 't1',
+      vehicleStatus: 'AVAILABLE',
+      plate: 'ABC123',
+      capacityKg: 5000,
+      capacityYd3: 12,
+      isActive: true,
+      isAssignable: true,
+      outOfServiceReason: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
   });
 
   it('rechaza por HTTP payloads con placa invalida o capacidad negativa mediante ValidationPipe', async () => {
@@ -108,6 +176,7 @@ describe('VehiculosController', () => {
       .compile();
 
     const app = module.createNestApplication();
+    app.setGlobalPrefix('api/v1');
     await app.init();
 
     await request(app.getHttpServer())
