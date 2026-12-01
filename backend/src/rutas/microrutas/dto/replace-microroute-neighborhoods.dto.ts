@@ -1,7 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  ArrayNotEmpty,
   IsArray,
   IsInt,
   IsUUID,
@@ -9,22 +8,22 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-export class BarrioOrdenDto {
+export class NeighborhoodOrderItemDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
-  barrioId: string;
+  neighborhoodId: string;
 
   @ApiProperty({ minimum: 1, type: Number })
+  @Type(() => Number)
   @IsInt()
   @Min(1)
-  ordenVisita: number;
+  orderVisit: number;
 }
 
-export class AsociarBarriosDto {
-  @ApiProperty({ type: [BarrioOrdenDto] })
+export class ReplaceMicrorouteNeighborhoodsDto {
+  @ApiProperty({ type: [NeighborhoodOrderItemDto] })
   @IsArray()
-  @ArrayNotEmpty()
   @ValidateNested({ each: true })
-  @Type(() => BarrioOrdenDto)
-  barrios: BarrioOrdenDto[];
+  @Type(() => NeighborhoodOrderItemDto)
+  items: NeighborhoodOrderItemDto[];
 }

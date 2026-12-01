@@ -3,17 +3,24 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Query,
 } from '@nestjs/common';
 import {
+  ApiBearerAuth,
   ApiBadRequestResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { roles } from '../../common/enums/roles.enum';
+import { ListNeighborhoodsQueryDto } from './dto/list-neighborhoods-query.dto';
 import { NeighborhoodResponseDto } from './dto/neighborhood-response.dto';
 import { BarriosService } from './barrios.service';
 
 @ApiTags('Barrios')
+@ApiBearerAuth()
+@Roles(roles.ADMIN, roles.OPERATOR)
 @Controller('barrios')
 export class BarriosController {
   constructor(private readonly barriosService: BarriosService) {}
@@ -25,8 +32,8 @@ export class BarriosController {
     isArray: true,
   })
   @ApiBadRequestResponse({ description: 'Solicitud inválida.' })
-  listar() {
-    return this.barriosService.listar();
+  listar(@Query() query: ListNeighborhoodsQueryDto) {
+    return this.barriosService.listar(query);
   }
 
   @Get(':id')

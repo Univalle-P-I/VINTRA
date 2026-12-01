@@ -5,29 +5,38 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
+  ApiBearerAuth,
   ApiBadRequestResponse,
   ApiCreatedResponse,
   ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { AsociarBarriosDto } from './dto/asociar-barrios.dto';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { roles } from '../../common/enums/roles.enum';
 import { CreateMicrorouteDto } from './dto/create-microroute.dto';
 import { ListMicroroutesQueryDto } from './dto/list-microroutes-query.dto';
 import { MicrorouteContractResponseDto } from './dto/microroute-contract-response.dto';
 import { MicrorouteDetailResponseDto } from './dto/microroute-detail-response.dto';
+import { MicrorouteNeighborhoodResponseDto } from './dto/microroute-neighborhood-response.dto';
+import { ReplaceMicrorouteNeighborhoodsDto } from './dto/replace-microroute-neighborhoods.dto';
 import { MicrorutasService } from './microrutas.service';
 
 @ApiTags('Microrutas')
+@ApiBearerAuth()
+@Roles(roles.ADMIN, roles.OPERATOR)
 @Controller('microrutas')
 export class MicrorutasController {
   constructor(private readonly microrutasService: MicrorutasService) {}
 
   @Post()
+  @Roles(roles.ADMIN)
   @ApiCreatedResponse({
     description: 'Microruta creada.',
     type: MicrorouteContractResponseDto,
@@ -61,17 +70,33 @@ export class MicrorutasController {
     return this.microrutasService.obtener(id);
   }
 
-  @Post(':id/barrios')
-  @ApiCreatedResponse({
-    description: 'Barrios asociados a la microruta.',
-    type: MicrorouteDetailResponseDto,
+  @Get(':id/barrios')
+  @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
+  @ApiOkResponse({
+    description: 'Asociaciones ordenadas de barrios de una microruta.',
+    type: MicrorouteNeighborhoodResponseDto,
+    isArray: true,
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiNotFoundResponse({ description: 'Microruta no encontrada.' })
+  listarBarrios(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.microrutasService.listarBarriosAsociados(id);
+  }
+
+  @Put(':id/barrios')
+  @Roles(roles.ADMIN)
+  @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
+  @ApiOkResponse({
+    description: 'Asociaciones ordenadas de barrios reemplazadas.',
+    type: MicrorouteNeighborhoodResponseDto,
+    isArray: true,
   })
   @ApiBadRequestResponse({ description: 'Solicitud inválida.' })
   @ApiNotFoundResponse({ description: 'Microruta o barrio no encontrado.' })
-  asociarBarrios(
+  reemplazarBarrios(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() dto: AsociarBarriosDto,
+    @Body() dto: ReplaceMicrorouteNeighborhoodsDto,
   ) {
-    return this.microrutasService.asociarBarrios(id, dto);
+    return this.microrutasService.reemplazarBarrios(id, dto);
   }
 }

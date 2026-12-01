@@ -7,12 +7,14 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, QueryFailedError, Repository } from 'typeorm';
 import { Barrio } from '../barrios/entities/barrios.entity';
+import { toNeighborhoodResponse } from '../barrios/dto/neighborhood-response.mapper';
 import { Macroruta } from '../macrorutas/entities/macroruta.entity';
 import { lanzarErrorDeCreacionRuta } from '../errores-rutas';
-import { AsociarBarriosDto } from './dto/asociar-barrios.dto';
 import { CreateMicrorouteDto } from './dto/create-microroute.dto';
 import { ListMicroroutesQueryDto } from './dto/list-microroutes-query.dto';
 import { MicrorouteContractResponseDto } from './dto/microroute-contract-response.dto';
+import { MicrorouteNeighborhoodResponseDto } from './dto/microroute-neighborhood-response.dto';
+import { ReplaceMicrorouteNeighborhoodsDto } from './dto/replace-microroute-neighborhoods.dto';
 import { MicrorutaBarrio } from './entities/microruta-barrio.entity';
 import { Microruta } from './entities/microruta.entity';
 
@@ -27,7 +29,7 @@ export type MicrorutaDetalle = Pick<
   | 'actualizadoEn'
   | 'creadoEn'
 > & {
-  barrios: MicrorutaBarrio[];
+  barrios: MicrorouteNeighborhoodResponseDto[];
 };
 
 @Injectable()
@@ -132,12 +134,6 @@ export class MicrorutasService {
     }
 
     microruta.geom = raw[0]?.geom_json;
-    const barrios = await this.microrutaBarrioRepository.find({
-      where: { microruta: { id } },
-      relations: { barrio: true },
-      order: { ordenVisita: 'ASC' },
-    });
-
     return {
       id: microruta.id,
       macroruta: microruta.macroruta,
@@ -147,7 +143,7 @@ export class MicrorutasService {
       activo: microruta.activo,
       actualizadoEn: microruta.actualizadoEn,
       creadoEn: microruta.creadoEn,
-      barrios: barrios.sort((a, b) => a.ordenVisita - b.ordenVisita),
+      barrios: await this.cargarBarriosAsociados(id),
     };
   }
 
@@ -165,38 +161,86 @@ export class MicrorutasService {
     };
   }
 
-  async asociarBarrios(
+  async listarBarriosAsociados(
     id: string,
-    dto: AsociarBarriosDto,
-  ): Promise<MicrorutaDetalle> {
-    const barriosSolicitados = dto.barrios.map(
-      ({ barrioId, ordenVisita }) => ({
-        barrioIdNormalizado: barrioId.toLowerCase(),
-        ordenVisita,
-      }),
+  ): Promise<MicrorouteNeighborhoodResponseDto[]> {
+    const microruta = await this.microrutasRepository.findOne({
+      where: { id },
+    });
+
+    if (!microruta) {
+      throw new NotFoundException('Microruta no encontrada.');
+    }
+
+    return this.cargarBarriosAsociados(id);
+  }
+
+  private async cargarBarriosAsociados(
+    id: string,
+  ): Promise<MicrorouteNeighborhoodResponseDto[]> {
+    const asociaciones = await this.microrutaBarrioRepository.find({
+      where: { microruta: { id } },
+      relations: { barrio: true },
+      order: { ordenVisita: 'ASC' },
+    });
+
+    if (asociaciones.length === 0) {
+      return [];
+    }
+
+    const neighborhoodIds = asociaciones.map(({ barrio }) => barrio.id);
+    const { entities, raw } = await this.barriosRepository
+      .createQueryBuilder('barrio')
+      .addSelect('ST_AsGeoJSON(barrio.geom)::json', 'geom_json')
+      .where('barrio.id IN (:...ids)', { ids: neighborhoodIds })
+      .getRawAndEntities();
+    const geometryById = new Map(
+      entities.map((barrio, index) => [barrio.id, raw[index]?.geom_json]),
     );
-    const idsBarrios = barriosSolicitados.map(
-      ({ barrioIdNormalizado }) => barrioIdNormalizado,
+
+    return asociaciones.map(({ id: associationId, barrio, ordenVisita }) => ({
+      id: associationId,
+      microrouteId: id,
+      neighborhoodId: barrio.id,
+      orderVisit: ordenVisita,
+      neighborhood: toNeighborhoodResponse(
+        barrio,
+        geometryById.get(barrio.id),
+      ),
+    }));
+  }
+
+  async reemplazarBarrios(
+    id: string,
+    dto: ReplaceMicrorouteNeighborhoodsDto,
+  ): Promise<MicrorouteNeighborhoodResponseDto[]> {
+    const items = dto.items.map(({ neighborhoodId, orderVisit }) => ({
+      neighborhoodIdNormalizado: neighborhoodId.toLowerCase(),
+      orderVisit,
+    }));
+    const neighborhoodIds = items.map(
+      ({ neighborhoodIdNormalizado }) => neighborhoodIdNormalizado,
     );
-    if (new Set(idsBarrios).size !== idsBarrios.length) {
+
+    if (new Set(neighborhoodIds).size !== neighborhoodIds.length) {
       throw new BadRequestException({
         message: 'La solicitud contiene campos no válidos.',
         details: [
           {
-            field: 'barrios',
+            field: 'items',
             reason: 'No se puede repetir un barrio en la misma solicitud.',
           },
         ],
       });
     }
 
-    const visitOrders = dto.barrios.map(({ ordenVisita }) => ordenVisita);
+    const visitOrders = items.map(({ orderVisit }) => orderVisit);
     if (new Set(visitOrders).size !== visitOrders.length) {
       throw new BadRequestException({
         message: 'La solicitud contiene campos no válidos.',
         details: [
           {
-            field: 'barrios',
+            field: 'items',
             reason:
               'No se puede repetir un orden de visita en la misma solicitud.',
           },
@@ -212,66 +256,75 @@ export class MicrorutasService {
       throw new NotFoundException('Microruta no encontrada.');
     }
 
-    const barrios = await this.barriosRepository.find({
-      where: { id: In(idsBarrios) },
-    });
+    const barrios =
+      neighborhoodIds.length > 0
+        ? await this.barriosRepository.find({
+            where: { id: In(neighborhoodIds) },
+          })
+        : [];
     const barriosPorId = new Map(barrios.map((barrio) => [barrio.id, barrio]));
 
-    if (idsBarrios.some((barrioId) => !barriosPorId.has(barrioId))) {
+    if (
+      neighborhoodIds.some(
+        (neighborhoodId) => !barriosPorId.has(neighborhoodId),
+      )
+    ) {
       throw new NotFoundException('Uno o más barrios no fueron encontrados.');
     }
 
-    const barriosAsociados = await this.microrutaBarrioRepository.find({
-      where: { microruta: { id }, barrio: { id: In(idsBarrios) } },
-    });
-    if (barriosAsociados.length > 0) {
-      throw new ConflictException(
-        'Uno o más barrios ya están asociados a la microruta.',
-      );
-    }
-
-    const relaciones = barriosSolicitados.map(
-      ({ barrioIdNormalizado, ordenVisita }) => {
-        const barrio = barriosPorId.get(barrioIdNormalizado);
-        if (!barrio) {
-          throw new NotFoundException(
-            'Uno o más barrios no fueron encontrados.',
-          );
-        }
-
-        return this.microrutaBarrioRepository.create({
-          microruta,
-          barrio,
-          ordenVisita,
-        });
-      },
-    );
-
     try {
-      await this.microrutaBarrioRepository.save(relaciones);
+      await this.microrutaBarrioRepository.manager.transaction(
+        async (manager) => {
+          const associationRepository =
+            manager.getRepository(MicrorutaBarrio);
+          await associationRepository.delete({ microruta: { id } });
+          await associationRepository.save(
+            items.map(({ neighborhoodIdNormalizado, orderVisit }) => {
+              const barrio = barriosPorId.get(neighborhoodIdNormalizado);
+              if (!barrio) {
+                throw new NotFoundException(
+                  'Uno o más barrios no fueron encontrados.',
+                );
+              }
+
+              return associationRepository.create({
+                microruta,
+                barrio,
+                ordenVisita: orderVisit,
+              });
+            }),
+          );
+        },
+      );
     } catch (error) {
       if (
         error instanceof QueryFailedError &&
         error.driverError.code === '23505'
       ) {
         if (error.driverError.constraint === 'uq_microroute_neighborhood') {
-          throw new ConflictException(
-            'Uno o más barrios ya están asociados a la microruta.',
-          );
+          const message =
+            'Uno o más barrios ya están asociados a la microruta.';
+          throw new ConflictException({
+            message,
+            details: [{ field: 'items', reason: message }],
+          });
         }
 
         if (
           error.driverError.constraint === 'uq_microroute_neighborhood_order'
         ) {
-          throw new ConflictException(
-            'Uno o más órdenes de visita ya están en uso en la microruta.',
-          );
+          const message =
+            'Uno o más órdenes de visita ya están en uso en la microruta.';
+          throw new ConflictException({
+            message,
+            details: [{ field: 'items', reason: message }],
+          });
         }
       }
 
       throw error;
     }
 
-    return this.obtener(id);
+    return this.listarBarriosAsociados(id);
   }
 }

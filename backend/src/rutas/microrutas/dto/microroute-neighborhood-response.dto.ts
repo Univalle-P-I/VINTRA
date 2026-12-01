@@ -5,9 +5,15 @@ export class MicrorouteNeighborhoodResponseDto {
   @ApiProperty({ type: String, format: 'uuid' })
   id: string;
 
-  @ApiProperty({ type: NeighborhoodResponseDto })
-  barrio: NeighborhoodResponseDto;
+  @ApiProperty({ type: String, format: 'uuid' })
+  microrouteId: string;
+
+  @ApiProperty({ type: String, format: 'uuid' })
+  neighborhoodId: string;
 
   @ApiProperty({ type: Number, format: 'int32', minimum: 1 })
-  ordenVisita: number;
+  orderVisit: number;
+
+  @ApiProperty({ type: NeighborhoodResponseDto })
+  neighborhood: NeighborhoodResponseDto;
 }

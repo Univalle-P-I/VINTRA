@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -11,6 +10,7 @@ import { Barrio } from '../barrios/entities/barrios.entity';
 import { Macroruta } from '../macrorutas/entities/macroruta.entity';
 import { CreateMicrorouteDto } from './dto/create-microroute.dto';
 import { ListMicroroutesQueryDto } from './dto/list-microroutes-query.dto';
+import { ReplaceMicrorouteNeighborhoodsDto } from './dto/replace-microroute-neighborhoods.dto';
 import { MicrorutaBarrio } from './entities/microruta-barrio.entity';
 import { Microruta } from './entities/microruta.entity';
 import { MicrorutasService } from './microrutas.service';
@@ -21,8 +21,24 @@ describe('MicrorutasService', () => {
     find: jest.fn(),
     findOne: jest.fn(),
   };
+  const repositorioTransaccionalMicrorutaBarrios = {
+    delete: jest.fn(),
+    create: jest.fn(
+      (datos: Partial<MicrorutaBarrio>) => datos as MicrorutaBarrio,
+    ),
+    save: jest.fn(),
+  };
+  const transactionManager = {
+    getRepository: jest.fn(() => repositorioTransaccionalMicrorutaBarrios),
+  };
   const repositorioMicrorutaBarrios = {
     find: jest.fn(),
+    manager: {
+      transaction: jest.fn(
+        (callback: (manager: typeof transactionManager) => Promise<unknown>) =>
+          callback(transactionManager),
+      ),
+    },
     create: jest.fn(
       (datos: Partial<MicrorutaBarrio>) => datos as MicrorutaBarrio,
     ),
@@ -47,7 +63,13 @@ describe('MicrorutasService', () => {
     findOne: jest.fn(),
   };
   const repositorioBarrios = {
+    createQueryBuilder: jest.fn(() => barrioQueryBuilder),
     find: jest.fn(),
+  };
+  const barrioQueryBuilder = {
+    addSelect: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    getRawAndEntities: jest.fn(),
   };
 
   let moduleRef: TestingModule;
@@ -58,6 +80,20 @@ describe('MicrorutasService', () => {
       [
         [-76.53, 3.43],
         [-76.52, 3.44],
+      ],
+    ],
+  };
+  const geomBarrio = {
+    type: 'MultiPolygon',
+    coordinates: [
+      [
+        [
+          [-76.53, 3.43],
+          [-76.52, 3.43],
+          [-76.52, 3.44],
+          [-76.53, 3.44],
+          [-76.53, 3.43],
+        ],
       ],
     ],
   };
@@ -101,6 +137,19 @@ describe('MicrorutasService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     repositorioMicrorutaBarrios.find.mockResolvedValue([]);
+    repositorioTransaccionalMicrorutaBarrios.delete
+      .mockReset()
+      .mockResolvedValue({});
+    repositorioTransaccionalMicrorutaBarrios.create.mockClear();
+    repositorioTransaccionalMicrorutaBarrios.save
+      .mockReset()
+      .mockResolvedValue([]);
+    repositorioMicrorutaBarrios.manager.transaction
+      .mockReset()
+      .mockImplementation(
+        (callback: (manager: typeof transactionManager) => Promise<unknown>) =>
+          callback(transactionManager),
+      );
   });
 
   it('falla con 404 si la macroruta no existe y no guarda la microruta', async () => {
@@ -288,29 +337,54 @@ describe('MicrorutasService', () => {
     });
   });
 
-  it('devuelve los barrios del detalle ordenados por ordenVisita', async () => {
+  it('devuelve asociaciones con los campos y geometrías del contrato', async () => {
     const microruta = {
       id: 'micro-id',
       macroruta: { id: 'macro-id' },
     } as Microruta;
-    const relaciones = [
-      { ordenVisita: 3, barrio: { id: 'barrio-3' } },
-      { ordenVisita: 1, barrio: { id: 'barrio-1' } },
-      { ordenVisita: 2, barrio: { id: 'barrio-2' } },
-    ] as MicrorutaBarrio[];
+    const barrio = {
+      id: 'barrio-id',
+      comuna: 'Comuna 1',
+      nombre: 'Barrio Demo',
+      isActive: true,
+    } as Barrio;
+    const asociacion = {
+      id: 'asociacion-id',
+      barrio,
+      ordenVisita: 1,
+    } as MicrorutaBarrio;
     mockDetalle(microruta);
-    repositorioMicrorutaBarrios.find.mockResolvedValue(relaciones);
+    repositorioMicrorutaBarrios.find.mockResolvedValue([asociacion]);
+    barrioQueryBuilder.getRawAndEntities.mockResolvedValue({
+      entities: [barrio],
+      raw: [{ geom_json: geomBarrio }],
+    });
 
     const detalle = await servicio.obtener(microruta.id);
 
-    expect(detalle.macroruta).toEqual(microruta.macroruta);
-    expect(detalle.barrios.map(({ ordenVisita }) => ordenVisita)).toEqual([
-      1, 2, 3,
+    expect(detalle.barrios).toEqual([
+      {
+        id: 'asociacion-id',
+        microrouteId: 'micro-id',
+        neighborhoodId: 'barrio-id',
+        orderVisit: 1,
+        neighborhood: {
+          id: 'barrio-id',
+          commune: 'Comuna 1',
+          name: 'Barrio Demo',
+          geom: geomBarrio,
+          isActive: true,
+        },
+      },
     ]);
-    expect(repositorioMicrorutaBarrios.find).toHaveBeenCalledWith(
-      expect.objectContaining({
-        order: { ordenVisita: 'ASC' },
-      }),
+    expect(repositorioMicrorutaBarrios.find).toHaveBeenCalledWith({
+      where: { microruta: { id: 'micro-id' } },
+      relations: { barrio: true },
+      order: { ordenVisita: 'ASC' },
+    });
+    expect(barrioQueryBuilder.addSelect).toHaveBeenCalledWith(
+      'ST_AsGeoJSON(barrio.geom)::json',
+      'geom_json',
     );
   });
 
@@ -326,217 +400,218 @@ describe('MicrorutasService', () => {
     expect(repositorioMicrorutaBarrios.find).not.toHaveBeenCalled();
   });
 
-  it('falla con 404 al asociar barrios a una microruta inexistente', async () => {
+  it('lista asociaciones y devuelve 404 si la microruta no existe', async () => {
     repositorioMicrorutas.findOne.mockResolvedValue(null);
 
     await expect(
-      servicio.asociarBarrios('desconocida', {
-        barrios: [{ barrioId: 'barrio-id', ordenVisita: 1 }],
+      servicio.listarBarriosAsociados('desconocida'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(repositorioMicrorutaBarrios.find).not.toHaveBeenCalled();
+  });
+
+  it('reemplaza las asociaciones y responde con el arreglo contractual', async () => {
+    const microruta = { id: 'micro-id' } as Microruta;
+    const barrio = {
+      id: '09b2c3dc-0035-4e29-aa18-d9a4e803191d',
+      comuna: 'Comuna 1',
+      nombre: 'Barrio Demo',
+      isActive: true,
+    } as Barrio;
+    const association = {
+      id: 'asociacion-id',
+      barrio,
+      ordenVisita: 1,
+    } as MicrorutaBarrio;
+    repositorioMicrorutas.findOne.mockResolvedValue(microruta);
+    repositorioBarrios.find.mockResolvedValue([barrio]);
+    repositorioMicrorutaBarrios.find.mockResolvedValue([association]);
+    barrioQueryBuilder.getRawAndEntities.mockResolvedValue({
+      entities: [barrio],
+      raw: [{ geom_json: geomBarrio }],
+    });
+
+    const result = await servicio.reemplazarBarrios('micro-id', {
+      items: [
+        {
+          neighborhoodId: barrio.id.toUpperCase(),
+          orderVisit: 1,
+        },
+      ],
+    });
+
+    expect(repositorioBarrios.find).toHaveBeenCalledWith({
+      where: { id: In([barrio.id]) },
+    });
+    expect(repositorioMicrorutaBarrios.manager.transaction).toHaveBeenCalled();
+    expect(repositorioTransaccionalMicrorutaBarrios.delete).toHaveBeenCalledWith(
+      { microruta: { id: 'micro-id' } },
+    );
+    expect(repositorioTransaccionalMicrorutaBarrios.create).toHaveBeenCalledWith(
+      {
+        microruta,
+        barrio,
+        ordenVisita: 1,
+      },
+    );
+    expect(repositorioTransaccionalMicrorutaBarrios.save).toHaveBeenCalled();
+    expect(result).toEqual([
+      {
+        id: 'asociacion-id',
+        microrouteId: 'micro-id',
+        neighborhoodId: barrio.id,
+        orderVisit: 1,
+        neighborhood: {
+          id: barrio.id,
+          commune: 'Comuna 1',
+          name: 'Barrio Demo',
+          geom: geomBarrio,
+          isActive: true,
+        },
+      },
+    ]);
+  });
+
+  it('permite reemplazar las asociaciones por una lista vacía', async () => {
+    repositorioMicrorutas.findOne.mockResolvedValue({ id: 'micro-id' });
+    repositorioMicrorutaBarrios.find.mockResolvedValue([]);
+
+    await expect(
+      servicio.reemplazarBarrios('micro-id', { items: [] }),
+    ).resolves.toEqual([]);
+
+    expect(repositorioBarrios.find).not.toHaveBeenCalled();
+    expect(repositorioTransaccionalMicrorutaBarrios.delete).toHaveBeenCalledWith(
+      { microruta: { id: 'micro-id' } },
+    );
+    expect(repositorioTransaccionalMicrorutaBarrios.save).toHaveBeenCalledWith(
+      [],
+    );
+  });
+
+  it('falla con 404 al reemplazar barrios de una microruta inexistente', async () => {
+    repositorioMicrorutas.findOne.mockResolvedValue(null);
+
+    await expect(
+      servicio.reemplazarBarrios('desconocida', {
+        items: [{ neighborhoodId: 'barrio-id', orderVisit: 1 }],
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(repositorioBarrios.find).not.toHaveBeenCalled();
+    expect(repositorioMicrorutaBarrios.manager.transaction).not.toHaveBeenCalled();
   });
 
-  it('falla con 404 y no guarda si falta un barrio al asociar', async () => {
+  it('falla con 404 sin cambiar asociaciones si falta un barrio', async () => {
     repositorioMicrorutas.findOne.mockResolvedValue({ id: 'micro-id' });
     repositorioBarrios.find.mockResolvedValue([]);
 
     await expect(
-      servicio.asociarBarrios('micro-id', {
-        barrios: [{ barrioId: 'barrio-id', ordenVisita: 1 }],
+      servicio.reemplazarBarrios('micro-id', {
+        items: [{ neighborhoodId: 'barrio-id', orderVisit: 1 }],
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
-    expect(repositorioMicrorutaBarrios.save).not.toHaveBeenCalled();
+    expect(repositorioMicrorutaBarrios.manager.transaction).not.toHaveBeenCalled();
   });
 
-  it('rechaza barrios repetidos sin consultar barrios ni guardar', async () => {
+  it('rechaza IDs de barrio repetidos sin cambiar asociaciones', async () => {
     await expect(
-      servicio.asociarBarrios('micro-id', {
-        barrios: [
-          { barrioId: 'barrio-id', ordenVisita: 1 },
-          { barrioId: 'barrio-id', ordenVisita: 2 },
-        ],
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-
-    expect(repositorioBarrios.find).not.toHaveBeenCalled();
-    expect(repositorioMicrorutaBarrios.save).not.toHaveBeenCalled();
-  });
-
-  it('rejects repeated visit orders without saving', async () => {
-    await expect(
-      servicio.asociarBarrios('micro-id', {
-        barrios: [
-          { barrioId: 'barrio-1', ordenVisita: 1 },
-          { barrioId: 'barrio-2', ordenVisita: 1 },
+      servicio.reemplazarBarrios('micro-id', {
+        items: [
+          { neighborhoodId: 'barrio-id', orderVisit: 1 },
+          { neighborhoodId: 'barrio-id', orderVisit: 2 },
         ],
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
 
     expect(repositorioMicrorutas.findOne).not.toHaveBeenCalled();
     expect(repositorioBarrios.find).not.toHaveBeenCalled();
-    expect(repositorioMicrorutaBarrios.save).not.toHaveBeenCalled();
+    expect(repositorioMicrorutaBarrios.manager.transaction).not.toHaveBeenCalled();
   });
 
-  it('rechaza barrios ya asociados sin guardar', async () => {
-    repositorioMicrorutas.findOne.mockResolvedValue({ id: 'micro-id' });
-    repositorioBarrios.find.mockResolvedValue([{ id: 'barrio-id' }]);
-    repositorioMicrorutaBarrios.find.mockResolvedValueOnce([
-      { barrio: { id: 'barrio-id' }, ordenVisita: 1 },
-    ]);
+  it('rechaza IDs repetidos aunque difieran en mayúsculas', async () => {
+    const neighborhoodId = '09b2c3dc-0035-4e29-aa18-d9a4e803191d';
 
     await expect(
-      servicio.asociarBarrios('micro-id', {
-        barrios: [{ barrioId: 'barrio-id', ordenVisita: 1 }],
+      servicio.reemplazarBarrios('micro-id', {
+        items: [
+          { neighborhoodId, orderVisit: 1 },
+          { neighborhoodId: neighborhoodId.toUpperCase(), orderVisit: 2 },
+        ],
       }),
-    ).rejects.toBeInstanceOf(ConflictException);
-    expect(repositorioMicrorutaBarrios.save).not.toHaveBeenCalled();
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repositorioMicrorutaBarrios.manager.transaction).not.toHaveBeenCalled();
   });
 
-  it('guarda las asociaciones válidas y devuelve el detalle', async () => {
-    const microruta = { id: 'micro-id' } as Microruta;
-    const barrio = { id: 'barrio-id' } as Barrio;
-    repositorioMicrorutas.findOne.mockResolvedValue(microruta);
-    repositorioBarrios.find.mockResolvedValue([barrio]);
-    repositorioMicrorutaBarrios.find
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ barrio, ordenVisita: 1 }]);
-    mockDetalle(microruta);
-
-    const detalle = await servicio.asociarBarrios('micro-id', {
-      barrios: [{ barrioId: barrio.id, ordenVisita: 1 }],
-    });
-
-    expect(repositorioMicrorutaBarrios.save).toHaveBeenCalledWith([
-      expect.objectContaining({
-        microruta,
-        barrio,
-        ordenVisita: 1,
-      }),
-    ]);
-    expect(detalle.barrios[0].barrio).toEqual(barrio);
-  });
-
-  it('asocia un barrio si su UUID se proporciona en mayúsculas', async () => {
-    const microruta = { id: 'micro-id' } as Microruta;
-    const barrioId = '09b2c3dc-0035-4e29-aa18-d9a4e803191d';
-    const barrio = { id: barrioId } as Barrio;
-    repositorioMicrorutas.findOne.mockResolvedValue(microruta);
-    repositorioBarrios.find.mockResolvedValue([barrio]);
-    repositorioMicrorutaBarrios.find
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ barrio, ordenVisita: 1 }]);
-    mockDetalle(microruta);
-
-    await servicio.asociarBarrios('micro-id', {
-      barrios: [{ barrioId: barrioId.toUpperCase(), ordenVisita: 1 }],
-    });
-
-    expect(repositorioBarrios.find).toHaveBeenCalledWith({
-      where: { id: In([barrioId]) },
-    });
-    expect(repositorioMicrorutaBarrios.create).toHaveBeenCalledWith({
-      microruta,
-      barrio,
-      ordenVisita: 1,
-    });
-  });
-
-  it('rechaza UUIDs repetidos aunque difieran en mayúsculas', async () => {
-    const barrioId = '09b2c3dc-0035-4e29-aa18-d9a4e803191d';
-
+  it('rechaza órdenes de visita repetidas sin cambiar asociaciones', async () => {
     await expect(
-      servicio.asociarBarrios('micro-id', {
-        barrios: [
-          { barrioId, ordenVisita: 1 },
-          { barrioId: barrioId.toUpperCase(), ordenVisita: 2 },
+      servicio.reemplazarBarrios('micro-id', {
+        items: [
+          { neighborhoodId: 'barrio-1', orderVisit: 1 },
+          { neighborhoodId: 'barrio-2', orderVisit: 1 },
         ],
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
 
+    expect(repositorioMicrorutas.findOne).not.toHaveBeenCalled();
     expect(repositorioBarrios.find).not.toHaveBeenCalled();
-    expect(repositorioMicrorutaBarrios.save).not.toHaveBeenCalled();
+    expect(repositorioMicrorutaBarrios.manager.transaction).not.toHaveBeenCalled();
   });
 
-  it('responde 409 si guardar falla por una asociación duplicada', async () => {
-    const microruta = { id: 'micro-id' } as Microruta;
-    const barrio = { id: 'barrio-id' } as Barrio;
-    repositorioMicrorutas.findOne.mockResolvedValue(microruta);
-    repositorioBarrios.find.mockResolvedValue([barrio]);
-    repositorioMicrorutaBarrios.find.mockResolvedValue([]);
-    repositorioMicrorutaBarrios.save.mockRejectedValue(
+  it.each([
+    [
+      'uq_microroute_neighborhood',
+      'Uno o más barrios ya están asociados a la microruta.',
+    ],
+    [
+      'uq_microroute_neighborhood_order',
+      'Uno o más órdenes de visita ya están en uso en la microruta.',
+    ],
+  ])('devuelve 409 para la restricción %s', async (constraint, message) => {
+    repositorioMicrorutas.findOne.mockResolvedValue({ id: 'micro-id' });
+    repositorioBarrios.find.mockResolvedValue([{ id: 'barrio-id' }]);
+    repositorioTransaccionalMicrorutaBarrios.save.mockRejectedValue(
       new QueryFailedError('INSERT', [], {
         code: '23505',
-        constraint: 'uq_microroute_neighborhood',
+        constraint,
       }),
     );
 
     await expect(
-      servicio.asociarBarrios('micro-id', {
-        barrios: [{ barrioId: barrio.id, ordenVisita: 1 }],
+      servicio.reemplazarBarrios('micro-id', {
+        items: [{ neighborhoodId: 'barrio-id', orderVisit: 1 }],
       }),
-    ).rejects.toThrow(
-      new ConflictException(
-        'Uno o más barrios ya están asociados a la microruta.',
-      ),
-    );
+    ).rejects.toMatchObject({
+      response: {
+        message,
+        details: [{ field: 'items', reason: message }],
+      },
+    });
   });
 
-  it('returns 409 when the visit order constraint fails', async () => {
-    const microruta = { id: 'micro-id' } as Microruta;
-    const barrio = { id: 'barrio-id' } as Barrio;
-    repositorioMicrorutas.findOne.mockResolvedValue(microruta);
-    repositorioBarrios.find.mockResolvedValue([barrio]);
-    repositorioMicrorutaBarrios.find.mockResolvedValue([]);
-    repositorioMicrorutaBarrios.save.mockRejectedValue(
-      new QueryFailedError('INSERT', [], {
-        code: '23505',
-        constraint: 'uq_microroute_neighborhood_order',
-      }),
-    );
-
-    await expect(
-      servicio.asociarBarrios('micro-id', {
-        barrios: [{ barrioId: barrio.id, ordenVisita: 1 }],
-      }),
-    ).rejects.toThrow(
-      new ConflictException(
-        'Uno o más órdenes de visita ya están en uso en la microruta.',
-      ),
-    );
-  });
-
-  it('rethrows unique violations from other constraints', async () => {
-    const microruta = { id: 'micro-id' } as Microruta;
-    const barrio = { id: 'barrio-id' } as Barrio;
+  it('relanza errores únicos de restricciones ajenas a las asociaciones', async () => {
     const error = new QueryFailedError('INSERT', [], {
       code: '23505',
       constraint: 'some_other_constraint',
     });
-    repositorioMicrorutas.findOne.mockResolvedValue(microruta);
-    repositorioBarrios.find.mockResolvedValue([barrio]);
-    repositorioMicrorutaBarrios.find.mockResolvedValue([]);
-    repositorioMicrorutaBarrios.save.mockRejectedValue(error);
+    repositorioMicrorutas.findOne.mockResolvedValue({ id: 'micro-id' });
+    repositorioBarrios.find.mockResolvedValue([{ id: 'barrio-id' }]);
+    repositorioTransaccionalMicrorutaBarrios.save.mockRejectedValue(error);
 
     await expect(
-      servicio.asociarBarrios('micro-id', {
-        barrios: [{ barrioId: barrio.id, ordenVisita: 1 }],
+      servicio.reemplazarBarrios('micro-id', {
+        items: [{ neighborhoodId: 'barrio-id', orderVisit: 1 }],
       }),
     ).rejects.toBe(error);
   });
 
-  it('relanza los errores distintos a una violación de unicidad al guardar', async () => {
-    const microruta = { id: 'micro-id' } as Microruta;
-    const barrio = { id: 'barrio-id' } as Barrio;
-    const error = new Error('Error al guardar');
-    repositorioMicrorutas.findOne.mockResolvedValue(microruta);
-    repositorioBarrios.find.mockResolvedValue([barrio]);
-    repositorioMicrorutaBarrios.find.mockResolvedValue([]);
-    repositorioMicrorutaBarrios.save.mockRejectedValue(error);
+  it('relanza errores no relacionados con restricciones únicas', async () => {
+    const error = new Error('Error al guardar.');
+    repositorioMicrorutas.findOne.mockResolvedValue({ id: 'micro-id' });
+    repositorioBarrios.find.mockResolvedValue([{ id: 'barrio-id' }]);
+    repositorioTransaccionalMicrorutaBarrios.save.mockRejectedValue(error);
 
     await expect(
-      servicio.asociarBarrios('micro-id', {
-        barrios: [{ barrioId: barrio.id, ordenVisita: 1 }],
+      servicio.reemplazarBarrios('micro-id', {
+        items: [{ neighborhoodId: 'barrio-id', orderVisit: 1 }],
       }),
     ).rejects.toBe(error);
   });
@@ -656,6 +731,41 @@ describe('MicrorutasService', () => {
         metatype: CreateMicrorouteDto,
       }),
     ).resolves.toEqual(payload);
+  });
+
+  it('valida el cuerpo canónico de reemplazo de barrios', async () => {
+    const validationPipe = createApiValidationPipe();
+    const payload = {
+      items: [
+        {
+          neighborhoodId: '09b2c3dc-0035-4e29-aa18-d9a4e803191d',
+          orderVisit: 1,
+        },
+      ],
+    };
+
+    await expect(
+      validationPipe.transform(payload, {
+        type: 'body',
+        metatype: ReplaceMicrorouteNeighborhoodsDto,
+      }),
+    ).resolves.toEqual(payload);
+    await expect(
+      validationPipe.transform(
+        { barrios: [{ barrioId: 'old-field', ordenVisita: 1 }] },
+        {
+          type: 'body',
+          metatype: ReplaceMicrorouteNeighborhoodsDto,
+        },
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: 'barrios' }),
+        ]),
+      },
+    });
   });
 
   it('valida macrorouteId e isActive en los filtros', async () => {

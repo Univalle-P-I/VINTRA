@@ -1,3 +1,6 @@
+import { Reflector } from '@nestjs/core';
+import { ROLES_KEY } from '../../common/decorators/roles.decorator';
+import { roles } from '../../common/enums/roles.enum';
 import { MacrorutasController } from './macrorutas.controller';
 import { MacrorutasService } from './macrorutas.service';
 
@@ -24,5 +27,23 @@ describe('MacrorutasController', () => {
     expect(servicio.listar).toHaveBeenCalledWith(query);
     expect(controller.obtener('macro-id')).toBe('detalle');
     expect(servicio.obtener).toHaveBeenCalledWith('macro-id');
+  });
+
+  it('limita las lecturas a ADMIN/OP y la creación a ADMIN', () => {
+    const reflector = new Reflector();
+
+    expect(reflector.get(ROLES_KEY, MacrorutasController)).toEqual([
+      roles.ADMIN,
+      roles.OPERATOR,
+    ]);
+    expect(
+      reflector.get(
+        ROLES_KEY,
+        Object.getOwnPropertyDescriptor(
+          MacrorutasController.prototype,
+          'crear',
+        )?.value,
+      ),
+    ).toEqual([roles.ADMIN]);
   });
 });

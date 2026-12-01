@@ -1,15 +1,19 @@
-import { AsociarBarriosDto } from './dto/asociar-barrios.dto';
+import { Reflector } from '@nestjs/core';
+import { ROLES_KEY } from '../../common/decorators/roles.decorator';
+import { roles } from '../../common/enums/roles.enum';
 import { CreateMicrorouteDto } from './dto/create-microroute.dto';
+import { ReplaceMicrorouteNeighborhoodsDto } from './dto/replace-microroute-neighborhoods.dto';
 import { MicrorutasController } from './microrutas.controller';
 import { MicrorutasService } from './microrutas.service';
 
 describe('MicrorutasController', () => {
-  it('delega creación, listado, detalle y asociación con sus argumentos', () => {
+  it('delega creación, listados, detalle y reemplazo de barrios', () => {
     const servicio = {
       crear: jest.fn().mockReturnValue('creada'),
       listar: jest.fn().mockReturnValue('listado'),
       obtener: jest.fn().mockReturnValue('detalle'),
-      asociarBarrios: jest.fn().mockReturnValue('asociados'),
+      listarBarriosAsociados: jest.fn().mockReturnValue('barrios'),
+      reemplazarBarrios: jest.fn().mockReturnValue('reemplazados'),
     };
     const controller = new MicrorutasController(
       servicio as unknown as MicrorutasService,
@@ -24,7 +28,9 @@ describe('MicrorutasController', () => {
       macrorouteId: '09b2c3dc-0035-4e29-aa18-d9a4e803191d',
       isActive: false,
     };
-    const asociarDto = { barrios: [{ barrioId: 'barrio-id', ordenVisita: 1 }] };
+    const replaceDto = {
+      items: [{ neighborhoodId: 'barrio-id', orderVisit: 1 }],
+    };
 
     expect(controller.crear(crearDto)).toBe('creada');
     expect(servicio.crear).toHaveBeenCalledWith(crearDto);
@@ -32,12 +38,44 @@ describe('MicrorutasController', () => {
     expect(servicio.listar).toHaveBeenCalledWith(query);
     expect(controller.obtener('micro-id')).toBe('detalle');
     expect(servicio.obtener).toHaveBeenCalledWith('micro-id');
+    expect(controller.listarBarrios('micro-id')).toBe('barrios');
+    expect(servicio.listarBarriosAsociados).toHaveBeenCalledWith('micro-id');
     expect(
-      controller.asociarBarrios('micro-id', asociarDto as AsociarBarriosDto),
-    ).toBe('asociados');
-    expect(servicio.asociarBarrios).toHaveBeenCalledWith(
+      controller.reemplazarBarrios(
+        'micro-id',
+        replaceDto as ReplaceMicrorouteNeighborhoodsDto,
+      ),
+    ).toBe('reemplazados');
+    expect(servicio.reemplazarBarrios).toHaveBeenCalledWith(
       'micro-id',
-      asociarDto,
+      replaceDto,
     );
+  });
+
+  it('limita lecturas a ADMIN/OP y creación/reemplazo a ADMIN', () => {
+    const reflector = new Reflector();
+
+    expect(reflector.get(ROLES_KEY, MicrorutasController)).toEqual([
+      roles.ADMIN,
+      roles.OPERATOR,
+    ]);
+    expect(
+      reflector.get(
+        ROLES_KEY,
+        Object.getOwnPropertyDescriptor(
+          MicrorutasController.prototype,
+          'crear',
+        )?.value,
+      ),
+    ).toEqual([roles.ADMIN]);
+    expect(
+      reflector.get(
+        ROLES_KEY,
+        Object.getOwnPropertyDescriptor(
+          MicrorutasController.prototype,
+          'reemplazarBarrios',
+        )?.value,
+      ),
+    ).toEqual([roles.ADMIN]);
   });
 });

@@ -23,6 +23,7 @@ export async function bootstrap() {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('API VINTRA')
     .setVersion('0.0.1')
+    .addBearerAuth()
     .build();
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, swaggerDocument);

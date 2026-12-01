@@ -62,37 +62,37 @@ Reglas del diseño:
 Prefijo global `/api/v1` (excepto `/health`). La documentación OpenAPI se
 publica en `/api/docs`.
 
-| Método y ruta | Descripción | Respuestas |
+| Método y ruta | Roles | Descripción y respuesta |
 | --- | --- | --- |
-| `POST /macrorutas` | Crea una macroruta | 201, 400, 409 |
-| `GET /macrorutas` | Lista macrorutas | 200 |
-| `GET /macrorutas/:id` | Detalle de una macroruta | 200, 400, 404 |
-| `POST /microrutas` | Crea una microruta; exige una macroruta existente | 201, 400, 404, 409 |
-| `GET /microrutas` | Lista microrutas | 200 |
-| `GET /microrutas/:id` | Detalle con macroruta y barrios ordenados por `ordenVisita` | 200, 400, 404 |
-| `POST /microrutas/:id/barrios` | Asocia barrios a una microruta y devuelve el detalle | 201, 400, 404, 409 |
-| `GET /barrios` | Lista barrios (solo lectura) | 200 |
-| `GET /barrios/:id` | Detalle de un barrio | 200, 400, 404 |
+| `GET /macrorutas?isActive=` | `ADMIN`, `OP` | Lista con filtros opcionales; devuelve geometría y estado. `200` |
+| `POST /macrorutas` | `ADMIN` | Crea usando `code`, `name` y `geom`. `201`, `400`, `409` |
+| `GET /macrorutas/:id` | `ADMIN`, `OP` | Detalle de una macroruta. `200`, `400`, `404` |
+| `GET /microrutas?macrorouteId=&isActive=` | `ADMIN`, `OP` | Lista con filtros opcionales; devuelve geometría y estado. `200` |
+| `POST /microrutas` | `ADMIN` | Crea usando `macrorouteId`, `code`, `name` y `geom`. `201`, `400`, `404`, `409` |
+| `GET /microrutas/:id` | `ADMIN`, `OP` | Detalle con macroruta y asociaciones ordenadas. `200`, `400`, `404` |
+| `GET /microrutas/:id/barrios` | `ADMIN`, `OP` | Lista las asociaciones ordenadas. `200`, `400`, `404` |
+| `PUT /microrutas/:id/barrios` | `ADMIN` | Reemplaza las asociaciones con `{ "items": [...] }`. `200`, `400`, `404`, `409` |
+| `GET /barrios?isActive=` | `ADMIN`, `OP` | Lista barrios con geometría y estado; filtro opcional. `200`, `400` |
+| `GET /barrios/:id` | `ADMIN`, `OP` | Detalle de un barrio. `200`, `400`, `404` |
 
-Todos los endpoints también pueden responder `401` si falta un token Bearer
-válido.
+Todos los endpoints requieren un token Bearer y pueden responder `401` o
+`403` si el usuario no tiene uno de los roles permitidos.
 
 Los `GET` por `:id` responden `400` si el identificador no es un UUID válido.
 Los `POST` de macrorutas y microrutas responden `409` si el `codigo` ya existe.
 
 ## Autenticación
 
-Todos los endpoints requieren un token Bearer: `JwtAuthGuard` está registrado
-como guard global y estos controladores no usan `@Public()`. Ningún endpoint
-usa `@Roles()`, por lo que cualquier usuario autenticado puede acceder. La
-política de acceso por rol está pendiente de definición.
+`JwtAuthGuard` y `RolesGuard` están registrados globalmente. Estos endpoints no
+son públicos: las lecturas permiten `ADMIN` y `OP`; la creación y el reemplazo
+de asociaciones se reservan a `ADMIN`, según `docs/openapi.yaml`.
 
 ## Reglas de negocio
 
-- `nombre` es una cadena no vacía de hasta 120 caracteres.
-- `codigo`, que se guarda en la columna `code`, es obligatorio y debe ser una
-  cadena no vacía de hasta 30 caracteres. No se aplica una expresión de
-  formato ni normalización. Es único en su tabla; un duplicado responde `409`.
+- `name` es una cadena no vacía de hasta 120 caracteres.
+- `code` es una cadena no vacía de hasta 30 caracteres. No se aplica una
+  expresión de formato ni normalización. Es único en su tabla; un duplicado
+  responde `409`.
 - Al crear una macroruta o microruta se acepta `geom` como GeoJSON
   `MultiLineString`. Es obligatorio: `coordinates` debe contener líneas con
   al menos dos puntos; cada punto debe tener al menos dos valores numéricos
@@ -102,8 +102,8 @@ política de acceso por rol está pendiente de definición.
 
   ```json
   {
-    "nombre": "Macroruta Norte",
-    "codigo": "MAC-001",
+    "name": "Macroruta Norte",
+    "code": "MAC-001",
     "geom": {
       "type": "MultiLineString",
       "coordinates": [[[-76.53, 3.45], [-76.52, 3.46]]]
@@ -113,12 +113,11 @@ política de acceso por rol está pendiente de definición.
 
 - Una microruta requiere una macroruta existente; si no existe, responde `404`
   y no se guarda nada.
-- Al asociar barrios, deben existir la microruta y todos los barrios; si falta
-  alguno, responde `404` y no se guarda nada.
-- Un barrio repetido en la solicitud responde `400`, y uno ya asociado responde
-  `409`; en ambos casos no se guarda nada.
-- Un orden de visita repetido en la solicitud responde `400`, y uno ya usado
-  en la microruta responde `409`.
+- `PUT /microrutas/:id/barrios` reemplaza la colección completa. El cuerpo
+  admite `{ "items": [{ "neighborhoodId": "<uuid>", "orderVisit": 1 }] }`;
+  `items: []` elimina todas las asociaciones. Deben existir la microruta y
+  todos los barrios. IDs u órdenes repetidos en la solicitud responden `400`;
+  restricciones concurrentes responden `409`.
 - Las entradas se validan con DTO: se rechazan propiedades desconocidas y
   valores inválidos con `400`. `geom` es un campo admitido en los DTO de
   creación de macroruta y microruta.
@@ -127,10 +126,17 @@ política de acceso por rol está pendiente de definición.
 
 ## Forma de las respuestas
 
-Las respuestas de detalle de macroruta incluyen `geom`; los listados no lo
-incluyen. La creación de microruta devuelve la macroruta relacionada y `geom`,
-sin `barrios`. El detalle de microruta y la respuesta al asociar barrios
-incluyen la macroruta, `geom` y los barrios ordenados por `ordenVisita`.
+Los listados de macrorutas y microrutas devuelven `id`, `code`, `name`, `geom`
+y `isActive`; los filtros `isActive` y `macrorouteId` se validan como
+parámetros contractuales. Los barrios responden con `id`, `commune`, `name`,
+`geom` e `isActive`. Los listados seleccionan la geometría PostGIS en la misma
+consulta, sin N+1. Las asociaciones y el campo `barrios` del detalle de
+microruta usan `id`, `microrouteId`, `neighborhoodId`, `orderVisit` y el barrio
+contractual anidado.
+
+El seeder `database/seeders/010_insert_btura_neighborhood.sql` proporciona
+geometrías sintéticas de muestra para desarrollo y pruebas. No son límites
+oficiales ni deben usarse en producción; el seeder es repetible.
 
 ## Correspondencia con el diccionario de BD
 
@@ -155,14 +161,8 @@ npm test -- --runInBand
 
 ## Pendientes
 
-- Crear semillas para barrios, macrorutas y microrutas.
 - Agregar pruebas de integración de rutas contra PostgreSQL.
-- Cerrar VIN-014 (#66): definir el formato definitivo de errores, la
-  paginación y cuándo usar `400` frente a `422`.
-- Decidir la política de acceso por rol (`@Roles()`) y si algún endpoint debe
-  ser público (`@Public()`).
-- Documentar el esquema de seguridad Bearer en Swagger.
-- Confirmar con BD si `geom` de macroruta debe ser multilínea: el DTO y el
-  esquema actuales usan `MultiLineString`, pero [API_SPECIFICATION.md](../../../docs/API_SPECIFICATION.md)
-  describe la macroruta como geometría de área.
+- `docs/openapi.yaml` v1 es la fuente contractual para la geometría
+  `MultiLineString`; `docs/API_SPECIFICATION.md` contiene una descripción
+  anterior de macroruta como área y no debe prevalecer sobre v1.
 - Horarios (`schedule`, `microroute_schedule`) quedan fuera de este alcance.

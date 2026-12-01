@@ -8,6 +8,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  ApiBearerAuth,
   ApiBadRequestResponse,
   ApiCreatedResponse,
   ApiConflictResponse,
@@ -15,6 +16,8 @@ import {
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { roles } from '../../common/enums/roles.enum';
 import { CreateMacrorouteDto } from './dto/create-macroroute.dto';
 import { ListMacroroutesQueryDto } from './dto/list-macroroutes-query.dto';
 import { MacrorouteContractResponseDto } from './dto/macroroute-contract-response.dto';
@@ -22,11 +25,14 @@ import { MacrorouteDetailResponseDto } from './dto/macroroute-detail-response.dt
 import { MacrorutasService } from './macrorutas.service';
 
 @ApiTags('Macrorutas')
+@ApiBearerAuth()
+@Roles(roles.ADMIN, roles.OPERATOR)
 @Controller('macrorutas')
 export class MacrorutasController {
   constructor(private readonly macrorutasService: MacrorutasService) {}
 
   @Post()
+  @Roles(roles.ADMIN)
   @ApiCreatedResponse({
     description: 'Macroruta creada.',
     type: MacrorouteContractResponseDto,
