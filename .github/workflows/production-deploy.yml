@@ -36,5 +36,6 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
 
-            docker compose -p vintra-main up -d --build
+            docker compose -p vintra-main up -d --build --force-recreate --remove-orphans
+            docker builder prune -f --filter "until=24h"
             docker image prune -f
