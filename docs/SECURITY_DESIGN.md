@@ -2,22 +2,25 @@
 
 ## Estado
 
-Propuesta para validar antes de exponer endpoints de negocio. El repositorio y issue #71 no confirman un mecanismo de autenticación definitivo; issue #54 pide aprobarlo. No asumir JWT, proveedor externo, login social ni roles de usuarios finales antes de esa decisión. La autorización por rol/acción debe derivarse de la matriz #70.
+El contrato HTTP de autenticación y permisos de API v1 es normativo y está en
+[`docs/openapi.yaml`](openapi.yaml). Este documento complementa ese contrato con
+controles de implementación y despliegue; no define rutas, roles ni mecanismos
+HTTP alternativos. Los handlers y guards aún deben implementarse y verificarse.
 
 ## Identidad y autenticación
 
-- Definir en ADR #54 el origen de identidad, mecanismo, ciclo de vida de sesión, expiración, revocación, recuperación y protección ante intentos repetidos.
+- Implementar el flujo publicado: login con email/contraseña, Bearer JWT, refresh de un solo uso con rotación, cierre de sesión y recuperación de contraseña. El perfil de cuenta es la fuente de roles; la UI no asigna identidad ni autoridad.
 - Guardar hashes de credenciales con algoritmo de derivación de contraseñas reconocido y parámetros vigentes al implementarlo; nunca texto plano ni cifrado reversible. La selección concreta se registra con fecha y justificación al aprobar autenticación.
-- Si se eligen tokens: definir emisor/audiencia, expiración, rotación/refresh, revocación, almacenamiento del frontend y protección XSS/CSRF acorde al mecanismo; no crear un token propio ad hoc.
-- Si se eligen cookies: `Secure`, `HttpOnly`, `SameSite` apropiado, dominio y protección CSRF según despliegue HTTPS.
+- Definir parámetros criptográficos, expiración, revocación global y almacenamiento de tokens según política de seguridad; esos parámetros no autorizan cambiar la forma HTTP publicada.
+- La v1 no define autenticación por cookies; no sustituir el Bearer JWT por cookies o proveedor externo sin versionar el contrato y coordinar la migración de clientes.
 - No incluir credenciales/tokens en URL, logs, capturas de CI ni mensajes de error.
 
 ## Autorización
 
 - Guard por defecto para endpoints de negocio; excepciones públicas explícitas solo para liveness/readiness u operaciones aprobadas.
-- Aplicar permiso por recurso y acción, validando que el rol esté vigente y asociado al actor. No confiar en controles solo del frontend.
+- Aplicar en cada operación el allowlist `x-vintra-roles` de OpenAPI y validar que el rol esté vigente y asociado al actor. No confiar en controles solo del frontend.
 - Separar autenticación (quién es) de autorización (qué puede hacer).
-- Issue #70 plantea roles administrativos para el MVP; acceso de personal de campo o ciudadanía requiere confirmar alcance (#53).
+- Los únicos roles v1 son `ADMIN`, `OP` y `DRIVER`; `CITIZEN` no existe en el contrato. Las operaciones de conductor deben autorizar y filtrar los recursos propios según la matriz de OpenAPI.
 - Las consultas de auditoría y datos personales requieren permiso mínimo. Evitar que un rol pueda elevar sus propios permisos.
 
 ## Validación y protección de API
@@ -74,15 +77,15 @@ El diccionario compartido por BD propone estos controles de almacenamiento:
 - `session.token_hash` y `password_reset_token.token_hash` como SHA-256 hexadecimal; el token en claro no se persiste. El diseño propone revocación/vencimiento de sesiones y token de restablecimiento de un solo uso. Aún deben definirse generación de entropía, vencimientos, revocación global y canales de entrega.
 - `failed_attempts` y `locked_until` permiten registrar intentos fallidos y bloqueos. Umbrales, duración y respuesta anti enumeración deben aprobarse y configurarse sin valores hardcodeados.
 - `user_account` contiene documento de identidad y se enlaza a `user_data` con nombre, correo y teléfono. Son datos personales: aplicar minimización, permisos por rol, protección en logs, política de conservación y acceso restringido.
-- Los roles y perfiles del diccionario incluyen administración, jefe de operaciones y conductor. Confirmar el alcance con #70 antes de habilitar conductor; el issue vigente limita el MVP a roles administrativos.
+- El contrato v1 permite `ADMIN`, `OP` y `DRIVER`; el esquema y las PR de autenticación deben provisionar esos roles conforme a `x-vintra-roles`. No agregar `CITIZEN` ni permisos que no aparezcan en OpenAPI.
 - `audit_log` es append-only según la propuesta. Los campos JSON no deben incluir credenciales, hashes ni información personal innecesaria. Su `entity_id` polimórfico y `actor` textual no tienen FK formal, por lo que se debe revisar integridad y atribución con BD.
 
-La hoja propone almacenamiento y campos, pero no define por sí sola el protocolo HTTP de login, cookies/tokens, CSRF, recuperación, autorización por endpoint ni requisitos de privacidad. Esos contratos siguen sujetos a #54/#70/#71 y revisión de seguridad.
+La hoja propone almacenamiento y campos, pero no define expiraciones, canales de entrega, revocación global ni parámetros operativos. El protocolo HTTP, Bearer JWT, recuperación y autorización por operación ya están definidos por OpenAPI v1; los detalles de almacenamiento y seguridad de despliegue se concretan en #54/#70/#71 sin cambiar ese contrato.
 
 ## Lista de verificación para aceptar el diseño
 
 1. Alcance/actores y datos personales definidos (#53, #55).
-2. Autenticación y matriz de permisos aprobadas (#54, #70, #71).
+2. Implementar y verificar autenticación y matriz de permisos v1 (#70, #71) conforme a OpenAPI.
 3. Variables obligatorias sin valores secretos por defecto y `.env.example` inocuo.
 4. CORS, TLS, errores, validación y límites definidos por entorno/política.
 5. Migraciones con FKs, restricciones e índices aprobados.

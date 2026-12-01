@@ -39,7 +39,7 @@ La separación en carpetas `components/`, `views/`, `context/` y `services/` es 
 
 ## Integración y alcance
 
-[ConnectionStatus.jsx](../../frontend/src/ConnectionStatus.jsx) lee `VITE_API_URL` y consulta `GET /health` y `GET /health/db` mediante Axios. Los contratos implementados se describen en la [guía de ejecución del backend](../../backend/README.md). Las propuestas de endpoints adicionales se mantienen en la [documentación del backend](../backend/README.md).
+[ConnectionStatus.jsx](../../frontend/src/ConnectionStatus.jsx) lee `VITE_API_URL` y consulta `GET /health` y `GET /health/db` mediante Axios. El contrato normativo de rutas, requests, responses, errores y roles está en [OpenAPI v1](../openapi.yaml) y en la [especificación común](../API_SPECIFICATION.md). `x-vintra-implementation-status` distingue operaciones disponibles en runtime de las que las PR posteriores deben implementar.
 
 El acceso de la consola es una simulación visual: todavía no autentica contra la API. Los registros de flota, personal, rutas y recorridos se mantienen en el estado local de cada pantalla y no tienen persistencia. El mapa, el seguimiento y las notificaciones requieren integración posterior.
 
