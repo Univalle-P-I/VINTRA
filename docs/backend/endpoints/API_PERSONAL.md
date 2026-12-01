@@ -1,23 +1,23 @@
 # Documentación de API – Módulo Personal (Conductores)
 
-> **Estado del contrato:** las rutas descritas se alinean con la PR abierta #143 y aún no están disponibles en `develop`; el controlador presente en la rama de referencia es solo estructura inicial. Esa PR no incorpora autenticación ni autorización, por lo que las reglas de JWT y roles no se deben presentar como implementadas. El contrato común sigue pendiente (issue #66); la PR #104 se cerró sin integrar.
+> **Estado del contrato:** los endpoints de personal están integrados en `develop`. El guard JWT es global, pero el módulo no aplica restricciones por roles mediante `@Roles()`. Las reglas de autorización por operación siguen pendientes del contrato común (issue #66); la PR #104 se cerró sin integrar y no constituye una decisión aprobada.
 
 ## 1. Descripción general
 
-El contrato de la PR #143 contempla CRUD de conductores y de integrantes de cuadrilla. No declara una consulta de perfil propio (`/me`).
+El contrato de El módulo contempla CRUD de conductores y de integrantes de cuadrilla. No declara una consulta de perfil propio (`/me`).
 
 Al registrar un conductor, el cliente proporciona `userAccountId` para asociarlo a una cuenta existente. La PR no crea una cuenta de usuario ni asigna roles.
 
-**Rutas declaradas en la PR #143:**
+**Rutas implementadas en `develop`:**
 
 - Conductores: `/api/v1/personal/drivers`
 - Integrantes de cuadrilla: `/api/v1/personal/crew-members`
 
 ## 2. Seguridad y control de acceso
 
-La PR #143 no incorpora autenticación ni autorización. No se requiere `Authorization` según esa implementación; cualquier esquema de seguridad queda pendiente de una decisión aprobada.
+El módulo está protegido por el guard JWT global de la aplicación. El esquema Bearer debe enviarse mediante `Authorization: Bearer <access_token>`. No se han aplicado roles por operación mediante `@Roles()`, por lo que las restricciones por rol siguen pendientes de una decisión aprobada.
 
-La PR #143 no declara roles ni restricciones de acceso.
+El módulo no declara roles ni restricciones de acceso por operación.
 
 ## 3. Endpoints disponibles
 
@@ -29,7 +29,7 @@ La PR #143 no declara roles ni restricciones de acceso.
 | PATCH | `/api/v1/personal/drivers/:id` | No definidos | Actualiza un conductor. |
 | DELETE | `/api/v1/personal/drivers/:id` | No definidos | Desactiva un conductor (baja lógica). |
 
-La consulta `/me` no está declarada en la PR #143. La PR también define CRUD para integrantes bajo `/api/v1/personal/crew-members`; su detalle se documenta en [API_CUADRILLAS.md](API_CUADRILLAS.md).
+La consulta `/me` no está implementada. El módulo sí define CRUD para integrantes bajo `/api/v1/personal/crew-members`; su detalle se documenta en [API_CUADRILLAS.md](API_CUADRILLAS.md).
 
 ---
 
@@ -460,7 +460,7 @@ No se identificó un archivo de pruebas específico del controlador dentro de lo
 
 ## 10. Observaciones y aspectos pendientes
 
-1. La PR #143 sí declara `DELETE /personal/drivers/:id` como baja lógica; no se documenta un borrado físico.
+1. El módulo implementa `DELETE /personal/drivers/:id` como baja lógica; no se documenta un borrado físico.
 2. El listado no filtra explícitamente los conductores inactivos.
 3. La desactivación no establece automáticamente `ended_at`.
 4. El DTO de actualización admite un objeto vacío.
@@ -471,11 +471,11 @@ No se identificó un archivo de pruebas específico del controlador dentro de lo
 
 ## 11. Estado de integración
 
-La PR #143 declara CRUD de conductores e integrantes, incluyendo bajas lógicas. Sigue pendiente de integración en `develop`. No se especifican autenticación ni permisos; esos aspectos requieren una decisión aprobada.
+El módulo integrado declara CRUD de conductores e integrantes, incluyendo bajas lógicas. Utiliza autenticación JWT global, pero no se han definido permisos por rol mediante `@Roles()`; esos aspectos requieren una decisión aprobada.
 
 ## 12. Conclusión
 
-La PR #143 declara CRUD de conductores y miembros de cuadrilla bajo `/personal/drivers` y `/personal/crew-members`, sin autenticación ni permisos. Esa implementación sigue pendiente de integración en `develop`.
+El módulo integrado declara CRUD de conductores y miembros de cuadrilla bajo `/personal/drivers` y `/personal/crew-members`. Usa autenticación JWT global, pero no tiene restricciones por rol. La autorización por operación sigue pendiente de aprobación.
 
 El registro de conductores recibe un `userAccountId` de una cuenta existente. La PR no crea cuentas, asigna roles ni implementa autenticación.
 

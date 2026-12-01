@@ -1,6 +1,6 @@
 # API de Cuadrillas e Integrantes
 
-> **Estado del contrato:** las rutas descritas se alinean con la PR abierta #143 y aún no están disponibles en `develop`; el controlador presente en la rama de referencia es solo estructura inicial. Esa PR no incorpora autenticación ni autorización. El contrato común sigue pendiente (issue #66); la PR #104 se cerró sin integrar.
+> **Estado del contrato:** los endpoints de cuadrillas están integrados en `develop`. El guard JWT es global, pero el módulo no aplica restricciones por roles mediante `@Roles()`. Las reglas de autorización por operación siguen pendientes del contrato común (issue #66); la PR #104 se cerró sin integrar y no constituye una decisión aprobada.
 
 **Archivo:** `backend/src/cuadrillas/README.md`
 **Módulo:** `src/cuadrillas`
@@ -11,7 +11,7 @@
 
 El módulo de Cuadrillas administra las cuadrillas operativas y sus integrantes dentro de VINTRA.
 
-La PR #143 declara CRUD para cuadrillas e integrantes de cuadrilla, con baja lógica.
+El módulo declara CRUD para cuadrillas e integrantes de cuadrilla, con baja lógica.
 
 El módulo administra dos recursos:
 
@@ -22,19 +22,19 @@ Un integrante puede estar asociado a una cuadrilla o permanecer sin asignación.
 
 ## 2. Seguridad y control de acceso
 
-La PR #143 no incorpora autenticación ni autorización. No se requiere `Authorization` según esa implementación; el esquema de seguridad y los permisos quedan pendientes de una decisión aprobada.
+El módulo está protegido por el guard JWT global de la aplicación. El esquema Bearer debe enviarse mediante `Authorization: Bearer <access_token>`. No se han aplicado roles por operación mediante `@Roles()`, por lo que los permisos quedan pendientes de una decisión aprobada.
 
 No se han definido roles ni respuestas de autorización para estos endpoints.
 
 ## 3. Inventario de endpoints
 
-El contrato de la PR #143 declara las siguientes operaciones. Las rutas de integrantes usan el prefijo `/personal`, no `/crew-members` en la raíz.
+El contrato integrado declara las siguientes operaciones. Las rutas de integrantes usan el prefijo `/personal`, no `/crew-members` en la raíz.
 
 ### 3.1. Listar cuadrillas
 
 - **Método:** GET
 - **Ruta:** `/api/v1/cuadrillas`
-- **Autenticación y roles:** no implementados en la PR #143.
+- **Autenticación y roles:** JWT global activo; roles por operación no definidos.
 - **Filtro:** `isActive`; por defecto lista cuadrillas activas.
 - **Paginación:** no implementada; queda pendiente del contrato común #66.
 - **Orden:** `createdAt` e `id` ascendentes.
@@ -43,7 +43,7 @@ El contrato de la PR #143 declara las siguientes operaciones. Las rutas de integ
 
 - **Método:** GET
 - **Ruta:** `/api/v1/cuadrillas/:id`
-- **Autenticación y roles:** no implementados en la PR #143.
+- **Autenticación y roles:** JWT global activo; roles por operación no definidos.
 - **Parámetro:** `id`, UUID de la cuadrilla.
 - **Respuestas documentadas:** 200, 400 y 404.
 
@@ -57,7 +57,7 @@ Si no existe, lanza `NotFoundException` con el mensaje:
 
 - **Método:** POST
 - **Ruta:** `/api/v1/cuadrillas`
-- **Autenticación y roles:** no implementados en la PR #143.
+- **Autenticación y roles:** JWT global activo; roles por operación no definidos.
 - **Respuesta exitosa:** 201 Created.
 - **Errores documentados:** 400.
 
@@ -75,7 +75,7 @@ Si no existe, lanza `NotFoundException` con el mensaje:
 
 - **Método:** PATCH
 - **Ruta:** `/api/v1/cuadrillas/:id`
-- **Autenticación y roles:** no implementados en la PR #143.
+- **Autenticación y roles:** JWT global activo; roles por operación no definidos.
 - **Parámetro:** `id`, UUID de la cuadrilla.
 - **Respuestas documentadas:** 200, 400 y 404.
 
@@ -98,7 +98,7 @@ Si la cuadrilla no existe, devuelve un error 404.
 
 - **Método:** DELETE
 - **Ruta:** `/api/v1/cuadrillas/:id`
-- **Autenticación y roles:** no implementados en la PR #143.
+- **Autenticación y roles:** JWT global activo; roles por operación no definidos.
 - **Comportamiento:** baja lógica; establece `isActive: false` y devuelve el registro.
 - **Respuestas:** 200, 400 y 404.
 
@@ -108,7 +108,7 @@ La restauración se realiza mediante `PATCH /api/v1/cuadrillas/:id` con `{ "isAc
 
 - **Método:** GET
 - **Ruta:** `/api/v1/personal/crew-members`
-- **Autenticación y roles:** no implementados en la PR #143.
+- **Autenticación y roles:** JWT global activo; roles por operación no definidos.
 - **Filtros:** `isActive` y `crewId`; por defecto lista integrantes activos.
 - **Paginación:** no implementada; queda pendiente del contrato común #66.
 
@@ -124,14 +124,14 @@ Sin filtros, devuelve solo integrantes activos. Admite `isActive` y `crewId`; no
 
 - **Método:** GET
 - **Ruta:** `/api/v1/personal/crew-members/:id`
-- **Autenticación y roles:** no implementados en la PR #143.
+- **Autenticación y roles:** JWT global activo; roles por operación no definidos.
 - **Respuestas:** 200, 400 y 404.
 
 ### 3.8. Crear un integrante
 
 - **Método:** POST
 - **Ruta:** `/api/v1/personal/crew-members`
-- **Autenticación y roles:** no implementados en la PR #143.
+- **Autenticación y roles:** JWT global activo; roles por operación no definidos.
 - **Respuesta exitosa:** 201 Created.
 - **Errores documentados:** 400.
 
@@ -149,7 +149,7 @@ Sin filtros, devuelve solo integrantes activos. Admite `isActive` y `crewId`; no
 
 - **Método:** PATCH
 - **Ruta:** `/api/v1/personal/crew-members/:id`
-- **Autenticación y roles:** no implementados en la PR #143.
+- **Autenticación y roles:** JWT global activo; roles por operación no definidos.
 - **Parámetro:** `id`, UUID del integrante.
 - **Respuestas documentadas:** 200, 400 y 404.
 
@@ -180,7 +180,7 @@ Todos los campos son opcionales. `fullName` admite hasta 120 caracteres y no ace
 | `id` en `/cuadrillas/:id` | UUID | Identificador de cuadrilla. | `ParseUUIDPipe`. |
 | `id` en `/personal/crew-members/:id` | UUID | Identificador de integrante. | `ParseUUIDPipe`. |
 
-> **Nota sobre el detalle restante:** las secciones 5–14 conservan información de un borrador anterior y no están verificadas contra la PR #143. No se deben tratar sus afirmaciones de validación, auditoría, errores, pruebas o configuración del módulo como parte del contrato de esa PR. En particular, la PR no implementa autenticación ni permisos.
+> **Nota sobre el detalle restante:** las secciones 5–14 conservan información de un borrador anterior y no deben confundirse con el contrato integrado. No se deben tratar sus afirmaciones de validación, auditoría, errores, pruebas o configuración como evidencia del estado actual. En particular, el módulo usa JWT global pero no aplica permisos por rol.
 
 ## 5. DTOs y validaciones
 
@@ -465,7 +465,7 @@ Finalmente, exporta `CuadrillasService` y `TypeOrmModule` para permitir su utili
 
 ## 14. Consideraciones y pendientes
 
-- Las entidades representan el modelo descrito en la PR #143; esa implementación sigue pendiente de integración en `develop`.
+- Las entidades representan el modelo integrado en `develop`.
 - La PR #115, que incorporó las migraciones de referencia, ya está integrada en `develop`; esto no confirma que el esquema correspondiente esté desplegado.
 - No se ejecutaron migraciones ni se realizaron cambios en la base de datos durante esta revisión.
 - Se identificó un archivo de pruebas unitarias para `CuadrillasService`, con 13 casos.
@@ -476,4 +476,4 @@ Finalmente, exporta `CuadrillasService` y `TypeOrmModule` para permitir su utili
 
 ---
 
-**Estado:** esta página describe el contrato declarado en la PR #143, aún no integrado en `develop`. Los controladores de referencia en `develop` son estructura inicial. La PR #115 está integrada; el despliegue de sus migraciones no está confirmado.
+**Estado:** esta página describe el contrato integrado en `develop`. El guard JWT es global y no hay permisos por rol definidos en el módulo. La PR #115 está integrada; el despliegue de sus migraciones no está confirmado.

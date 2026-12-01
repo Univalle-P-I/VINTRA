@@ -21,8 +21,8 @@ El módulo comprende cuatro recursos:
 | --- | --- |
 | Barrios (`barrios`) | Administración de barrios, comunas y geometrías territoriales. |
 | Macrorutas (`macrorutas`) | Administración de recorridos generales de recolección. |
-| Microrutas (`microroutes`) | Administración de recorridos específicos asociados a una macroruta. |
-| Asociaciones microruta-barrio (`microroute-neighborhoods`) | Relaciona barrios con microrutas y establece el orden de visita. |
+| Microrutas (`microrutas`) | Administración de recorridos específicos asociados a una macroruta. |
+| Asociaciones microruta-barrio (`barrios`) | Relaciona barrios con microrutas y establece el orden de visita. |
 
 El contrato documentado contempla 15 endpoints según la propuesta de implementación:
 
@@ -31,7 +31,7 @@ El contrato documentado contempla 15 endpoints según la propuesta de implementa
 - 4 endpoints para microrutas.
 - 3 endpoints para asociaciones microruta-barrio.
 
-La PR #141 declara las rutas de barrios bajo `/api/v1/barrios` y las de macrorutas bajo `/api/v1/macrorutas`. No se deben presentar estos endpoints como disponibles en `develop` mientras la PR no esté integrada. No se declaran operaciones DELETE en el contrato revisado.
+La PR #141 declara las rutas de barrios bajo `/api/v1/barrios`, las de macrorutas bajo `/api/v1/macrorutas` y las de microrutas bajo `/api/v1/microrutas`. Las rutas en inglés descritas en borradores anteriores no deben usarse como alternativa sin una decisión aprobada. Mientras la PR no esté integrada, tampoco se deben presentar estos endpoints como disponibles en `develop`. No se declaran operaciones DELETE en el contrato revisado.
 
 ## 3. Autenticación y autorización
 
@@ -506,7 +506,7 @@ El DTO utiliza `PartialType(CrearBarrioDto)`, por lo que todos los campos de cre
 #### 4.3.1. Listar microrutas
 
 **Método:** GET
-**Ruta:** `/api/v1/microroutes`
+**Ruta:** `/api/v1/microrutas`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER, DRIVER.
@@ -528,7 +528,7 @@ El DTO utiliza `PartialType(CrearBarrioDto)`, por lo que todos los campos de cre
 **Ejemplo:**
 
 ```http
-GET /api/v1/microroutes?macrorouteId=550e8400-e29b-41d4-a716-446655440000&search=Centro&includeGeometry=false&page=1&limit=20
+GET /api/v1/microrutas?macrorouteId=550e8400-e29b-41d4-a716-446655440000&search=Centro&includeGeometry=false&page=1&limit=20
 ```
 
 **Reglas de negocio:**
@@ -578,7 +578,7 @@ La estructura ilustrada corresponde a una consulta con `includeGeometry=false`; 
 #### 4.3.2. Consultar microruta por ID
 
 **Método:** GET
-**Ruta:** `/api/v1/microroutes/:id`
+**Ruta:** `/api/v1/microrutas/:id`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER, DRIVER.
@@ -611,7 +611,7 @@ La estructura ilustrada corresponde a una consulta con `includeGeometry=false`; 
 #### 4.3.3. Crear microruta
 
 **Método:** POST
-**Ruta:** `/api/v1/microroutes`
+**Ruta:** `/api/v1/microrutas`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER.
@@ -665,7 +665,7 @@ La estructura ilustrada corresponde a una consulta con `includeGeometry=false`; 
 #### 4.3.4. Actualizar microruta
 
 **Método:** PATCH
-**Ruta:** `/api/v1/microroutes/:id`
+**Ruta:** `/api/v1/microrutas/:id`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER.
@@ -720,7 +720,7 @@ La estructura ilustrada corresponde a una consulta con `includeGeometry=false`; 
 #### 4.4.1. Listar asociaciones microruta-barrio
 
 **Método:** GET
-**Ruta:** `/api/v1/microroute-neighborhoods`
+**Ruta:** `/api/v1/microrutas/:id/barrios`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER, DRIVER.
@@ -731,12 +731,12 @@ La estructura ilustrada corresponde a una consulta con `includeGeometry=false`; 
 
 | Parámetro | Tipo | Obligatorio | Descripción |
 | --- | --- | --- | --- |
-| `microrouteId` | UUID | No | Filtra las asociaciones por identificador de microruta. |
+| `id` | UUID | Sí | Identificador de la microruta. |
 
 **Ejemplo:**
 
 ```http
-GET /api/v1/microroute-neighborhoods?microrouteId=550e8400-e29b-41d4-a716-446655440000
+GET /api/v1/microrutas/550e8400-e29b-41d4-a716-446655440000/barrios
 ```
 
 **Reglas de negocio:**
@@ -759,7 +759,7 @@ GET /api/v1/microroute-neighborhoods?microrouteId=550e8400-e29b-41d4-a716-446655
 #### 4.4.2. Crear asociación microruta-barrio
 
 **Método:** POST
-**Ruta:** `/api/v1/microroute-neighborhoods`
+**Ruta:** `/api/v1/microrutas/:id/barrios`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER.
@@ -811,7 +811,7 @@ GET /api/v1/microroute-neighborhoods?microrouteId=550e8400-e29b-41d4-a716-446655
 #### 4.4.3. Actualizar asociación microruta-barrio
 
 **Método:** PATCH
-**Ruta:** `/api/v1/microroute-neighborhoods/:id`
+**Ruta:** `/api/v1/microrutas/:id/barrios`
 
 **Autenticación:** JWT requerido.
 **Roles:** ADMIN, OPERATIONS_MANAGER.
