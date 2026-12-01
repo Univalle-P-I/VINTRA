@@ -54,6 +54,8 @@ describe('VehiculosService', () => {
     vehiculoRepoMock.findOne.mockResolvedValueOnce(vehiculoMock);
     await expect(service.obtener(vehiculoMock.id)).resolves.toMatchObject({ esAsignable: true });
     await expect(service.listar({ isActive: false }, { roles: [roles.DRIVER] })).rejects.toThrow(ForbiddenException);
+    await expect(service.listar({ limit: '101' as any })).rejects.toThrow(BadRequestException);
+    await expect(service.listar({ limit: 'abc' as any })).rejects.toThrow(BadRequestException);
     vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...vehiculoMock, activo: false });
     await expect(service.obtener(vehiculoMock.id, { roles: [roles.DRIVER] })).rejects.toThrow(ForbiddenException);
     vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...vehiculoMock, activo: false });

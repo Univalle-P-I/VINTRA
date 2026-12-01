@@ -30,6 +30,16 @@ describe('DTOs de VehÃ­culos', () => {
     expect(dto.page).toBe(2);
     expect(dto.limit).toBe(15);
 
+    const invalidPagination = plainToInstance(ConsultarVehiculosDto, {
+      page: 'abc',
+      limit: '101',
+    });
+    const paginationErrors = await validate(invalidPagination);
+    expect(paginationErrors.map((error) => error.property).sort()).toEqual([
+      'limit',
+      'page',
+    ]);
+
     const emptyDto = plainToInstance(ConsultarVehiculosDto, {
       isActive: '',
       onlyAssignable: true,

@@ -45,13 +45,31 @@ function parseBooleanFilter(value: unknown): boolean | undefined {
   return undefined;
 }
 
-function parsePositiveInt(value: unknown): number | undefined {
-  if (value === undefined || value === null || value === '') {
+function parsePositiveInt(
+  value: unknown,
+  field: 'page' | 'limit',
+  max?: number,
+): number | undefined {
+  if (value === undefined || value === null) {
     return undefined;
   }
   const parsed = typeof value === 'number' ? value : Number(value);
-  if (!Number.isInteger(parsed) || parsed < 1) {
-    return undefined;
+  if (
+    !Number.isInteger(parsed) ||
+    parsed < 1 ||
+    (max !== undefined && parsed > max)
+  ) {
+    throw new BadRequestException({
+      details: [
+        {
+          field,
+          reason:
+            max === undefined
+              ? 'Debe ser un número entero mayor o igual a 1.'
+              : `Debe ser un número entero entre 1 y ${max}.`,
+        },
+      ],
+    });
   }
   return parsed;
 }
@@ -146,6 +164,9 @@ export class VehiculosService {
       );
     }
 
+    const page = parsePositiveInt(query.page, 'page');
+    const limit = parsePositiveInt(query.limit, 'limit', 100);
+
     const qb = this.vehiculoRepository
       .createQueryBuilder('vehiculo')
       .leftJoinAndSelect('vehiculo.tipoVehiculo', 'tipoVehiculo')
@@ -186,8 +207,6 @@ export class VehiculosService {
       });
     }
 
-    const page = parsePositiveInt(query.page);
-    const limit = parsePositiveInt(query.limit);
     if (page !== undefined || limit !== undefined) {
       const resolvedPage = page ?? 1;
       const resolvedLimit = limit ?? 20;

@@ -34,9 +34,11 @@ contrato publicado.
 - Dentro de v1 solo se permiten cambios aditivos compatibles. Cambiar una ruta,
   método, nombre de campo, obligatoriedad, semántica, código HTTP o forma de una
   respuesta requiere una nueva versión de API y un periodo de migración.
-- En v1 las colecciones se devuelven como arreglos sin paginación. No se envían
-  ni se esperan `page`, `limit` o `cursor`. Cambiar una colección a un objeto
-  paginado requiere una versión incompatible.
+- En v1 las colecciones se devuelven como arreglos. `GET /api/v1/vehicles`
+  admite `page` y `limit` opcionales: si no se envían, conserva el listado
+  completo; si se envía uno, el otro usa sus valores predeterminados (`page=1`,
+  `limit=20`). La respuesta sigue siendo un arreglo y no incluye metadatos de
+  paginación. Los demás listados no aceptan paginación en v1.
 - Las fechas que representan instantes usan ISO 8601 con zona horaria. Las
   fechas operativas sin hora usan `YYYY-MM-DD` y no se convierten de zona.
 

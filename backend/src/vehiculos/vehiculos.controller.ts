@@ -25,7 +25,7 @@ import { CrearTipoVehiculoDto } from './dto/crear-tipo-vehiculo.dto';
 import { CrearVehiculoDto } from './dto/crear-vehiculo.dto';
 import { VehiculosService } from './vehiculos.service';
 
-@Controller('api/v1')
+@Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class VehiculosController {
   constructor(private readonly vehiculosService: VehiculosService) {}

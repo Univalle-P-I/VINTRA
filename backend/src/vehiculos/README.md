@@ -24,3 +24,18 @@ Gestión de estado operativo, disponibilidad (`esAsignable`) e inhabilitación p
 - `POST /api/v1/vehicles`: Registra un vehículo en la flota.
 - `PATCH /api/v1/vehicles/:id/status`: Ejecuta transición de estado operativo e inhabilitación por falla mecánica (`ActualizarEstadoVehiculoDto`).
 - `PATCH /api/v1/vehicles/:id`: Actualiza atributos del vehículo (validando máquina de estados si cambia `vehicleStatus`).
+
+### Listado y paginación (VIN-020 / #72)
+
+`GET /api/v1/vehicles` admite los filtros `status` (alias de
+`vehicleStatus`), `vehicleTypeId`, `plate`, `isActive` y `onlyAssignable`.
+`onlyAssignable=true` limita el resultado a vehículos activos en estado
+`AVAILABLE`. La búsqueda por placa es parcial y no distingue mayúsculas.
+
+Sin `page` ni `limit`, devuelve todos los registros coincidentes. Si se envía
+cualquiera de los dos, aplica paginación por desplazamiento: `page` empieza en
+1 y `limit` va de 1 a 100; los valores predeterminados son `page=1` y
+`limit=20`. La respuesta sigue siendo un arreglo, sin metadatos de paginación.
+Parámetros inválidos responden `400`. Un usuario con rol `DRIVER` solo ve
+vehículos activos; pedir `isActive=false` o consultar un vehículo inactivo
+responde `403`.
