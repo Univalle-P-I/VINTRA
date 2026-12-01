@@ -50,11 +50,19 @@ Desde `backend/`, con Node.js y npm disponibles:
 npm ci
 npm run lint
 npm test -- --runInBand
+if (-not (Test-Path ..\.env.e2e)) { Copy-Item ..\e2e.env.example ..\.env.e2e }
+npm run test:e2e:prepare
 npm run test:e2e -- --runInBand
 npm run build
 ```
 
-El backend usa NestJS y estos scripts están definidos en `backend/package.json`. El workflow reutilizable `backend.yml` ejecuta lint, pruebas unitarias con cobertura, pruebas e2e con PostgreSQL y compilación. Ejecuta únicamente validaciones pertinentes al cambio y copia sus resultados en el PR. Para documentación/configuración, revisa también `git diff --check` y Markdown lint.
+El backend usa NestJS y estos scripts están definidos en `backend/package.json`.
+Configura `.env.e2e` para apuntar a una base PostGIS vacía llamada `vintra_test`;
+los scripts E2E rechazan otro nombre para proteger la base de desarrollo. El
+workflow reutilizable `backend.yml` ejecuta lint, pruebas unitarias con
+cobertura, pruebas e2e con PostgreSQL y compilación. Ejecuta únicamente
+validaciones pertinentes al cambio y copia sus resultados en el PR. Para
+documentación/configuración, revisa también `git diff --check` y Markdown lint.
 
 ## Pull Request y evidencia
 
