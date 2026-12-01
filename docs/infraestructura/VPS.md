@@ -24,8 +24,8 @@ La URL pública de la API para cada entorno están establecidas de la misma form
 
 | Entorno | VITE_API_URL | CORS_ORIGIN |
 | --- | --- | --- |
-| Producción | http://vintra.qsuene.com/api | http://vintra.qsuene.com |
-| Staging | http://vintra.qsuene.com/dev/api | http://vintra.qsuene.com |
+| Producción | `http://vintra.qsuene.com/api` | `http://vintra.qsuene.com` |
+| Staging | `http://vintra.qsuene.com/dev/api` | `http://vintra.qsuene.com` |
 
 ## Despliegue
 
@@ -38,7 +38,6 @@ Cada directorio de despliegue tiene su propio archivo `.env`, con valores distin
 ## Puertos y exposición de red
 
 Los puertos publicados por Docker escuchan únicamente en `127.0.0.1`; no son accesibles directamente desde Internet. Apache debe ser el punto de entrada público y dirigir las solicitudes a los servicios locales.
-
 
 | Entorno | Frontend | API | PostgreSQL |
 | --- | ---: | ---: | ---: |
