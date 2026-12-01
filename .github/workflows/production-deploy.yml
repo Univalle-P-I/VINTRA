@@ -37,5 +37,4 @@ jobs:
             git reset --hard origin/main
 
             docker compose -p vintra-main up -d --build --remove-orphans
-            docker builder prune -f
             docker image prune -f
