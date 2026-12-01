@@ -14,6 +14,7 @@ import { CuadrillasModule } from './cuadrillas/cuadrillas.module';
 import { PersonalModule } from './personal/personal.module';
 import { RutasModule } from './rutas/rutas.module';
 import { UsersModule } from './users/users.module';
+import { VehiculosModule } from './vehiculos/vehiculos.module';
 import { SeguimientoModule } from './seguimiento/seguimiento.module';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 import { createApiValidationPipe } from './common/pipes/api-validation.pipe';
@@ -50,6 +51,7 @@ export function createDatabaseOptions(
     PersonalModule,
     CuadrillasModule,
     RutasModule,
+    VehiculosModule,
     SeguimientoModule,
   ],
   controllers: [AppController, HealthController],

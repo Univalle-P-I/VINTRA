@@ -26,7 +26,7 @@ tags:
   - name: Vehicles
     description: Normative vehicle contract aligned with migrations 006 and 007; handlers are pending implementation.
   - name: Routes
-    description: Normative route, neighborhood, and map-data contract; handlers are pending implementation.
+    description: Normative route and neighborhood contract; route handlers are implemented, while map-data handlers remain pending.
   - name: Schedules
     description: Normative route-schedule contract; handlers are pending implementation.
   - name: Assignments
@@ -559,15 +559,23 @@ paths:
     get:
       tags: [Vehicles]
       operationId: listVehicles
-      x-vintra-roles: [ADMIN, OP]
+      x-vintra-roles: [ADMIN, OP, DRIVER]
       summary: List and filter vehicles
       description: |
-        Returns an unpaginated array. Plate filtering is a case-insensitive
-        partial match after trimming whitespace and converting to uppercase.
-        Omitting isActive returns active records only; true or false selects
-        that state explicitly.
-      x-vintra-implementation-status: pending
+        Returns an array. Without page or limit, all matching vehicles are
+        returned. Supplying either parameter enables pagination (page defaults
+        to 1 and limit to 20; page cannot exceed 9007199254740991 and limit
+        cannot exceed 100). Plate filtering is a case-insensitive partial
+        match. Omitting isActive returns active records only. DRIVER users
+        cannot request inactive vehicles.
+      x-vintra-implementation-status: implemented
       parameters:
+        - name: status
+          in: query
+          required: false
+          description: Backward-compatible alias for vehicleStatus.
+          schema:
+            $ref: '#/components/schemas/VehicleStatus'
         - name: plate
           in: query
           required: false
@@ -588,11 +596,34 @@ paths:
         - name: isActive
           in: query
           required: false
+          description: DRIVER cannot set this to false.
           schema:
             type: boolean
+        - name: onlyAssignable
+          in: query
+          required: false
+          description: When true, returns only active vehicles in AVAILABLE status.
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          required: false
+          description: 1-based page number from 1 to 9007199254740991. If pagination is enabled and omitted, defaults to 1.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+        - name: limit
+          in: query
+          required: false
+          description: Items per page, from 1 to 100. If pagination is enabled and omitted, defaults to 20.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         '200':
-          description: Unpaginated vehicle array.
+          description: Vehicle array; pagination metadata is not included.
           content:
             application/json:
               schema:
@@ -1187,7 +1218,7 @@ paths:
       operationId: listMacroroutes
       x-vintra-roles: [ADMIN, OP]
       summary: List macroroutes (contracted)
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: isActive
           in: query
@@ -1220,7 +1251,7 @@ paths:
         SQL requires a unique code and MULTILINESTRING geometry in SRID 4326.
         The request must provide both using the GeoJSON shape defined by this
         contract; the Frontend must collect them or provide an import workflow.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1245,13 +1276,39 @@ paths:
 
         '500':
           $ref: '#/components/responses/ApiError'
+  /api/v1/macrorutas/{id}:
+    get:
+      tags: [Routes]
+      operationId: getMacrorouteById
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get a macroroute by ID
+      x-vintra-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      responses:
+        '200':
+          description: Macroroute detail including its geometry and active state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Macroroute'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
   /api/v1/microrutas:
     get:
       tags: [Routes]
       operationId: listMicroroutes
       x-vintra-roles: [ADMIN, OP]
       summary: List microroutes (contracted)
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: macrorouteId
           in: query
@@ -1286,8 +1343,11 @@ paths:
       operationId: createMicroroute
       x-vintra-roles: [ADMIN]
       summary: Create a microroute (contracted)
-      description: The current form must be adapted to send the required unique code and GeoJSON MULTILINESTRING geometry in SRID 4326, in addition to the parent route.
-      x-vintra-implementation-status: pending
+      description: >-
+        The request must include the required unique code and GeoJSON
+        MULTILINESTRING geometry in SRID 4326. Returns 404 when macrorouteId
+        does not identify an existing parent macroroute.
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1307,9 +1367,37 @@ paths:
           $ref: '#/components/responses/ApiError'
         '403':
           $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
         '409':
           $ref: '#/components/responses/ApiError'
 
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/microrutas/{id}:
+    get:
+      tags: [Routes]
+      operationId: getMicrorouteById
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get a microroute by ID
+      x-vintra-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      responses:
+        '200':
+          description: Microroute detail and its ordered neighborhood associations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MicrorouteDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
   /api/v1/barrios:
@@ -1318,7 +1406,7 @@ paths:
       operationId: listNeighborhoods
       x-vintra-roles: [ADMIN, OP]
       summary: List neighborhoods (contracted)
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: isActive
           in: query
@@ -1343,6 +1431,32 @@ paths:
           $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
+  /api/v1/barrios/{id}:
+    get:
+      tags: [Routes]
+      operationId: getNeighborhoodById
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get a neighborhood by ID
+      x-vintra-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      responses:
+        '200':
+          description: Neighborhood detail with its geometry and active state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Neighborhood'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
   /api/v1/microrutas/{id}/barrios:
     parameters:
       - $ref: '#/components/parameters/UuidId'
@@ -1351,7 +1465,7 @@ paths:
       operationId: listMicrorouteNeighborhoods
       x-vintra-roles: [ADMIN, OP]
       summary: List ordered neighborhoods for a microroute (contracted)
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       responses:
         '200':
           description: Ordered neighborhood associations.
@@ -1377,7 +1491,7 @@ paths:
       x-vintra-roles: [ADMIN]
       summary: Replace ordered neighborhood associations (contracted)
       description: Requires unique neighborhood and visit order per microroute; orderVisit must be greater than zero.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -2729,6 +2843,17 @@ components:
         isActive:
           type: boolean
 
+    MicrorouteDetail:
+      allOf:
+        - $ref: '#/components/schemas/Microroute'
+        - type: object
+          required: [neighborhoods]
+          properties:
+            neighborhoods:
+              type: array
+              items:
+                $ref: '#/components/schemas/MicrorouteNeighborhood'
+
     Neighborhood:
       type: object
       required: [id, name, geom, isActive]
@@ -2768,7 +2893,7 @@ components:
 
     MicrorouteNeighborhood:
       type: object
-      required: [id, microrouteId, neighborhoodId, orderVisit]
+      required: [id, microrouteId, neighborhoodId, orderVisit, neighborhood]
       properties:
         id:
           type: string
