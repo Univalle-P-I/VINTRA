@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Ejecutar despliegue produccion en VPS
+      - name: Ejecutar despliegue staging en VPS
         uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262
         with:
           host: ${{ secrets.HOST }}
@@ -37,5 +37,5 @@ jobs:
             git reset --hard origin/develop
 
 
-            docker compose -p vintra-dev up -d --build
+            docker compose -p vintra-dev up -d --build --remove-orphans
             docker image prune -f
