@@ -152,36 +152,6 @@ las historias de vehículos deben implementarlos sin inventar otro payload.
 { "status": "ok", "service": "vintra-backend" }
 ```
 
-Validar campos requeridos, identificador duplicado, formato, tipo permitido, unidad y rango aprobado. Respuestas `201`, `400`, `401`, `403`, `409`.
-
-### `GET /api/v1/vehicles/{vehicleId}`
-
-Devuelve vehículo o `404`; no filtra información interna.
-
-### `PATCH /api/v1/vehicles/{vehicleId}`
-
-Actualiza campos expresamente permitidos. Proteger cambios de estado con reglas aprobadas. Respuestas `200`, `400`, `401`, `403`, `404`, `409`.
-
-### `GET /api/v1/routes` y `POST /api/v1/routes`
-
-Rutas de API candidatas. El diccionario de BD propone `macroroute` (nombre y geometría de área), `microroute` (macroruta, nombre y geometría de trayecto), `btura_neighborhood` (comuna, nombre y geometría) y relaciones de microruta con barrios/horarios. Los nombres HTTP, campos públicos, alcance GIS y operaciones CRUD se cierran con BD/producto en #54/#63/#66/#78/#79. Si se aprueba geometría, el contrato debe fijar SRID y formato; no aceptar coordenadas sin referencia espacial.
-
-### `GET /api/v1/assignments` y `POST /api/v1/assignments`
-
-`POST` es una operación transaccional (VIN-030, #93). Según `database/migrations/017_create_assignment.sql`, una asignación une un conductor (`driver_id`), una programación de microruta (`microroute_schedule_id`: microruta + franja horaria + día de la semana) y un vehículo (`vehicle_id`). La cuadrilla se deduce de `driver.crew_id`. Cuerpo: `{ programacionId, conductorId, vehiculoId, fecha }` con `fecha` `YYYY-MM-DD`, que debe coincidir con el día de la programación; `scheduled_start_at` y `scheduled_end_at` se calculan con la franja (`schedule.start_time`/`end_time`, hora local UTC-5). La asignación nace en estado `SCHEDULED`. Respuestas: `201`, `400` (solicitud inválida o fecha que no corresponde al día de la programación), `401`, `403` (solo `ADMIN` y `OP`), `404` y `409`.
-
-Validaciones obligatorias una vez fijadas reglas: disponibilidad, compatibilidad, conflicto temporal, estado habilitado, referencias válidas y concurrencia. Una respuesta `409` debe identificar el conflicto con un código seguro y accionable. No permitir que dos solicitudes concurrentes creen la misma asignación incompatible; usar transacción y restricción/estrategia aprobada.
-
-Reglas implementadas en `POST` (#93): programación, horario y microruta activos; conductor activo y vinculado; cuadrilla del conductor activa; vehículo activo y fuera de `MAINTENANCE`/`OUT_OF_SERVICE` (`IN_USE` se permite porque el cruce de horarios lo controla el chequeo temporal); y ninguna otra asignación vigente (`SCHEDULED` o `IN_PROGRESS`) que se solape en el tiempo con el mismo conductor, vehículo, cuadrilla o microruta. El `409` incluye `details: [{ field, reason }]` con el motivo. Las solicitudes simultáneas se serializan bloqueando las filas involucradas (`FOR UPDATE`) en orden fijo dentro de una transacción.
-
-### `GET /api/v1/assignments/{assignmentId}`
-
-Consulta asignación y estado autorizado. `404` si no existe o no puede exponerse según política de seguridad.
-
-### Auditoría y órdenes
-
-`GET /api/v1/assignments/{assignmentId}/history` y `GET /api/v1/work-orders/{id}` son candidatos sujetos a #84/#85 y autorización. No exponer historial a todo rol por defecto. Impresión de orden es P2 según issue #85, no parte del contrato inicial hasta priorización.
-=======
 `GET /health/db` devuelve `200` con:
 
 ```json

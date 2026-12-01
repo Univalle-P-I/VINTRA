@@ -1,20 +1,24 @@
-import { IsISO8601, IsUUID, Matches } from 'class-validator';
+import { IsEnum, IsOptional, IsUUID } from 'class-validator';
+import { IsIsoDateTimeWithZone } from '../../personal/validators/is-iso-date-time-with-zone';
+import { EstadoAsignacion } from '../asignaciones.constants';
 
 export class CrearAsignacionDto {
-  /** Programación de microruta (`microroute_schedule`): microruta + franja + día. */
   @IsUUID()
-  programacionId!: string;
+  driverId!: string;
 
   @IsUUID()
-  conductorId!: string;
+  microrouteScheduleId!: string;
 
   @IsUUID()
-  vehiculoId!: string;
+  vehicleId!: string;
 
-  /** Fecha de ejecución `YYYY-MM-DD`; debe coincidir con el día de la programación. */
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
-    message: 'fecha debe tener el formato YYYY-MM-DD',
-  })
-  @IsISO8601({ strict: true })
-  fecha!: string;
+  @IsIsoDateTimeWithZone()
+  scheduledStartAt!: string;
+
+  @IsIsoDateTimeWithZone()
+  scheduledEndAt!: string;
+
+  @IsOptional()
+  @IsEnum(EstadoAsignacion)
+  assignmentStatus?: EstadoAsignacion;
 }

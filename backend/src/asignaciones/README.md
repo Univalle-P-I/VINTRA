@@ -1,41 +1,61 @@
 # Módulo de Asignaciones (VIN-030 / #93)
 
-Asigna un conductor y un vehículo a una programación de microruta (`microroute_schedule`) en una fecha concreta, sin dobles reservas incompatibles.
+Implementa las operaciones de asignación definidas en `docs/openapi.yaml`.
+NestJS aplica el prefijo global `/api/v1`.
 
-| Método | Ruta               | Roles     | Descripción                                     |
-| ------ | ------------------ | --------- | ----------------------------------------------- |
-| POST   | `/assignments`     | ADMIN, OP | Crea la asignación (`201`, `400`, `404`, `409`) |
-| GET    | `/assignments`     | ADMIN, OP | Lista                                           |
-| GET    | `/assignments/:id` | ADMIN, OP | Detalle (`400` si no es UUID, `404`)            |
+| Método | Ruta | Roles | Descripción |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/assignments` | ADMIN, OP | Crea una asignación transaccional. |
+| `GET` | `/api/v1/assignments` | ADMIN, OP | Lista proyecciones con filtros `from`, `to`, `crewId`, `vehicleId` y `microrouteId`. |
+| `GET` | `/api/v1/assignments/:id` | ADMIN, OP, DRIVER | Consulta detalle; DRIVER solo puede consultar su propia asignación. |
 
-Cuerpo del POST: `{ programacionId, conductorId, vehiculoId, fecha: "YYYY-MM-DD" }`.
+El cuerpo de creación usa los nombres y fechas ISO 8601 del contrato v1:
 
-## Reglas (una sola transacción)
+```json
+{
+  "driverId": "22222222-2222-4222-8222-222222222222",
+  "microrouteScheduleId": "11111111-1111-4111-8111-111111111111",
+  "vehicleId": "33333333-3333-4333-8333-333333333333",
+  "scheduledStartAt": "2027-03-01T06:00:00-05:00",
+  "scheduledEndAt": "2027-03-01T10:00:00-05:00"
+}
+```
 
-1. Programación, conductor y vehículo existen → si no, `404`.
-2. La fecha cae en el `day_of_week` de la programación → si no, `400`.
-3. Disponibles → si no, `409` con `details[{field, reason}]`:
-   programación/horario/microruta activos, conductor activo y sin `ended_at`, cuadrilla del conductor activa, vehículo activo y fuera de `MAINTENANCE`/`OUT_OF_SERVICE`.
-4. Sin otra asignación vigente (`SCHEDULED`/`IN_PROGRESS`, `is_active`) que se solape en el tiempo con el mismo conductor, vehículo, cuadrilla del conductor o microruta → si no, `409`.
-5. Se guarda en estado `SCHEDULED` con `scheduled_start_at`/`end_at` calculados desde `schedule` (hora local UTC-5).
+## Reglas de asignación
 
-## Concurrencia
+1. La programación, su horario y la microruta deben existir y estar activos.
+2. `scheduledEndAt` debe ser posterior a `scheduledStartAt`. Ambos instantes
+   deben corresponder al día ISO de `microrouteScheduleId` y quedar dentro de
+   su franja horaria, interpretada en `America/Bogota`.
+3. El conductor debe estar activo, vinculado y pertenecer a una cuadrilla
+   activa. El vehículo debe estar activo y ser asignable según el módulo de
+   flota: estado `AVAILABLE`.
+4. No puede haber otra asignación activa (`SCHEDULED` o `IN_PROGRESS`) que se
+   cruce con el intervalo solicitado para el conductor, su cuadrilla, el
+   vehículo o la microruta. Los intervalos son `[inicio, fin)`, por lo que dos
+   asignaciones adyacentes no se cruzan.
+5. Las operaciones de escritura bloquean los recursos en una transacción.
+   Los conflictos responden `409` con `details` en los nombres públicos del
+   contrato. Los errores siguen el envelope común y llevan `requestId`.
+6. Una asignación completada o cancelada libera la franja. La migración
+   `037_allow_reassignment_after_release.sql` reemplaza la restricción única
+   global por un índice único parcial limitado a estados activos.
 
-Se bloquean con `FOR UPDATE`, en este orden fijo (evita interbloqueos): programación, microruta, conductor, cuadrilla, vehículo. La segunda solicitud espera, ve la asignación de la primera y responde `409`. Una violación única (`23505`) también se responde `409`.
+La disponibilidad de personal se calcula con el estado del conductor/cuadrilla,
+la franja de `microroute_schedule` y la ausencia de asignaciones solapadas. El
+esquema no tiene una agenda de turnos independiente para conductores o
+cuadrillas. Tampoco relaciona capacidad/tipo de vehículo ni cualificaciones del
+personal con requisitos de microruta; por ello no se aplica una matriz
+automática de compatibilidad ni una regla especial para viajes de 7 yd³. La
+selección de esos recursos queda a cargo del operador hasta que exista una
+definición funcional y datos de dominio que permitan validarla.
 
-## Supuestos
+## Validación integrada
 
-- `IN_USE` no bloquea el vehículo (el cruce de horarios ya lo controla).
-- `day_of_week` usa 1 = lunes … 7 = domingo.
-- Los intervalos son `[inicio, fin)`: una asignación que empieza justo cuando termina otra no se cruza.
-- `Vehiculo`, `Horario` y `ProgramacionMicroruta` son mapeos mínimos; reemplazar por las entidades de #75/#79 cuando lleguen a develop.
-
-## Fuera de alcance (pendiente de otras tareas)
-
-- **Compatibilidad entre conductor, vehículo y microruta:** el esquema actual no define ninguna regla (solo existe `vehicle_type`, sin relación con la microruta ni con requisitos del conductor). Se aplicará cuando VIN-006 (#58) la defina.
-- **Disponibilidad por turnos:** las migraciones no incluyen tabla de turnos; depende de VIN-024 (#76).
-- **Reasignación tras cancelar:** la restricción `uq_assignment_schedule_start` de la base de datos incluye asignaciones canceladas. Pendiente de ajuste en BD (índice único parcial).
-
-## Prueba contra PostgreSQL
-
-`backend/test/asignaciones.e2e-spec.ts` prueba asignaciones y solicitudes simultáneas contra la base real. Solo corre con `RUN_DB_E2E=true` y el esquema de `database/migrations` aplicado (requiere PostGIS). El CI actual usa `postgres:16` sin PostGIS, por lo que la omite.
+`backend/test/asignaciones.e2e-spec.ts` cubre creación, filtros, acceso de
+conductores, conflictos concurrentes y reasignación tras cancelación contra
+PostgreSQL/PostGIS. El workflow de Backend prepara el esquema con
+`npm run test:e2e:prepare` y ejecuta estas pruebas con `RUN_DB_E2E=true`.
+Para correrlas localmente, configura `.env.e2e` desde `e2e.env.example`, aplica
+el esquema, establece `RUN_DB_E2E=true` en el entorno y ejecuta
+`npm run test:e2e -- --runInBand` desde `backend`.

@@ -10,13 +10,6 @@ export enum EstadoAsignacion {
   CANCELLED = 'CANCELLED',
 }
 
-export enum EstadoVehiculo {
-  AVAILABLE = 'AVAILABLE',
-  IN_USE = 'IN_USE',
-  MAINTENANCE = 'MAINTENANCE',
-  OUT_OF_SERVICE = 'OUT_OF_SERVICE',
-}
-
 /** Estado con el que nace una asignación. */
 export const ESTADO_ASIGNACION_INICIAL = EstadoAsignacion.SCHEDULED;
 
@@ -26,18 +19,6 @@ export const ESTADO_ASIGNACION_INICIAL = EstadoAsignacion.SCHEDULED;
 export const ESTADOS_ASIGNACION_VIGENTES: EstadoAsignacion[] = [
   EstadoAsignacion.SCHEDULED,
   EstadoAsignacion.IN_PROGRESS,
-];
-
-/**
- * Estados de vehículo que impiden asignarlo.
- *
- * SUPUESTO: IN_USE no bloquea, porque un vehículo en recorrido puede quedar
- * programado para otro horario; el solapamiento de horarios ya lo controla el
- * chequeo de conflicto temporal.
- */
-export const ESTADOS_VEHICULO_NO_ASIGNABLES: EstadoVehiculo[] = [
-  EstadoVehiculo.MAINTENANCE,
-  EstadoVehiculo.OUT_OF_SERVICE,
 ];
 
 /**

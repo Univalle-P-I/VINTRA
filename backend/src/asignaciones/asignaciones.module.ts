@@ -5,7 +5,7 @@ import { AsignacionesService } from './asignaciones.service';
 import { Asignacion } from './entities/asignacion.entity';
 import { Horario } from './entities/horario.entity';
 import { ProgramacionMicroruta } from './entities/programacion-microruta.entity';
-import { Vehiculo } from './entities/vehiculo.entity';
+import { Vehiculo } from '../vehiculos/entidades/vehiculo.entity';
 
 @Module({
   imports: [

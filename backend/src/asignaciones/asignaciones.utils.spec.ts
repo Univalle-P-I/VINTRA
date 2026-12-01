@@ -1,4 +1,8 @@
-import { construirVentana, diaIso } from './asignaciones.utils';
+import {
+  construirVentana,
+  diaIso,
+  fechaLocalBogota,
+} from './asignaciones.utils';
 
 describe('diaIso', () => {
   it.each([
@@ -31,5 +35,13 @@ describe('construirVentana', () => {
 
     expect(inicio.toISOString()).toBe('2026-12-15T11:00:00.000Z');
     expect(fin.toISOString()).toBe('2026-12-15T15:00:00.000Z');
+  });
+});
+
+describe('fechaLocalBogota', () => {
+  it('obtiene el día operativo a partir de un instante con desfase UTC', () => {
+    expect(fechaLocalBogota(new Date('2027-03-01T11:00:00.000Z'))).toBe(
+      '2027-03-01',
+    );
   });
 });

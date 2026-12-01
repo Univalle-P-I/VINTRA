@@ -5,23 +5,26 @@ import {
 } from '@nestjs/common';
 import { DataSource, EntityManager, FindOperator, Repository } from 'typeorm';
 import { Crew } from '../cuadrillas/entities/crew.entity';
+import { roles } from '../common/enums/roles.enum';
 import { Driver } from '../personal/entities/driver.entity';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
-import { EstadoAsignacion, EstadoVehiculo } from './asignaciones.constants';
+import { EstadoVehiculo } from '../vehiculos/entidades/vehiculo.entity';
+import { EstadoAsignacion } from './asignaciones.constants';
 import { AsignacionesService } from './asignaciones.service';
 import { CrearAsignacionDto } from './dto/crear-asignacion.dto';
 import { Asignacion } from './entities/asignacion.entity';
 import { Horario } from './entities/horario.entity';
 import { ProgramacionMicroruta } from './entities/programacion-microruta.entity';
-import { Vehiculo } from './entities/vehiculo.entity';
+import { Vehiculo } from '../vehiculos/entidades/vehiculo.entity';
 
-// 2026-12-15 es martes (día ISO 2). Horario 06:00-10:00 local = 11:00-15:00 UTC.
-const dto: CrearAsignacionDto = {
-  programacionId: 'prog-1',
-  conductorId: 'drv-1',
-  vehiculoId: 'veh-1',
-  fecha: '2026-12-15',
-};
+// 2026-12-15 es martes (día ISO 2). La franja es 06:00-10:00 en Buenaventura.
+const dto = {
+  driverId: 'drv-1',
+  microrouteScheduleId: 'prog-1',
+  vehicleId: 'veh-1',
+  scheduledStartAt: '2026-12-15T06:00:00-05:00',
+  scheduledEndAt: '2026-12-15T10:00:00-05:00',
+} satisfies CrearAsignacionDto;
 
 type Fila = Record<string, unknown>;
 
@@ -44,16 +47,27 @@ function datosValidos(): Datos {
       diaSemana: 2,
       activo: true,
     },
-    microruta: { id: 'micro-1', activo: true },
+    microruta: { id: 'micro-1', nombre: 'Micro 1', activo: true },
     horario: {
       id: 'hor-1',
       horaInicio: '06:00:00',
       horaFin: '10:00:00',
       activo: true,
     },
-    conductor: { id: 'drv-1', crewId: 'crew-1', isActive: true, endedAt: null },
-    cuadrilla: { id: 'crew-1', isActive: true },
-    vehiculo: { id: 'veh-1', activo: true, estado: EstadoVehiculo.AVAILABLE },
+    conductor: {
+      id: 'drv-1',
+      userAccountId: 'user-1',
+      crewId: 'crew-1',
+      isActive: true,
+      endedAt: null,
+    },
+    cuadrilla: { id: 'crew-1', name: 'Crew 1', isActive: true },
+    vehiculo: {
+      id: 'veh-1',
+      placa: 'ABC123',
+      activo: true,
+      estado: EstadoVehiculo.DISPONIBLE,
+    },
     guardadas: [],
   };
 }
@@ -101,7 +115,7 @@ function crearManager(datos: Datos) {
         programacion: { microrutaId: 'micro-1' },
         conductor: { crewId: 'crew-1' },
       };
-      datos.guardadas.push(guardada);
+      datos.      guardadas.push(guardada);
       return Promise.resolve(guardada);
     }),
   };
@@ -122,13 +136,14 @@ function crearServicio(datos: Datos, serializar = false) {
       cola = turno.catch(() => undefined);
       return turno;
     }),
+    query: jest.fn().mockResolvedValue([]),
   };
   const repositorio = { find: jest.fn(), findOne: jest.fn() };
   const servicio = new AsignacionesService(
     dataSource as unknown as DataSource,
     repositorio as unknown as Repository<Asignacion>,
   );
-  return { servicio, manager, bloqueos, repositorio };
+  return { servicio, manager, bloqueos, repositorio, dataSource };
 }
 
 async function detalles(promesa: Promise<unknown>) {
@@ -147,16 +162,20 @@ describe('AsignacionesService.crear', () => {
     const resultado = await servicio.crear(dto);
 
     expect(resultado).toMatchObject({
-      conductorId: 'drv-1',
-      programacionId: 'prog-1',
-      vehiculoId: 'veh-1',
-      estado: EstadoAsignacion.SCHEDULED,
-      activo: true,
+      driverId: 'drv-1',
+      microrouteScheduleId: 'prog-1',
+      vehicleId: 'veh-1',
+      assignmentStatus: EstadoAsignacion.SCHEDULED,
+      isActive: true,
+      crew: { id: 'crew-1', name: 'Crew 1' },
+      microroute: { id: 'micro-1', name: 'Micro 1' },
+      vehicle: { id: 'veh-1', plate: 'ABC123' },
+      conflicts: [],
     });
-    expect((resultado.inicioProgramado as Date).toISOString()).toBe(
+    expect(resultado.scheduledStartAt).toBe(
       '2026-12-15T11:00:00.000Z',
     );
-    expect((resultado.finProgramado as Date).toISOString()).toBe(
+    expect(resultado.scheduledEndAt).toBe(
       '2026-12-15T15:00:00.000Z',
     );
     expect(datos.guardadas).toHaveLength(1);
@@ -184,63 +203,91 @@ describe('AsignacionesService.crear', () => {
     expect(datos.guardadas).toHaveLength(0);
   });
 
-  it('responde 400 si la fecha no cae en el día de la programación', async () => {
+  it('responde 400 si el horario no cae en el día de la programación', async () => {
     const datos = datosValidos();
     const { servicio } = crearServicio(datos);
 
     await expect(
-      servicio.crear(Object.assign({}, dto, { fecha: '2026-12-16' })),
+      servicio.crear({
+        ...dto,
+        scheduledStartAt: '2026-12-16T06:00:00-05:00',
+        scheduledEndAt: '2026-12-16T10:00:00-05:00',
+      }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(datos.guardadas).toHaveLength(0);
   });
 
+  it('rechaza una ventana fuera de la franja seleccionada', async () => {
+    const datos = datosValidos();
+    const { servicio } = crearServicio(datos);
+
+    await expect(
+      servicio.crear({
+        ...dto,
+        scheduledStartAt: '2026-12-15T05:30:00-05:00',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(datos.guardadas).toHaveLength(0);
+  });
+
+  it('rechaza una ventana sin duración', async () => {
+    const datos = datosValidos();
+    const { servicio } = crearServicio(datos);
+
+    await expect(
+      servicio.crear({
+        ...dto,
+        scheduledEndAt: dto.scheduledStartAt,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('rechaza un vehículo inhabilitado explicando el motivo', async () => {
     const datos = datosValidos();
-    datos.vehiculo = { ...datos.vehiculo, activo: false };
+    datos.vehiculo = Object.assign({}, datos.vehiculo, { activo: false });
     const { servicio } = crearServicio(datos);
 
     const { error, details } = await detalles(servicio.crear(dto));
 
     expect(error).toBeInstanceOf(ConflictException);
     expect(details).toEqual([
-      { field: 'vehiculoId', reason: 'El vehículo está inhabilitado.' },
+      {
+        field: 'vehicleId',
+        reason: 'El vehículo debe estar activo y disponible.',
+      },
     ]);
     expect(datos.guardadas).toHaveLength(0);
   });
 
-  it.each([EstadoVehiculo.MAINTENANCE, EstadoVehiculo.OUT_OF_SERVICE])(
+  it.each([
+    EstadoVehiculo.MANTENIMIENTO,
+    EstadoVehiculo.FUERA_DE_SERVICIO,
+    EstadoVehiculo.EN_SERVICIO,
+  ])(
     'rechaza un vehículo en estado %s',
     async (estado) => {
       const datos = datosValidos();
-      datos.vehiculo = { ...datos.vehiculo, estado };
+      datos.vehiculo = Object.assign({}, datos.vehiculo, { estado });
       const { servicio } = crearServicio(datos);
 
       const { details } = await detalles(servicio.crear(dto));
 
-      expect(details[0]).toMatchObject({ field: 'vehiculoId' });
+      expect(details[0]).toMatchObject({ field: 'vehicleId' });
       expect(datos.guardadas).toHaveLength(0);
     },
   );
 
-  it('permite un vehículo IN_USE: el cruce de horarios lo controla el chequeo temporal', async () => {
-    const datos = datosValidos();
-    datos.vehiculo = { ...datos.vehiculo, estado: EstadoVehiculo.IN_USE };
-    const { servicio } = crearServicio(datos);
-
-    await expect(servicio.crear(dto)).resolves.toBeDefined();
-  });
-
   it('rechaza conductor inhabilitado o desvinculado y cuadrilla inactiva', async () => {
     const datos = datosValidos();
-    datos.conductor = { ...datos.conductor, isActive: false };
+    datos.conductor = Object.assign({}, datos.conductor, { isActive: false });
     datos.cuadrilla = { id: 'crew-1', isActive: false };
     const { servicio } = crearServicio(datos);
 
     const { details } = await detalles(servicio.crear(dto));
 
     expect(details).toEqual([
-      expect.objectContaining({ field: 'conductorId' }),
-      expect.objectContaining({ field: 'conductorId' }),
+      expect.objectContaining({ field: 'driverId' }),
+      expect.objectContaining({ field: 'driverId' }),
     ]);
   });
 
@@ -251,18 +298,20 @@ describe('AsignacionesService.crear', () => {
 
     const { details } = await detalles(servicio.crear(dto));
 
-    expect(details[0]).toMatchObject({ field: 'programacionId' });
+    expect(details[0]).toMatchObject({ field: 'microrouteScheduleId' });
   });
 
-  it('acepta un conductor sin cuadrilla', async () => {
+  it('rechaza un conductor sin cuadrilla', async () => {
     const datos = datosValidos();
     datos.conductor = { ...datos.conductor, crewId: null };
     datos.cuadrilla = null;
-    const { servicio, manager } = crearServicio(datos);
+    const { servicio } = crearServicio(datos);
 
-    await expect(servicio.crear(dto)).resolves.toBeDefined();
-    const donde = (manager.find.mock.calls[0][1] as { where: Fila[] }).where;
-    expect(donde).toHaveLength(3); // sin condición de cuadrilla
+    const { details } = await detalles(servicio.crear(dto));
+
+    expect(details).toContainEqual(
+      expect.objectContaining({ field: 'driverId' }),
+    );
   });
 
   it('rechaza recursos ya ocupados en un horario que se cruza', async () => {
@@ -284,7 +333,7 @@ describe('AsignacionesService.crear', () => {
     expect(error).toBeInstanceOf(ConflictException);
     expect(
       details.map((d) => String(d.field)).sort((a, b) => a.localeCompare(b)),
-    ).toEqual(['conductorId', 'vehiculoId']);
+    ).toEqual(['driverId', 'vehicleId']);
     expect(datos.guardadas).toHaveLength(1);
   });
 
@@ -364,19 +413,89 @@ describe('AsignacionesService.crear', () => {
 describe('AsignacionesService consultas', () => {
   it('lista asignaciones', async () => {
     const { servicio, repositorio } = crearServicio(datosValidos());
-    repositorio.find.mockResolvedValue(['a']);
+    repositorio.find.mockResolvedValue([]);
 
-    await expect(servicio.listar()).resolves.toEqual(['a']);
+    await expect(servicio.listar({})).resolves.toEqual([]);
   });
 
-  it('obtiene el detalle y responde 404 si no existe', async () => {
+  it('obtiene el detalle autorizado y responde 404 si no existe', async () => {
     const { servicio, repositorio } = crearServicio(datosValidos());
-    repositorio.findOne.mockResolvedValueOnce({ id: 'x' });
+    const asignacion = {
+      id: 'x',
+      conductorId: 'drv-1',
+      programacionId: 'prog-1',
+      vehiculoId: 'veh-1',
+      estado: EstadoAsignacion.SCHEDULED,
+      inicioProgramado: new Date('2026-12-15T11:00:00.000Z'),
+      finProgramado: new Date('2026-12-15T15:00:00.000Z'),
+      inicioReal: null,
+      finReal: null,
+      activo: true,
+      conductor: {
+        userAccountId: 'user-1',
+        crew: { id: 'crew-1', name: 'Crew 1' },
+      },
+      programacion: {
+        microruta: { id: 'micro-1', nombre: 'Micro 1' },
+      },
+      vehiculo: { id: 'veh-1', placa: 'ABC123' },
+    } as Asignacion;
+    repositorio.findOne.mockResolvedValueOnce(asignacion);
     repositorio.findOne.mockResolvedValueOnce(null);
 
-    await expect(servicio.obtener('x')).resolves.toEqual({ id: 'x' });
-    await expect(servicio.obtener('y')).rejects.toThrow(
+    await expect(
+      servicio.obtener('x', { id: 'admin', roles: [roles.ADMIN] }),
+    ).resolves.toMatchObject({ id: 'x', driverId: 'drv-1' });
+    await expect(
+      servicio.obtener('y', { id: 'admin', roles: [roles.ADMIN] }),
+    ).rejects.toThrow(
       new NotFoundException('Asignación no encontrada.'),
     );
+  });
+
+  it('oculta a DRIVER una asignación de otro usuario', async () => {
+    const { servicio, repositorio } = crearServicio(datosValidos());
+    repositorio.findOne.mockResolvedValueOnce({
+      id: 'x',
+      conductorId: 'drv-1',
+      programacionId: 'prog-1',
+      vehiculoId: 'veh-1',
+      estado: EstadoAsignacion.SCHEDULED,
+      inicioProgramado: new Date('2026-12-15T11:00:00.000Z'),
+      finProgramado: new Date('2026-12-15T15:00:00.000Z'),
+      inicioReal: null,
+      finReal: null,
+      activo: true,
+      conductor: { userAccountId: 'other-user' },
+    } as Asignacion);
+
+    await expect(
+      servicio.obtener('x', { id: 'user-1', roles: [roles.DRIVER] }),
+    ).rejects.toThrow(new NotFoundException('Asignación no encontrada.'));
+  });
+
+  it('incluye los conflictos de vehículo y cuadrilla en la proyección', async () => {
+    const { servicio, repositorio, dataSource } = crearServicio(datosValidos());
+    repositorio.findOne.mockResolvedValueOnce({
+      id: 'x',
+      conductorId: 'drv-1',
+      programacionId: 'prog-1',
+      vehiculoId: 'veh-1',
+      estado: EstadoAsignacion.SCHEDULED,
+      inicioProgramado: new Date('2026-12-15T11:00:00.000Z'),
+      finProgramado: new Date('2026-12-15T15:00:00.000Z'),
+      inicioReal: null,
+      finReal: null,
+      activo: true,
+    } as Asignacion);
+    dataSource.query.mockResolvedValueOnce([
+      { id: 'x', crew_overlap: true, vehicle_overlap: true },
+    ]);
+
+    await expect(
+      servicio.obtener('x', { id: 'admin', roles: [roles.ADMIN] }),
+    ).resolves.toMatchObject({
+      conflicts: ['CREW_OVERLAP', 'VEHICLE_OVERLAP'],
+    });
   });
 });

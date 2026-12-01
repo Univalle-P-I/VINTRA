@@ -12,8 +12,7 @@ import { diaIso } from './../src/asignaciones/asignaciones.utils';
  * Prueba de integración de la API de asignaciones contra PostgreSQL real
  * (VIN-030 / #93). Usa el esquema de `database/migrations`, que requiere PostGIS.
  *
- * Solo corre con RUN_DB_E2E=true y una base con las migraciones aplicadas
- * (ver el README del módulo). En el CI actual (postgres:16 vacío) se omite.
+ * Corre con RUN_DB_E2E=true y una base con las migraciones aplicadas.
  */
 const describeConBd =
   process.env.RUN_DB_E2E === 'true' ? describe : describe.skip;
@@ -26,6 +25,8 @@ interface Escenario {
   vehiculoB: string;
   conductorA: string;
   conductorB: string;
+  usuarioA: string;
+  usuarioB: string;
   progA: string;
   progB: string;
 }
@@ -76,15 +77,16 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
       creados.vehiculos.push(id);
     }
 
-    const usuario = await insertar(
-      `INSERT INTO user_account (user_status, document_type, document_id, pwd_hash, first_name, last_name)
-       VALUES ('ACTIVE', 'CC', $1, 'x', 'E2E', 'Conductor') RETURNING id`,
-      [`E2E${etiqueta}`],
-    );
-    creados.usuarios.push(usuario);
-
     const conductores: string[] = [];
+    const usuarios: string[] = [];
     for (const letra of ['A', 'B']) {
+      const usuario = await insertar(
+        `INSERT INTO user_account (user_status, document_type, document_id, pwd_hash, first_name, last_name)
+         VALUES ('ACTIVE', 'CC', $1, 'x', 'E2E', 'Conductor') RETURNING id`,
+        [`E2E${letra}${etiqueta}`],
+      );
+      usuarios.push(usuario);
+      creados.usuarios.push(usuario);
       const cuadrilla = await insertar(
         'INSERT INTO crew (name) VALUES ($1) RETURNING id',
         [`E2E ${letra} ${etiqueta}`],
@@ -132,13 +134,15 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
       vehiculoB: vehiculos[1],
       conductorA: conductores[0],
       conductorB: conductores[1],
+      usuarioA: usuarios[0],
+      usuarioB: usuarios[1],
       progA: programaciones[0],
       progB: programaciones[1],
     };
   }
 
   function crear(cuerpo: object, conToken = true) {
-    const peticion = request(app.getHttpServer()).post('/assignments');
+    const peticion = request(app.getHttpServer()).post('/api/v1/assignments');
     return (
       conToken ? peticion.set('Authorization', `Bearer ${token}`) : peticion
     ).send(cuerpo);
@@ -158,6 +162,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    app.setGlobalPrefix('api/v1');
     await app.init();
 
     db = app.get(DataSource);
@@ -196,17 +201,30 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     await crear({}, false).expect(401);
   });
 
-  it('persiste una asignación válida con el horario de la franja', async () => {
+  it('persiste una asignación válida y devuelve la proyección contractual', async () => {
     const e = await prepararEscenario();
 
     const respuesta = await crear({
-      programacionId: e.progA,
-      conductorId: e.conductorA,
-      vehiculoId: e.vehiculoA,
-      fecha: FECHA,
+      driverId: e.conductorA,
+      microrouteScheduleId: e.progA,
+      vehicleId: e.vehiculoA,
+      scheduledStartAt: '2027-03-01T06:00:00-05:00',
+      scheduledEndAt: '2027-03-01T10:00:00-05:00',
     }).expect(201);
 
-    expect(respuesta.body).toMatchObject({ estado: 'SCHEDULED', activo: true });
+    expect(respuesta.body).toMatchObject({
+      driverId: e.conductorA,
+      microrouteScheduleId: e.progA,
+      vehicleId: e.vehiculoA,
+      assignmentStatus: 'SCHEDULED',
+      isActive: true,
+      scheduledStartAt: '2027-03-01T11:00:00.000Z',
+      scheduledEndAt: '2027-03-01T15:00:00.000Z',
+      crew: { id: expect.any(String), name: expect.any(String) },
+      microroute: { id: expect.any(String), name: 'E2E' },
+      vehicle: { id: e.vehiculoA, plate: expect.any(String) },
+      conflicts: [],
+    });
     const filas = (await db.query(
       `SELECT assignment_status::text AS estado,
               to_char(scheduled_start_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI') AS inicio
@@ -218,6 +236,59 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     ]);
   });
 
+  it('filtra la colección y devuelve solo el contrato público', async () => {
+    const e = await prepararEscenario();
+    await crear({
+      driverId: e.conductorA,
+      microrouteScheduleId: e.progA,
+      vehicleId: e.vehiculoA,
+      scheduledStartAt: '2027-03-01T06:00:00-05:00',
+      scheduledEndAt: '2027-03-01T10:00:00-05:00',
+    }).expect(201);
+
+    const respuesta = await request(app.getHttpServer())
+      .get(`/api/v1/assignments?vehicleId=${e.vehiculoA}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    expect(respuesta.body).toHaveLength(1);
+    expect(respuesta.body[0]).toMatchObject({
+      driverId: e.conductorA,
+      vehicleId: e.vehiculoA,
+      conflicts: [],
+    });
+    expect(respuesta.body[0]).not.toHaveProperty('conductorId');
+  });
+
+  it('permite a DRIVER consultar solo asignaciones propias', async () => {
+    const e = await prepararEscenario();
+    const asignacion = await crear({
+      driverId: e.conductorA,
+      microrouteScheduleId: e.progA,
+      vehicleId: e.vehiculoA,
+      scheduledStartAt: '2027-03-01T06:00:00-05:00',
+      scheduledEndAt: '2027-03-01T10:00:00-05:00',
+    }).expect(201);
+    const jwt = app.get(JwtService, { strict: false });
+    const tokenPropio = jwt.sign({
+      sub: e.usuarioA,
+      roles: ['DRIVER'],
+    });
+    const tokenAjeno = jwt.sign({
+      sub: e.usuarioB,
+      roles: ['DRIVER'],
+    });
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/assignments/${asignacion.body.id}`)
+      .set('Authorization', `Bearer ${tokenPropio}`)
+      .expect(200);
+    await request(app.getHttpServer())
+      .get(`/api/v1/assignments/${asignacion.body.id}`)
+      .set('Authorization', `Bearer ${tokenAjeno}`)
+      .expect(404);
+  });
+
   it('rechaza con 409 y el motivo un vehículo en mantenimiento', async () => {
     const e = await prepararEscenario();
     await db.query(
@@ -226,32 +297,53 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     );
 
     const respuesta = await crear({
-      programacionId: e.progA,
-      conductorId: e.conductorA,
-      vehiculoId: e.vehiculoA,
-      fecha: FECHA,
+      driverId: e.conductorA,
+      microrouteScheduleId: e.progA,
+      vehicleId: e.vehiculoA,
+      scheduledStartAt: '2027-03-01T06:00:00-05:00',
+      scheduledEndAt: '2027-03-01T10:00:00-05:00',
     }).expect(409);
 
     expect(respuesta.body.details).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ field: 'vehiculoId' }),
+        expect.objectContaining({ field: 'vehicleId' }),
       ]),
     );
     expect(await contarPorVehiculo(e.vehiculoA)).toBe(0);
   });
 
+  it('permite reutilizar la franja después de cancelar la asignación anterior', async () => {
+    const e = await prepararEscenario();
+    const cuerpo = {
+      driverId: e.conductorA,
+      microrouteScheduleId: e.progA,
+      vehicleId: e.vehiculoA,
+      scheduledStartAt: '2027-03-01T06:00:00-05:00',
+      scheduledEndAt: '2027-03-01T10:00:00-05:00',
+    };
+    const anterior = await crear(cuerpo).expect(201);
+    await db.query(
+      `UPDATE assignment SET assignment_status = 'CANCELLED' WHERE id = $1`,
+      [anterior.body.id],
+    );
+
+    await crear(cuerpo).expect(201);
+    expect(await contarPorVehiculo(e.vehiculoA)).toBe(2);
+  });
+
   it('dos solicitudes idénticas simultáneas: una se guarda y la otra recibe 409', async () => {
     const e = await prepararEscenario();
     const cuerpo = {
-      programacionId: e.progA,
-      conductorId: e.conductorA,
-      vehiculoId: e.vehiculoA,
-      fecha: FECHA,
+      driverId: e.conductorA,
+      microrouteScheduleId: e.progA,
+      vehicleId: e.vehiculoA,
+      scheduledStartAt: '2027-03-01T06:00:00-05:00',
+      scheduledEndAt: '2027-03-01T10:00:00-05:00',
     };
 
     const [r1, r2] = await Promise.all([crear(cuerpo), crear(cuerpo)]);
 
-    expect([r1.status, r2.status].sort()).toEqual([201, 409]);
+    expect([r1.status, r2.status].sort((a, b) => a - b)).toEqual([201, 409]);
     expect(await contarPorVehiculo(e.vehiculoA)).toBe(1);
   });
 
@@ -262,20 +354,22 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
 
     const [r1, r2] = await Promise.all([
       crear({
-        programacionId: e.progA,
-        conductorId: e.conductorA,
-        vehiculoId: e.vehiculoA,
-        fecha: FECHA,
+        driverId: e.conductorA,
+        microrouteScheduleId: e.progA,
+        vehicleId: e.vehiculoA,
+        scheduledStartAt: '2027-03-01T06:00:00-05:00',
+        scheduledEndAt: '2027-03-01T10:00:00-05:00',
       }),
       crear({
-        programacionId: e.progB,
-        conductorId: e.conductorB,
-        vehiculoId: e.vehiculoA,
-        fecha: FECHA,
+        driverId: e.conductorB,
+        microrouteScheduleId: e.progB,
+        vehicleId: e.vehiculoA,
+        scheduledStartAt: '2027-03-01T06:00:00-05:00',
+        scheduledEndAt: '2027-03-01T10:00:00-05:00',
       }),
     ]);
 
-    expect([r1.status, r2.status].sort()).toEqual([201, 409]);
+    expect([r1.status, r2.status].sort((a, b) => a - b)).toEqual([201, 409]);
     expect(await contarPorVehiculo(e.vehiculoA)).toBe(1);
   });
 
@@ -284,20 +378,22 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
 
     const [r1, r2] = await Promise.all([
       crear({
-        programacionId: e.progA,
-        conductorId: e.conductorA,
-        vehiculoId: e.vehiculoA,
-        fecha: FECHA,
+        driverId: e.conductorA,
+        microrouteScheduleId: e.progA,
+        vehicleId: e.vehiculoA,
+        scheduledStartAt: '2027-03-01T06:00:00-05:00',
+        scheduledEndAt: '2027-03-01T10:00:00-05:00',
       }),
       crear({
-        programacionId: e.progB,
-        conductorId: e.conductorA,
-        vehiculoId: e.vehiculoB,
-        fecha: FECHA,
+        driverId: e.conductorA,
+        microrouteScheduleId: e.progB,
+        vehicleId: e.vehiculoB,
+        scheduledStartAt: '2027-03-01T06:00:00-05:00',
+        scheduledEndAt: '2027-03-01T10:00:00-05:00',
       }),
     ]);
 
-    expect([r1.status, r2.status].sort()).toEqual([201, 409]);
+    expect([r1.status, r2.status].sort((a, b) => a - b)).toEqual([201, 409]);
     const filas = (await db.query(
       'SELECT count(*)::int AS total FROM assignment WHERE driver_id = $1',
       [e.conductorA],

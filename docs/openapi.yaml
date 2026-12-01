@@ -1711,17 +1711,19 @@ paths:
         The contracted response includes derived display data and conflict
         findings; conflict rules must be enforced by the service, not trusted
         from client state.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: from
           in: query
           required: false
+          description: Inclusive lower bound for scheduledStartAt.
           schema:
             type: string
             format: date-time
         - name: to
           in: query
           required: false
+          description: Inclusive upper bound for scheduledStartAt.
           schema:
             type: string
             format: date-time
@@ -1768,11 +1770,13 @@ paths:
       description: |
         This request shape is binding for v1. The Frontend must select and send
         driverId, microrouteScheduleId, and vehicleId; it must not send crewId
-        or microrouteId in their place. The response derives crew display data
-        from the selected driver's current crew. Validate resource conflicts
+        or microrouteId in their place. scheduledStartAt and scheduledEndAt
+        must fit the selected microroute schedule's weekday and time window in
+        America/Bogota. The response derives crew display data from the
+        selected driver's current crew. Validate resource conflicts
         transactionally and return 409 when the request conflicts with current
         state.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1853,7 +1857,7 @@ paths:
       x-vintra-roles: [ADMIN, OP, DRIVER]
       summary: Get an assignment (contracted)
       description: Drivers may read only assignments belonging to their authenticated identity; return the common not-found response for assignments outside their scope.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       responses:
         '200':
           description: Assignment with display relations.

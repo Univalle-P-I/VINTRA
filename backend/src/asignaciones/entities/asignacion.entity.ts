@@ -6,9 +6,9 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { Driver } from '../../personal/entities/driver.entity';
+import { Vehiculo } from '../../vehiculos/entidades/vehiculo.entity';
 import { EstadoAsignacion } from '../asignaciones.constants';
 import { ProgramacionMicroruta } from './programacion-microruta.entity';
-import { Vehiculo } from './vehiculo.entity';
 
 /** Tabla `assignment` (database/migrations/017_create_assignment.sql). */
 @Entity({ name: 'assignment' })

@@ -8,30 +8,106 @@ import { InjectRepository } from '@nestjs/typeorm';
 import {
   DataSource,
   EntityManager,
-  In,
+  FindOptionsWhere,
   LessThan,
+  LessThanOrEqual,
+  In,
   MoreThan,
+  MoreThanOrEqual,
+  Between,
   Repository,
 } from 'typeorm';
+import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
+import { roles } from '../common/enums/roles.enum';
 import { Crew } from '../cuadrillas/entities/crew.entity';
 import { Driver } from '../personal/entities/driver.entity';
+import { parseIsoDateTime } from '../personal/validators/is-iso-date-time-with-zone';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
+import { isVehicleAssignable } from '../vehiculos/domain/estado-vehiculo.rules';
+import { Vehiculo } from '../vehiculos/entidades/vehiculo.entity';
 import {
   ESTADO_ASIGNACION_INICIAL,
   ESTADOS_ASIGNACION_VIGENTES,
-  ESTADOS_VEHICULO_NO_ASIGNABLES,
   PG_VIOLACION_UNICA,
 } from './asignaciones.constants';
-import { construirVentana, diaIso } from './asignaciones.utils';
+import { construirVentana, diaIso, fechaLocalBogota } from './asignaciones.utils';
 import { CrearAsignacionDto } from './dto/crear-asignacion.dto';
+import { ListAsignacionesQueryDto } from './dto/list-asignaciones-query.dto';
 import { Asignacion } from './entities/asignacion.entity';
 import { Horario } from './entities/horario.entity';
 import { ProgramacionMicroruta } from './entities/programacion-microruta.entity';
-import { Vehiculo } from './entities/vehiculo.entity';
 
 interface Motivo {
   field: string;
   reason: string;
+}
+
+type ConflictoAsignacion = 'CREW_OVERLAP' | 'VEHICLE_OVERLAP';
+
+export interface AsignacionResponse {
+  id: string;
+  driverId: string;
+  microrouteScheduleId: string;
+  vehicleId: string;
+  assignmentStatus: Asignacion['estado'];
+  scheduledStartAt: string;
+  scheduledEndAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  isActive: boolean;
+  crew?: { id: string; name: string };
+  microroute?: { id: string; name: string };
+  vehicle?: { id: string; plate: string };
+  conflicts: ConflictoAsignacion[];
+}
+
+interface ConflictoFila {
+  id: string;
+  crew_overlap: boolean;
+  vehicle_overlap: boolean;
+}
+
+function proyectarAsignacion(
+  asignacion: Asignacion,
+  conflicts: ConflictoAsignacion[],
+): AsignacionResponse {
+  return {
+    id: asignacion.id,
+    driverId: asignacion.conductorId,
+    microrouteScheduleId: asignacion.programacionId,
+    vehicleId: asignacion.vehiculoId,
+    assignmentStatus: asignacion.estado,
+    scheduledStartAt: asignacion.inicioProgramado.toISOString(),
+    scheduledEndAt: asignacion.finProgramado.toISOString(),
+    startedAt: asignacion.inicioReal?.toISOString() ?? null,
+    endedAt: asignacion.finReal?.toISOString() ?? null,
+    isActive: asignacion.activo,
+    ...(asignacion.conductor?.crew
+      ? {
+          crew: {
+            id: asignacion.conductor.crew.id,
+            name: asignacion.conductor.crew.name,
+          },
+        }
+      : {}),
+    ...(asignacion.programacion?.microruta
+      ? {
+          microroute: {
+            id: asignacion.programacion.microruta.id,
+            name: asignacion.programacion.microruta.nombre,
+          },
+        }
+      : {}),
+    ...(asignacion.vehiculo
+      ? {
+          vehicle: {
+            id: asignacion.vehiculo.id,
+            plate: asignacion.vehiculo.placa.trim(),
+          },
+        }
+      : {}),
+    conflicts,
+  };
 }
 
 /** 409 de negocio: `message` resume y `details` explica el motivo por campo. */
@@ -71,7 +147,7 @@ export class AsignacionesService {
    * solicitud espera, ve la asignación de la primera y responde 409. Si la BD
    * rechaza igualmente por restricción única (23505), también se responde 409.
    */
-  async crear(dto: CrearAsignacionDto): Promise<Asignacion> {
+  async crear(dto: CrearAsignacionDto): Promise<AsignacionResponse> {
     try {
       return await this.dataSource.transaction((manager) =>
         this.crearEnTransaccion(manager, dto),
@@ -82,7 +158,7 @@ export class AsignacionesService {
           'Ya existe una asignación para esa programación y hora.',
           [
             {
-              field: 'programacionId',
+              field: 'microrouteScheduleId',
               reason:
                 'Ya hay una asignación con esa programación y hora de inicio.',
             },
@@ -93,34 +169,112 @@ export class AsignacionesService {
     }
   }
 
-  listar(): Promise<Asignacion[]> {
-    return this.asignacionesRepository.find({
+  async listar(query: ListAsignacionesQueryDto): Promise<AsignacionResponse[]> {
+    const from = query.from ? parseIsoDateTime(query.from, 'from') : undefined;
+    const to = query.to ? parseIsoDateTime(query.to, 'to') : undefined;
+    if (from && to && from > to) {
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'El rango de fechas no es válido.',
+        details: [
+          { field: 'to', reason: 'Debe ser igual o posterior a from.' },
+        ],
+      });
+    }
+
+    const where: FindOptionsWhere<Asignacion> = {};
+    if (query.crewId) where.conductor = { crewId: query.crewId };
+    if (query.vehicleId) where.vehiculoId = query.vehicleId;
+    if (query.microrouteId) {
+      where.programacion = { microrutaId: query.microrouteId };
+    }
+    if (from && to) {
+      where.inicioProgramado = Between(from, to);
+    } else if (from) {
+      where.inicioProgramado = MoreThanOrEqual(from);
+    } else if (to) {
+      where.inicioProgramado = LessThanOrEqual(to);
+    }
+
+    const asignaciones = await this.asignacionesRepository.find({
+      where,
+      relations: {
+        conductor: { crew: true },
+        programacion: { microruta: true },
+        vehiculo: true,
+      },
       order: { inicioProgramado: 'DESC' },
     });
+    const conflictos = await this.obtenerConflictos(
+      asignaciones.map((asignacion) => asignacion.id),
+    );
+    return asignaciones.map((asignacion) =>
+      proyectarAsignacion(asignacion, conflictos.get(asignacion.id) ?? []),
+    );
   }
 
-  async obtener(id: string): Promise<Asignacion> {
+  async obtener(
+    id: string,
+    user: AuthenticatedUser,
+  ): Promise<AsignacionResponse> {
     const asignacion = await this.asignacionesRepository.findOne({
       where: { id },
-      relations: { conductor: true, programacion: true, vehiculo: true },
+      relations: {
+        conductor: { crew: true },
+        programacion: { microruta: true },
+        vehiculo: true,
+      },
     });
 
     if (!asignacion) {
       throw new NotFoundException('Asignación no encontrada.');
     }
 
-    return asignacion;
+    const puedeConsultarTodas =
+      user.roles.includes(roles.ADMIN) ||
+      user.roles.includes(roles.OPERATOR);
+    if (
+      !puedeConsultarTodas &&
+      asignacion.conductor?.userAccountId !== user.id
+    ) {
+      throw new NotFoundException('Asignación no encontrada.');
+    }
+
+    const conflictos = await this.obtenerConflictos([asignacion.id]);
+    return proyectarAsignacion(
+      asignacion,
+      conflictos.get(asignacion.id) ?? [],
+    );
   }
 
   private async crearEnTransaccion(
     manager: EntityManager,
     dto: CrearAsignacionDto,
-  ): Promise<Asignacion> {
+  ): Promise<AsignacionResponse> {
     const lock = { mode: 'pessimistic_write' } as const;
+    const inicio = parseIsoDateTime(
+      dto.scheduledStartAt,
+      'scheduledStartAt',
+    );
+    const fin = parseIsoDateTime(dto.scheduledEndAt, 'scheduledEndAt');
+    if (fin <= inicio) {
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'El rango de la asignación no es válido.',
+        details: [
+          {
+            field: 'scheduledEndAt',
+            reason: 'Debe ser posterior a scheduledStartAt.',
+          },
+        ],
+      });
+    }
 
     // 1. Existencia (orden fijo de bloqueo).
     const programacion = await manager.findOne(ProgramacionMicroruta, {
-      where: { id: dto.programacionId },
+      where: { id: dto.microrouteScheduleId },
       lock,
     });
     if (!programacion) {
@@ -141,7 +295,7 @@ export class AsignacionesService {
     }
 
     const conductor = await manager.findOne(Driver, {
-      where: { id: dto.conductorId },
+      where: { id: dto.driverId },
       lock,
     });
     if (!conductor) {
@@ -153,23 +307,47 @@ export class AsignacionesService {
       : null;
 
     const vehiculo = await manager.findOne(Vehiculo, {
-      where: { id: dto.vehiculoId },
+      where: { id: dto.vehicleId },
       lock,
     });
     if (!vehiculo) {
       throw new NotFoundException('Vehículo no encontrado.');
     }
 
-    // 2. La fecha debe caer en el día de la programación.
-    if (diaIso(dto.fecha) !== programacion.diaSemana) {
+    // 2. La ventana debe corresponder al día y franja de la programación.
+    const fechaInicio = fechaLocalBogota(inicio);
+    const fechaFin = fechaLocalBogota(fin);
+    if (
+      fechaInicio !== fechaFin ||
+      diaIso(fechaInicio) !== programacion.diaSemana
+    ) {
       throw new BadRequestException({
         statusCode: 400,
         error: 'Bad Request',
-        message: 'La fecha no corresponde al día de la programación.',
+        message: 'El horario no corresponde al día de la programación.',
         details: [
           {
-            field: 'fecha',
-            reason: `La programación es del día ${programacion.diaSemana} (1=lunes … 7=domingo).`,
+            field: 'scheduledStartAt',
+            reason: `La programación corresponde al día ${programacion.diaSemana} (1=lunes … 7=domingo) en America/Bogota.`,
+          },
+        ],
+      });
+    }
+    const ventanaProgramada = construirVentana(
+      fechaInicio,
+      horario.horaInicio,
+      horario.horaFin,
+    );
+    if (inicio < ventanaProgramada.inicio || fin > ventanaProgramada.fin) {
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'El horario excede la franja de la programación.',
+        details: [
+          {
+            field: 'scheduledStartAt',
+            reason:
+              'scheduledStartAt y scheduledEndAt deben quedar dentro de la franja seleccionada.',
           },
         ],
       });
@@ -192,11 +370,6 @@ export class AsignacionesService {
     }
 
     // 4. Conflicto temporal con asignaciones vigentes.
-    const { inicio, fin } = construirVentana(
-      dto.fecha,
-      horario.horaInicio,
-      horario.horaFin,
-    );
     const ocupados = await this.motivosOcupado(manager, {
       conductor,
       vehiculo,
@@ -213,7 +386,7 @@ export class AsignacionesService {
       conductorId: conductor.id,
       programacionId: programacion.id,
       vehiculoId: vehiculo.id,
-      estado: ESTADO_ASIGNACION_INICIAL,
+      estado: dto.assignmentStatus ?? ESTADO_ASIGNACION_INICIAL,
       inicioProgramado: inicio,
       finProgramado: fin,
       inicioReal: null,
@@ -221,7 +394,14 @@ export class AsignacionesService {
       activo: true,
     });
 
-    return manager.save(asignacion);
+    const guardada = await manager.save(asignacion);
+    guardada.conductor = conductor;
+    if (cuadrilla) guardada.conductor.crew = cuadrilla;
+    guardada.programacion = programacion;
+    guardada.programacion.microruta = microruta;
+    guardada.programacion.horario = horario;
+    guardada.vehiculo = vehiculo;
+    return proyectarAsignacion(guardada, []);
   }
 
   private motivosNoDisponible(
@@ -236,41 +416,90 @@ export class AsignacionesService {
 
     if (!programacion.activo || !horario.activo) {
       motivos.push({
-        field: 'programacionId',
+        field: 'microrouteScheduleId',
         reason: 'La programación o su horario están inactivos.',
       });
     }
     if (!microruta.activo) {
       motivos.push({
-        field: 'programacionId',
+        field: 'microrouteScheduleId',
         reason: 'La microruta está inactiva.',
       });
     }
     if (!conductor.isActive || conductor.endedAt) {
       motivos.push({
-        field: 'conductorId',
+        field: 'driverId',
         reason: 'El conductor está inhabilitado o ya no está vinculado.',
       });
     }
-    if (conductor.crewId && (!cuadrilla || !cuadrilla.isActive)) {
+    if (!conductor.crewId || !cuadrilla || !cuadrilla.isActive) {
       motivos.push({
-        field: 'conductorId',
-        reason: 'La cuadrilla del conductor está inactiva.',
+        field: 'driverId',
+        reason: 'El conductor debe pertenecer a una cuadrilla activa.',
       });
     }
-    if (!vehiculo.activo) {
+    if (!isVehicleAssignable({ activo: vehiculo.activo, estado: vehiculo.estado })) {
       motivos.push({
-        field: 'vehiculoId',
-        reason: 'El vehículo está inhabilitado.',
-      });
-    } else if (ESTADOS_VEHICULO_NO_ASIGNABLES.includes(vehiculo.estado)) {
-      motivos.push({
-        field: 'vehiculoId',
-        reason: `El vehículo no está disponible (estado ${vehiculo.estado}).`,
+        field: 'vehicleId',
+        reason: 'El vehículo debe estar activo y disponible.',
       });
     }
 
     return motivos;
+  }
+
+  private async obtenerConflictos(
+    ids: string[],
+  ): Promise<Map<string, ConflictoAsignacion[]>> {
+    const resultado = new Map(
+      ids.map((id) => [id, [] as ConflictoAsignacion[]]),
+    );
+    if (ids.length === 0) {
+      return resultado;
+    }
+
+    const filas = (await this.dataSource.query(
+      `SELECT assignment.id,
+              EXISTS (
+                SELECT 1
+                FROM assignment other
+                WHERE other.id <> assignment.id
+                  AND other.vehicle_id = assignment.vehicle_id
+                  AND other.is_active = TRUE
+                  AND other.assignment_status IN ('SCHEDULED', 'IN_PROGRESS')
+                  AND other.scheduled_start_at < assignment.scheduled_end_at
+                  AND other.scheduled_end_at > assignment.scheduled_start_at
+              ) AS vehicle_overlap,
+              (
+                driver.crew_id IS NOT NULL
+                AND EXISTS (
+                  SELECT 1
+                  FROM assignment other
+                  JOIN driver other_driver ON other_driver.id = other.driver_id
+                  WHERE other.id <> assignment.id
+                    AND other_driver.crew_id = driver.crew_id
+                    AND other.is_active = TRUE
+                    AND other.assignment_status IN ('SCHEDULED', 'IN_PROGRESS')
+                    AND other.scheduled_start_at < assignment.scheduled_end_at
+                    AND other.scheduled_end_at > assignment.scheduled_start_at
+                )
+              ) AS crew_overlap
+       FROM assignment
+       JOIN driver ON driver.id = assignment.driver_id
+       WHERE assignment.id = ANY($1::uuid[])
+         AND assignment.is_active = TRUE
+         AND assignment.assignment_status IN ('SCHEDULED', 'IN_PROGRESS')`,
+      [ids],
+    )) as ConflictoFila[];
+
+    for (const fila of filas) {
+      const conflictos = resultado.get(fila.id);
+      if (!conflictos) continue;
+      if (fila.crew_overlap) conflictos.push('CREW_OVERLAP');
+      if (fila.vehicle_overlap) conflictos.push('VEHICLE_OVERLAP');
+    }
+
+    return resultado;
   }
 
   /**
@@ -311,20 +540,20 @@ export class AsignacionesService {
     const motivos: Motivo[] = [];
     if (existentes.some((a) => a.conductorId === conductor.id)) {
       motivos.push({
-        field: 'conductorId',
+        field: 'driverId',
         reason:
           'El conductor ya tiene una asignación que se cruza en ese horario.',
       });
     }
     if (existentes.some((a) => a.vehiculoId === vehiculo.id)) {
       motivos.push({
-        field: 'vehiculoId',
+        field: 'vehicleId',
         reason: 'El vehículo ya está ocupado en ese horario.',
       });
     }
     if (existentes.some((a) => a.programacion?.microrutaId === microrutaId)) {
       motivos.push({
-        field: 'programacionId',
+        field: 'microrouteScheduleId',
         reason: 'La microruta ya está asignada en ese horario.',
       });
     }
@@ -333,7 +562,7 @@ export class AsignacionesService {
       existentes.some((a) => a.conductor?.crewId === conductor.crewId)
     ) {
       motivos.push({
-        field: 'conductorId',
+        field: 'driverId',
         reason: 'La cuadrilla del conductor ya está ocupada en ese horario.',
       });
     }

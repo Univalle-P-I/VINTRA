@@ -5,13 +5,15 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  UsePipes,
-  ValidationPipe,
+  Query,
 } from '@nestjs/common';
+import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { roles } from '../common/enums/roles.enum';
 import { AsignacionesService } from './asignaciones.service';
 import { CrearAsignacionDto } from './dto/crear-asignacion.dto';
+import { ListAsignacionesQueryDto } from './dto/list-asignaciones-query.dto';
 
 /**
  * Asignación de conductor + vehículo a una programación de microruta (#93).
@@ -22,13 +24,6 @@ import { CrearAsignacionDto } from './dto/crear-asignacion.dto';
  */
 @Controller('assignments')
 @Roles(roles.ADMIN, roles.OPERATOR)
-@UsePipes(
-  new ValidationPipe({
-    whitelist: true,
-    forbidNonWhitelisted: true,
-    transform: true,
-  }),
-)
 export class AsignacionesController {
   constructor(private readonly asignacionesService: AsignacionesService) {}
 
@@ -38,12 +33,16 @@ export class AsignacionesController {
   }
 
   @Get()
-  listar() {
-    return this.asignacionesService.listar();
+  listar(@Query() query: ListAsignacionesQueryDto) {
+    return this.asignacionesService.listar(query);
   }
 
   @Get(':id')
-  obtener(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.asignacionesService.obtener(id);
+  @Roles(roles.ADMIN, roles.OPERATOR, roles.DRIVER)
+  obtener(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.asignacionesService.obtener(id, user);
   }
 }
