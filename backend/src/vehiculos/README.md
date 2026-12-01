@@ -34,8 +34,9 @@ Gestión de estado operativo, disponibilidad (`esAsignable`) e inhabilitación p
 
 Sin `page` ni `limit`, devuelve todos los registros coincidentes. Si se envía
 cualquiera de los dos, aplica paginación por desplazamiento: `page` empieza en
-1 y `limit` va de 1 a 100; los valores predeterminados son `page=1` y
-`limit=20`. La respuesta sigue siendo un arreglo, sin metadatos de paginación.
+1 y admite valores enteros hasta `9007199254740991`; `limit` va de 1 a 100.
+Los valores predeterminados son `page=1` y `limit=20`. La respuesta sigue
+siendo un arreglo, sin metadatos de paginación.
 Parámetros inválidos responden `400`. Un usuario con rol `DRIVER` solo ve
 vehículos activos; pedir `isActive=false` o consultar un vehículo inactivo
 responde `403`.

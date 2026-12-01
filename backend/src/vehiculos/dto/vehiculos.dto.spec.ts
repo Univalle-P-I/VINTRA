@@ -40,6 +40,12 @@ describe('DTOs de VehÃ­culos', () => {
       'page',
     ]);
 
+    const unsafePage = plainToInstance(ConsultarVehiculosDto, {
+      page: '1e308',
+    });
+    const unsafePageErrors = await validate(unsafePage);
+    expect(unsafePageErrors.map((error) => error.property)).toContain('page');
+
     const emptyDto = plainToInstance(ConsultarVehiculosDto, {
       isActive: '',
       onlyAssignable: true,

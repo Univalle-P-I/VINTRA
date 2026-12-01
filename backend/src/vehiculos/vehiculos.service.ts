@@ -59,7 +59,7 @@ function parsePositiveInt(
   }
   const parsed = typeof value === 'number' ? value : Number(value);
   if (
-    !Number.isInteger(parsed) ||
+    !Number.isSafeInteger(parsed) ||
     parsed < 1 ||
     (max !== undefined && parsed > max)
   ) {
@@ -168,7 +168,7 @@ export class VehiculosService {
       );
     }
 
-    const page = parsePositiveInt(query.page, 'page');
+    const page = parsePositiveInt(query.page, 'page', Number.MAX_SAFE_INTEGER);
     const limit = parsePositiveInt(query.limit, 'limit', 100);
 
     const qb = this.vehiculoRepository

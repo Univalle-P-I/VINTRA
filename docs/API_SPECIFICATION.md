@@ -37,7 +37,8 @@ contrato publicado.
 - En v1 las colecciones se devuelven como arreglos. `GET /api/v1/vehicles`
   admite `page` y `limit` opcionales: si no se envían, conserva el listado
   completo; si se envía uno, el otro usa sus valores predeterminados (`page=1`,
-  `limit=20`). La respuesta sigue siendo un arreglo y no incluye metadatos de
+  `limit=20`). `page` debe estar entre 1 y 9007199254740991 y `limit` entre 1
+  y 100. La respuesta sigue siendo un arreglo y no incluye metadatos de
   paginación. Los demás listados no aceptan paginación en v1.
 - Las fechas que representan instantes usan ISO 8601 con zona horaria. Las
   fechas operativas sin hora usan `YYYY-MM-DD` y no se convierten de zona.
@@ -137,7 +138,8 @@ a cero, conforme al DDL. `isActive` es opcional y por defecto `true`. Los
 estados permitidos son `AVAILABLE`, `IN_USE`, `MAINTENANCE` y
 `OUT_OF_SERVICE`. El cliente normaliza la placa y envía exactamente seis
 caracteres alfanuméricos o guiones, en mayúscula y sin espacios; el Backend
-valida ese formato y su unicidad. El listado devuelve un arreglo sin paginación.
+valida ese formato y su unicidad. El listado devuelve un arreglo y admite
+paginación opcional mediante `page` y `limit` según los límites indicados arriba.
 
 Estos endpoints son parte del contrato v1 aunque todavía no tengan handlers;
 las historias de vehículos deben implementarlos sin inventar otro payload.
