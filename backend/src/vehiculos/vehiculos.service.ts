@@ -24,7 +24,11 @@ import { ConsultarVehiculosDto } from './dto/consultar-vehiculos.dto';
 import { CrearTipoVehiculoDto } from './dto/crear-tipo-vehiculo.dto';
 import { CrearVehiculoDto } from './dto/crear-vehiculo.dto';
 import { TipoVehiculo } from './entidades/tipo-vehiculo.entity';
-import { EstadoVehiculo, Vehiculo } from './entidades/vehiculo.entity';
+import {
+  ESTADO_VEHICULO_DATABASE_VALUES,
+  EstadoVehiculo,
+  Vehiculo,
+} from './entidades/vehiculo.entity';
 
 export type VehiculoConDisponibilidad = Vehiculo & {
   esAsignable: boolean;
@@ -176,13 +180,15 @@ export class VehiculosService {
       qb.andWhere('vehiculo.activo = :activo', { activo: true });
       if (onlyAssignable === true) {
         qb.andWhere('vehiculo.estado = :estadoDisponible', {
-          estadoDisponible: EstadoVehiculo.DISPONIBLE,
+          estadoDisponible:
+            ESTADO_VEHICULO_DATABASE_VALUES[EstadoVehiculo.DISPONIBLE],
         });
       }
     } else if (onlyAssignable === true) {
       qb.andWhere('vehiculo.activo = :activo', { activo: true });
       qb.andWhere('vehiculo.estado = :estadoDisponible', {
-        estadoDisponible: EstadoVehiculo.DISPONIBLE,
+        estadoDisponible:
+          ESTADO_VEHICULO_DATABASE_VALUES[EstadoVehiculo.DISPONIBLE],
       });
     } else if (isActive !== undefined) {
       qb.andWhere('vehiculo.activo = :activo', { activo: isActive });
@@ -192,7 +198,9 @@ export class VehiculosService {
 
     const effectiveStatus = query.status ?? query.vehicleStatus;
     if (effectiveStatus) {
-      qb.andWhere('vehiculo.estado = :status', { status: effectiveStatus });
+      qb.andWhere('vehiculo.estado = :status', {
+        status: ESTADO_VEHICULO_DATABASE_VALUES[effectiveStatus],
+      });
     }
 
     if (query.vehicleTypeId) {

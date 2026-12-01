@@ -43,6 +43,10 @@ describe('VehiculosService', () => {
     const qb1 = mk();
     vehiculoRepoMock.createQueryBuilder.mockReturnValueOnce(qb1);
     expect((await service.listar({ onlyAssignable: true }))[0].esAsignable).toBe(true);
+    expect(qb1.andWhere).toHaveBeenCalledWith(
+      'vehiculo.estado = :estadoDisponible',
+      { estadoDisponible: 'AVAILABLE' },
+    );
     const qb2 = mk();
     vehiculoRepoMock.createQueryBuilder.mockReturnValueOnce(qb2);
     await service.listar({ onlyAssignable: 'false' as any, isActive: 'false' as any, page: '2' as any, limit: '5' as any });
@@ -51,6 +55,10 @@ describe('VehiculosService', () => {
     const qb3 = mk();
     vehiculoRepoMock.createQueryBuilder.mockReturnValueOnce(qb3);
     expect(await service.listar({ isActive: false, status: EstadoVehiculo.MANTENIMIENTO, vehicleTypeId: tipoMock.id, plate: 'abc' })).toHaveLength(1);
+    expect(qb3.andWhere).toHaveBeenCalledWith(
+      'vehiculo.estado = :status',
+      { status: 'MAINTENANCE' },
+    );
     vehiculoRepoMock.findOne.mockResolvedValueOnce(vehiculoMock);
     await expect(service.obtener(vehiculoMock.id)).resolves.toMatchObject({ esAsignable: true });
     await expect(service.listar({ isActive: false }, { roles: [roles.DRIVER] })).rejects.toThrow(ForbiddenException);
