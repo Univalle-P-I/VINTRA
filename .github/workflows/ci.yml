@@ -69,6 +69,17 @@ jobs:
           file-path: './README.md'
           config-file: 'mlc_config.json'
 
+  openapi:
+    name: Lint normative OpenAPI contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate API contract
+        run: npx --yes @redocly/cli@2 lint docs/openapi.yaml --extends minimal
+
   backend:
     name: Backend CI (Modular)
     uses: ./.github/workflows/backend.yml

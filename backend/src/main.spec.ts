@@ -1,4 +1,3 @@
-﻿import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { bootstrap } from './main';
 
@@ -12,8 +11,8 @@ describe('inicio de la aplicación', () => {
   const originalPort = process.env.PORT;
 
   const mockApp = {
-    useGlobalPipes: jest.fn(),
     enableCors: jest.fn(),
+    setGlobalPrefix: jest.fn(),
     listen: jest.fn().mockResolvedValue(undefined),
   };
 
@@ -30,17 +29,23 @@ describe('inicio de la aplicación', () => {
     }
   });
 
-  it('configura ValidationPipe global, CORS y usa el puerto 3002 de forma predeterminada', async () => {
+  it('configura el prefijo global, CORS y usa el puerto 3002 por defecto', async () => {
     delete process.env.PORT;
 
     await bootstrap();
 
     expect(NestFactory.create.mock.calls).toHaveLength(1);
-    expect(mockApp.useGlobalPipes).toHaveBeenCalledWith(
-      expect.any(ValidationPipe),
-    );
+    expect(mockApp.setGlobalPrefix).toHaveBeenCalledWith('api/v1', {
+      exclude: [
+        { path: 'health', method: expect.any(Number) },
+        { path: 'health/db', method: expect.any(Number) },
+        { path: '/', method: expect.any(Number) },
+      ],
+    });
     expect(mockApp.enableCors).toHaveBeenCalledWith({
       origin: 'http://localhost:5173',
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+      exposedHeaders: ['X-Request-Id'],
     });
     expect(mockApp.listen.mock.calls).toEqual([[3002]]);
   });

@@ -2,12 +2,13 @@
 
 Andamiaje del módulo de Rutas para integrarlo con los recursos de planificación
 del backend. **No implementa operaciones funcionales** de creación, consulta ni
-asociación geográfica: eso corresponde a [#79 (VIN-027)](https://github.com/Univalle-P-I/VINTRA/issues/79).
+asociación geográfica: el issue [#79 (VIN-027)](https://github.com/Univalle-P-I/VINTRA/issues/79)
+debe implementar las rutas, payloads y permisos publicados en
+[`docs/openapi.yaml`](../../../docs/openapi.yaml).
 
-> **Modelo de datos provisional.** Las entidades siguen el diccionario de
-> `docs/DATABASE_DESIGN.md` y pueden cambiar hasta que se apruebe la
-> [PR #115](https://github.com/Univalle-P-I/VINTRA/pull/115). Las columnas
-> geométricas (`geom`, PostGIS) no están mapeadas.
+> El contrato HTTP de rutas v1 es normativo. Las entidades actuales aún no
+> mapean todas las columnas geométricas (`geom`, PostGIS); la implementación
+> debe mapearlas a GeoJSON WGS84 sin cambiar el payload publicado.
 
 ## Estructura
 
@@ -66,8 +67,8 @@ Reglas del diseño:
 
 ## Pendientes
 
-- Aprobar PR #115 y ajustar entidades (nombres, unicidades, tipos).
-- Decidir prefijo HTTP de los controladores (#66/#79).
-- Decidir PostGIS y geometrías (#54).
-- Agregar validación en DTO cuando `class-validator` sea dependencia (#79).
+- Alinear entidades y migraciones con el DDL vigente.
+- Implementar en `/api/v1` las operaciones de rutas/barrios y permisos de OpenAPI v1.
+- Mapear PostGIS SRID 4326 a GeoJSON según los schemas publicados.
+- Validar DTOs conforme a OpenAPI y las restricciones SQL.
 - Horarios (`schedule`, `microroute_schedule`) quedan fuera de este alcance.
