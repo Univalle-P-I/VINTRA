@@ -2,126 +2,116 @@
 
 ## Cómo usar este registro
 
-Una decisión marcada `Aceptada` debe estar respaldada por aprobación del equipo o evidencia del repositorio. `Propuesta` orienta el diseño pero no autoriza implementación. `Pendiente` requiere resolver el issue asociado. Las PR #47/#49/#50 se consideran integraciones futuras condicionadas a correcciones/merge; no son baseline actual de `develop`.
+Una decisión marcada `Aceptada` debe estar respaldada por aprobación del equipo o evidencia del repositorio. `Propuesta` orienta el diseño pero no autoriza implementación. `Pendiente` requiere resolver el issue asociado. Este registro conserva el contexto de las propuestas #47/#49/#50; la implementación actual ya incluye NestJS, TypeORM, health checks y CI. Su existencia no da por aprobadas las decisiones funcionales pendientes.
 
 ## ADR-001 — Organizar backend como monolito modular
 
-- **Estado:** Arquitectura modular implementada en el código actual; formalización de la decisión sujeta a aprobación del equipo.
-- **Contexto:** VINTRA cuenta con un backend que se integra con el frontend y utiliza PostgreSQL como sistema de persistencia. La organización del código requiere separar las responsabilidades funcionales para facilitar el mantenimiento y la evolución del sistema.
-- **Decisión:** Organizar el backend como una aplicación modular desarrollada con NestJS, agrupando las funcionalidades en módulos independientes dentro de una misma API.
-- **Evidencia:** El archivo `backend/src/app.module.ts` registra los módulos principales de la aplicación, incluyendo `RutasModule`.
-- **Consecuencias:** Esta organización permite mantener una estructura centralizada y separar responsabilidades funcionales. A medida que se incorporen nuevos módulos, deberán conservarse límites claros entre sus componentes y responsabilidades.
+- **Estado:** Propuesta para aprobar en issue #54.
+- **Contexto:** VINTRA tiene un único MVP, un backend que se integra con frontend, una DB PostgreSQL planeada y despliegue limitado. No hay requerimiento probado de despliegues autónomos por dominio.
+- **Decisión propuesta:** NestJS organizado en módulos de dominio dentro de una API desplegable como unidad. Exponer REST; aislar acceso a persistencia mediante repositorios/interfaces.
+- **Consecuencias:** Menos infraestructura inicial; se deben mantener límites entre módulos y evitar que controllers accedan a repositorios de otras áreas. Si escala más adelante, evaluar separación con evidencia.
+- **Fuente:** PR #47 propone reemplazo de .NET por NestJS; user confirmó NestJS; issue #54 aprueba formalmente stack pendiente.
 
 ## ADR-002 — Framework backend: NestJS
 
-- **Estado:** Implementado en el código de la rama actual.
-- **Contexto:** El proyecto utiliza NestJS como framework para desarrollar la API backend, aprovechando su estructura modular y sus mecanismos de organización de controladores, servicios y módulos.
-- **Decisión:** Utilizar NestJS como framework principal para el desarrollo del backend de VINTRA.
-- **Evidencia:** El archivo `backend/package.json` declara las dependencias de NestJS y sus herramientas de desarrollo. Además, `backend/src/app.module.ts` contiene la configuración principal de la aplicación.
-- **Consecuencias:** El desarrollo, las pruebas, la compilación y la configuración del backend deben mantenerse alineados con el ecosistema de Node.js y NestJS. La integración observada corresponde al estado de la rama revisada.
+- **Estado:** NestJS integrado en `backend/`; las decisiones de dominio siguen pendientes de aprobación.
+- **Contexto:** El usuario confirmó NestJS como framework recomendado por documentación, frente a una tarjeta que mencionaba Express. PR #47 propone reemplazar backend .NET.
+- **Decisión:** Diseñar backend nuevo sobre NestJS. No mantener dos backends paralelos como arquitectura objetivo.
+- **Consecuencias:** Actualizar documentación/comandos CI/quality analysis de .NET a Node/Nest; conservar el historial de migración. Confirmar versiones soportadas y estructura final al fusionar PR.
+- **Seguimiento:** Mantener las guías de ejecución y CI alineadas con NestJS; las referencias a .NET describen el contexto histórico de la migración.
 
-## ADR-003 — Base de datos relacional PostgreSQL
+## ADR-003 — Base relacional PostgreSQL
 
-- **Estado:** PostgreSQL configurado en la infraestructura y en la conexión del backend. Diseño físico y extensiones adicionales sujetos a consolidación.
-- **Contexto:** VINTRA requiere un sistema de persistencia relacional que permita gestionar entidades, relaciones, restricciones e integridad de los datos.
-- **Decisión:** Utilizar PostgreSQL como motor de base de datos del proyecto.
-- **Evidencia:** El archivo `docker-compose.yml` define el servicio PostgreSQL 16. Por su parte, `backend/src/app.module.ts` configura la conexión mediante TypeORM con el tipo de base de datos `postgres`.
-- **Diseño complementario:** El documento `docs/DATABASE_DESIGN.md` presenta una propuesta de entidades y relaciones basada en los insumos del equipo de Base de Datos.
-- **Pendiente:** Consolidar y aprobar el modelo físico, así como determinar la necesidad de extensiones geoespaciales como PostGIS y sus condiciones de implementación.
-- **Consecuencias:** La estructura de datos debe mantenerse alineada con el diseño aprobado y gestionarse mediante mecanismos controlados de evolución del esquema.
+- **Estado:** PostgreSQL aparece en documentos y en el diccionario compartido por BD; confirmar elección de extensión y soporte en issue #54.
+- **Contexto:** Las tarjetas/modelado y Compose contemplan PostgreSQL; el dominio requiere relaciones, restricciones, transacciones e integridad.
+- **Decisión propuesta:** PostgreSQL relacional para datos operativos. El diccionario de BD propone PostGIS para macrorutas, microrutas, barrios y puntos de ubicación de vehículos.
+- **Pendiente:** confirmar producto/arquitectura si se implementa GIS y seguimiento GPS, SRID, frecuencia, retención, privacidad y ambiente (#54/#58/#91). La propuesta del diccionario no equivale por sí sola a alcance aprobado.
+- **Consecuencias:** Migraciones versionadas, FKs/constraints para invariantes, backups y manejo de concurrencia.
 
-## ADR-004 — ORM y acceso a datos: TypeORM
+## ADR-004 — ORM o acceso con `pg`
 
-- **Estado:** TypeORM implementado en la configuración actual del backend; formalización de la decisión arquitectónica sujeta a aprobación del equipo.
-- **Contexto:** El proyecto contempla PostgreSQL como motor de persistencia. Durante la definición tecnológica se consideraron alternativas como TypeORM y el acceso directo mediante el controlador `pg`.
-- **Decisión implementada:** La configuración actual del backend utiliza TypeORM para gestionar la conexión con PostgreSQL.
-- **Evidencia:** `backend/package.json` declara las dependencias `typeorm`, `@nestjs/typeorm` y `pg`. Asimismo, `backend/src/app.module.ts` utiliza `TypeOrmModule.forRootAsync()` para configurar la conexión.
-- **Configuración adicional:** Se encuentra habilitada la carga automática de entidades mediante `autoLoadEntities: true` y deshabilitada la sincronización automática del esquema mediante `synchronize: false`.
-- **Consecuencias:** Los cambios en el esquema de persistencia deben realizarse de manera controlada. La existencia de TypeORM en el código refleja la implementación actual, pero no sustituye la aprobación formal de la decisión por parte del equipo.
+- **Estado:** Pendiente; issue #54.
+- **Contexto:** PR #47 contiene `@nestjs/typeorm` y driver `pg`; documento de PR #49 propone `pg` directo. Son enfoques diferentes para mapeo/migraciones, consultas y pruebas.
+- **Opciones:** TypeORM por integración Nest y migraciones; `pg` directo para control explícito SQL; evaluar cualquier alternativa solo si issue lo permite.
+- **Criterios:** Mantenibilidad del equipo, transacciones/locks para asignación, migraciones/reversión, compatibilidad con esquema relacional, seguridad de consultas, pruebas y soporte del stack.
+- **Recomendación técnica:** Mantener interfaz de repositorio y resolver elección antes de B-09. Si no hay una razón concreta contra TypeORM, alinear doc con la implementación que ya propone #47; no declarar aceptada sin aprobación.
 
 ## ADR-005 — REST y contrato OpenAPI
 
-- **Estado:** Propuesta pendiente de contrato #66.
-- **Contexto:** React/Vite necesita contrato de integración estable; issues piden API REST y documentación de request/response.
-- **Decisión propuesta:** REST/JSON versionada y OpenAPI, errores comunes y validaciones publicadas desde backend.
-- **Consecuencias:** Contratos probables se validan con frontend antes de implementar. Las rutas de recursos no se consideran finales hasta que modelo/HUs se aprueben.
+- **Estado:** Contrato v1.0.0 definido en `docs/openapi.yaml` y `docs/API_SPECIFICATION.md`; su criterio de consumo por Frontend sigue pendiente de evidencia en #66.
+- **Contexto:** React/Vite y Backend necesitan rutas, payloads, errores, validaciones y permisos estables para trabajar en paralelo.
+- **Decisión:** REST/JSON versionada. OpenAPI v1.0.0 es la fuente normativa de rutas, request/response, formatos de error, autenticación Bearer, roles por operación y ejemplos. `/health` y `/health/db` son públicos y permanecen fuera de `/api/v1`.
+- **Consecuencias:** Las PR/tickets posteriores adaptan handlers y pantallas al contrato integrado. `x-vintra-implementation-status` indica disponibilidad runtime, no carácter provisional. Un cambio incompatible requiere actualizar/versionar primero la API y planear migración de cliente.
 
 ## ADR-006 — Autenticación y permisos
 
-- **Estado:** Parcialmente informado por el diccionario de BD; protocolo/flujo y permisos pendientes #54/#70/#71.
-- **Contexto:** HU1 y Trello mencionan usuarios/roles. El diccionario propone `user_account`, perfiles/roles, hash Argon2id, sesiones con token hash SHA-256, bloqueo temporal y tokens de restablecimiento de un solo uso. No confirma transporte del token, expiraciones, canales de recuperación, identidad local/institucional ni permisos por operación.
-- **Decisión:** No seleccionar JWT, OAuth, proveedor externo, cookie o flujo de recuperación por inferencia. Resolver mecanismo y amenaza/entorno antes de codificar.
-- **Consecuencias:** Mantener endpoints de negocio protegidos; el frontend no define autoridad. La matriz de roles/acciones es requisito para B-13.
+- **Estado:** Contrato HTTP definido por OpenAPI v1.0.0; handlers y guards por operación aún requieren implementación.
+- **Contexto:** Las operaciones de negocio requieren identidad autenticada, y el rol de la UI no es una fuente de autoridad. El enum del esquema contiene `ADMIN`, `OP` y `DRIVER`.
+- **Decisión:** Usar Bearer JWT. Login recibe email y contraseña; la identidad y sus roles provienen del perfil persistido. Refresh rota tokens de un solo uso. Cada operación protegida declara allowlist `x-vintra-roles`; las públicas declaran `security: []`. `CITIZEN` no es un rol de v1.
+- **Consecuencias:** B-13 implementa la política por operación y pruebas de autorización. Los algoritmos de hash, secretos, vencimientos no fijados por OpenAPI, rate limits y parámetros de despliegue se resuelven con seguridad/infraestructura sin cambiar el contrato de la API.
 
 ## ADR-007 — Geografía y rastreo
 
-- **Estado:** Pendiente #54/#58/#91.
-- **Contexto:** Recolección tiene contexto geográfico, pero “mapa de ruta”, “GPS en vivo”, “ETA” y “mapa ciudadano” implican capacidades y datos distintos. Trello #7 menciona PostGIS; aún falta aprobación de requisito.
-- **Decisión:** No agregar PostGIS, proveedor de mapas, GPS, geocodificación ni ETA hasta completar un spike y decisión de alcance.
-- **Consecuencias:** Modelo inicial admite sector/ruta y deja geometría opcional. Si se aprueba GIS, documentar SRID, datos, consulta, privacidad, frecuencia, precisión y costo.
+- **Estado:** El esquema y OpenAPI v1 fijan geometrías PostGIS en SRID 4326 y su representación de intercambio GeoJSON; handlers e integración de mapa siguen pendientes.
+- **Contexto:** Las migraciones espaciales existen. La API v1 cubre geometrías de rutas/barrios y posiciones vinculadas a asignaciones; esto no equivale a ETA ni a una plataforma GPS en vivo.
+- **Decisión:** Los handlers v1 reciben/devuelven las formas GeoJSON y WGS84 descritas en `docs/openapi.yaml`, y mapean a las columnas espaciales existentes. Cualquier proveedor cartográfico, frecuencia de dispositivos, retención o ETA queda fuera del contrato publicado.
+- **Consecuencias:** Las PR de rutas y seguimiento implementan el formato publicado y sus permisos; cualquier cambio incompatible de forma o coordenadas exige versionar API primero.
 
 ## ADR-008 — Configuración y secretos externos al código
 
-- **Estado:** Configuración externa implementada parcialmente; validación integral de variables y secretos pendiente de verificación.
-- **Contexto:** Los entornos de desarrollo, integración continua, staging y producción requieren diferentes parámetros de conexión, configuración de servicios y credenciales.
-- **Decisión:** Utilizar variables de entorno y secretos administrados por las herramientas de ejecución para configurar los servicios y evitar incorporar credenciales sensibles directamente en el código fuente.
-- **Evidencia:** El archivo `backend/src/app.module.ts` utiliza `ConfigModule` y `ConfigService` para cargar parámetros de configuración. El archivo `docker-compose.yml` transmite variables de entorno a los servicios. Los workflows de GitHub Actions utilizan secretos para las conexiones SSH y el análisis de SonarQube.
-- **Consideraciones:** La configuración actual incluye valores predeterminados para algunos parámetros, como el host y el puerto de la base de datos. Por tanto, todavía debe verificarse que las variables obligatorias se validen correctamente en cada entorno.
-- **Consecuencias:** Cada entorno debe disponer de los parámetros necesarios para su funcionamiento. Las credenciales reales deben mantenerse fuera del control de versiones y administrarse mediante mecanismos seguros.
+- **Estado:** Requisito de implementación.
+- **Contexto:** Entorno local, CI, staging y producción necesitan hosts, puertos, DB, CORS y tokens diferentes. Hay riesgo de exponer secretos al fijarlos en archivos fuente.
+- **Decisión:** Leer configuración de variables/secret manager por entorno y validarla al inicio. No codificar URLs, puertos, credenciales, tokens, orígenes CORS ni límites operativos como valores universales. `.env.example` usa solo placeholders inocuos.
+- **Consecuencias:** Configuración obligatoria ausente produce error claro al arrancar; CI usa secrets protegidos; no dejar credenciales funcionales por defecto.
 
-## ADR-009 — Migraciones explícitas de base de datos
+## ADR-009 — Migraciones explícitas
 
-- **Estado:** Sin implementación de migraciones identificada en la rama revisada.
-- **Contexto:** La evolución del esquema de base de datos debe mantenerse controlada para permitir que los diferentes entornos utilicen estructuras consistentes.
-- **Decisión propuesta:** Gestionar los cambios del esquema mediante migraciones versionadas y ejecutadas de forma controlada. Mantener deshabilitada la sincronización automática del esquema en los entornos de ejecución.
-- **Evidencia:** En `backend/src/app.module.ts` se establece `synchronize: false`. Además, la carpeta `database` contiene actualmente un archivo README, sin migraciones visibles en su estructura.
-- **Pendiente:** Definir la organización, creación, ejecución y reversión de las migraciones, así como el procedimiento para preparar datos iniciales de desarrollo.
-- **Consecuencias:** Los cambios estructurales de la base de datos deberán documentarse, revisarse y probarse antes de incorporarse a los diferentes entornos.
+- **Estado:** Propuesta para aprobación en #65.
+- **Contexto:** El esquema evoluciona por PR y debe poder replicarse y revisarse en todos los entornos.
+- **Decisión propuesta:** Migraciones versionadas y ejecutadas como paso explícito; desactivar sincronización automática de esquema en producción. Semillas para desarrollo con datos ficticios.
+- **Consecuencias:** Cada cambio persistente requiere revisión y prueba desde DB limpia, incluyendo rollback razonable.
 
-## ADR-010 — SonarQube como control complementario de calidad
+## ADR-010 — SonarQube como control de calidad complementario
 
-- **Estado:** Workflow de análisis configurado para el backend NestJS; ejecución y resultados pendientes de verificación.
-- **Contexto:** El proyecto requiere mecanismos automatizados que permitan evaluar la calidad del código y complementar las pruebas y revisiones realizadas durante el desarrollo.
-- **Decisión:** Integrar SonarQube Cloud mediante GitHub Actions para analizar el código fuente del backend.
-- **Evidencia:** El archivo `.github/workflows/sonarqube.yml` define un proceso que instala las dependencias, compila el backend, ejecuta pruebas con cobertura y realiza el análisis mediante SonarQube.
-- **Configuración:** El workflow utiliza el secreto `SONAR_TOKEN` y la variable `SONAR_PROJECT_KEY`. Está configurado para ejecutarse en eventos de push y pull request hacia las ramas `develop` y `main`.
-- **Alcance:** La configuración revisada contempla el backend NestJS. No se ha identificado en este workflow un análisis equivalente para el frontend.
-- **Pendiente:** Actualizar `docs/SONARQUBE.md`, cuya descripción todavía hace referencia a ASP.NET Core y SonarScanner for .NET. También debe comprobarse la ejecución exitosa del análisis, la importación de cobertura y la configuración de las condiciones de calidad.
-- **Consecuencias:** SonarQube complementa, pero no sustituye, las pruebas automatizadas, el análisis de seguridad y la revisión del código.
+- **Estado:** SonarQube analiza NestJS desde `.github/workflows/sonarqube.yml` e importa la cobertura de Jest.
+- **Contexto:** CI instala dependencias, ejecuta lint, pruebas unitarias, e2e con PostgreSQL y compilación. La [guía de SonarQube](SONARQUBE.md) documenta el método y las restricciones del plan.
+- **Decisión:** Mantener el servicio/configuración existentes y actualizarlo al código backend finalmente integrado; cubrir compilación, lint, pruebas y reporte de cobertura en CI. Hacer que quality gate requerido bloquee PR según política configurada.
+- **Consecuencias:** Sonar no sustituye pruebas o revisión de seguridad. Verificar project key/base directory, exclusiones, cobertura importada y secreto de token antes de merge.
 
 ## ADR-011 — Despliegue y VPS
 
-- **Estado:** Workflows de despliegue automatizado configurados; funcionamiento efectivo de los entornos pendiente de verificación.
-- **Contexto:** VINTRA requiere mecanismos para desplegar la aplicación en ambientes separados, permitiendo diferenciar las versiones destinadas a pruebas y las destinadas a producción.
-- **Decisión:** Utilizar GitHub Actions, conexión SSH y Docker Compose para automatizar los procesos de despliegue en el servidor VPS.
-- **Evidencia:** El archivo `.github/workflows/staging-deploy.yml` define el despliegue asociado a la rama `develop`, mientras que `.github/workflows/production-deploy.yml` define el proceso asociado a la rama `main`.
-- **Procedimiento:** Ambos workflows establecen una conexión SSH al servidor, actualizan el repositorio con los cambios de la rama correspondiente y ejecutan Docker Compose para construir y levantar los servicios.
-- **Infraestructura:** El archivo `docker-compose.yml` define los servicios PostgreSQL, backend y frontend. El backend y el frontend cuentan con sus respectivos Dockerfiles.
-- **Pendiente:** Verificar las ejecuciones de los workflows, la disponibilidad de los servicios en el VPS, la configuración de dominios y certificados TLS, la gestión de variables de entorno, los respaldos y los procedimientos de recuperación.
-- **Consecuencias:** La automatización permite mantener procesos separados para staging y producción. Sin embargo, la existencia de los workflows no demuestra por sí sola que los dos entornos estén operativos.
+- **Estado:** Workflows de staging y producción definidos; la configuración real del VPS se valida en issue #90.
+- **Contexto:** Los workflows se conectan por SSH y ejecutan Docker Compose con proyectos separados, `vintra-dev` y `vintra-main`. Las rutas de trabajo, variables y puertos publicados deben corresponder al entorno.
+- **Decisión:** Mantener los secretos fuera del repositorio y la configuración independiente en cada directorio del VPS. Los dos entornos deben usar puertos de host diferentes; el nombre de proyecto de Compose separa redes y volúmenes, pero no reserva puertos distintos automáticamente.
+- **Consecuencias:** Antes de declarar staging listo, verificar acceso, dominio, TLS, env, PostgreSQL privado, migraciones, backups, health y rollback. No copiar valores sensibles al repo.
 
 ## Insumo recibido del equipo de Base de Datos
 
-El diccionario compartido propone tablas concretas para cuentas, perfiles, sesiones, restablecimiento, auditoría, vehículos, cuadrillas, rutas, barrios, horarios, asignaciones y posiciones GPS. Se usa como referencia para diseñar la integración del backend; el equipo de BD conserva la responsabilidad del modelo físico.
+El diccionario compartido es referencia para el modelo físico; no define el
+contrato HTTP. Para API v1, `docs/openapi.yaml` es normativo y las PR/tickets de
+implementación se ajustan a sus rutas, roles y payloads. Cuando el DDL no
+persista una relación requerida por una operación publicada, la PR incorpora
+la migración necesaria sin sustituir los campos del contrato.
 
-Antes de tratarlo como contrato definitivo, coordinar estas diferencias con BD/producto: el catálogo de perfiles incluye conductor frente al alcance administrativo de #70; la restricción microruta-fecha puede impedir el segundo viaje; asignación no enlaza la programación semanal y complica verificar conflictos de horario; el seguimiento GPS requiere decisión de alcance; y la relación obligatoria cuenta-datos personales debe quedar garantizada transaccionalmente o ajustarse en el diseño.
+La política v1 fija roles `ADMIN`, `OP` y `DRIVER`, usa `driverId`,
+`microrouteScheduleId` y `vehicleId` para asignaciones y representa rutas con
+GeoJSON WGS84. No se deben reabrir esas decisiones con base en una propuesta de
+diccionario anterior. Privacidad, retención/dispositivo GPS y reglas de negocio
+no expresadas por el contrato siguen en sus issues de dominio.
 
-La configuración actual del backend utiliza TypeORM como herramienta de persistencia, integrada mediante `@nestjs/typeorm` y el controlador `pg`. Esta implementación está evidenciada en `backend/package.json` y `backend/src/app.module.ts`. La formalización de esta elección como decisión arquitectónica del equipo permanece sujeta a aprobación. El diccionario de Base de Datos define las entidades y tipos de PostgreSQL, pero no determina por sí mismo la herramienta ORM utilizada por el backend.
+La decisión de ORM (`TypeORM` vs `pg`) sigue abierta en #54: el diccionario especifica tablas y tipos de PostgreSQL, no selecciona la herramienta de persistencia de NestJS.
 
 ## Registro de asuntos abiertos
 
-| Asunto | Resolución requerida | Estado |
-|---|---|---|
-| Alcance, actores y vocabulario | Validar historias de usuario y responsabilidades de los actores. | Pendiente |
-| Arquitectura modular | Formalizar la aprobación de la organización modular del backend. | Por confirmar |
-| ORM y persistencia | Formalizar la decisión de utilizar TypeORM, actualmente implementado. | Por confirmar |
-| Autenticación y permisos | Definir mecanismo de autenticación, sesiones y matriz de permisos. | Pendiente |
-| Modelo y reglas de dominio | Consolidar el modelo físico y las reglas de integridad con el equipo de Base de Datos. | Pendiente |
-| GIS y seguimiento | Determinar la necesidad de PostGIS, GPS y funcionalidades geográficas. | Pendiente |
-| Migraciones | Definir e implementar el mecanismo de migraciones versionadas. | Pendiente |
-| CI backend y frontend | Verificar ejecuciones exitosas de los workflows y sus resultados. | Configurado, por verificar |
-| SonarQube | Verificar análisis, cobertura y condiciones de calidad. | Configurado, por verificar |
-| Despliegue en VPS | Comprobar funcionamiento de staging y producción. | Configurado, por verificar |
+| Asunto | Resolución requerida | Issue |
+| --- | --- | --- |
+| Alcance, actores y vocabulario | Validar HUs y quién opera | #53, #55 |
+| TypeORM vs `pg` | Decisión razonada y aprobación | #54 |
+| Endurecimiento de autenticación | Parámetros de credenciales/sesión, rate limits y despliegue seguros conforme a OpenAPI v1 | #54, #71 |
+| Modelo y reglas de dominio | ERD, unidades, estados, capacidades y solapamientos | #58, #63–#64 |
+| Seguimiento operativo | Privacidad, frecuencia, retención y entorno de captura, manteniendo rutas y GeoJSON de OpenAPI v1 | #91 |
+| CI backend y Sonar | Pipeline con cobertura, quality gate y secretos | #69 |
+| Backend en VPS | Validar estado real y ruta de despliegue | #90 |
 
 ## Fuentes
 
