@@ -176,7 +176,7 @@ export class VehiculosService {
       .leftJoinAndSelect('vehiculo.tipoVehiculo', 'tipoVehiculo')
       .orderBy('vehiculo.placa', 'ASC');
 
-    if (driverOnly || isActive === undefined) {
+    if (driverOnly || isActive === undefined || onlyAssignable === true) {
       qb.andWhere('vehiculo.activo = :activo', { activo: true });
     } else {
       qb.andWhere('vehiculo.activo = :activo', { activo: isActive });
