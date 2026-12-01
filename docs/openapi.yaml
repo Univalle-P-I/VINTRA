@@ -2565,8 +2565,7 @@ components:
           type: boolean
           description: True when the vehicle is active and has AVAILABLE status.
         outOfServiceReason:
-          type: string
-          nullable: true
+          type: [string, 'null']
           maxLength: 500
           description: Reason recorded when the vehicle is OUT_OF_SERVICE.
         createdAt:
