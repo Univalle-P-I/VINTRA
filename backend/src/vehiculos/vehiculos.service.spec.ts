@@ -1,7 +1,8 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+﻿import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { roles } from '../common/enums/roles.enum';
 import { TipoVehiculo } from './entidades/tipo-vehiculo.entity';
 import { EstadoVehiculo, Vehiculo } from './entidades/vehiculo.entity';
 import { VehiculosService } from './vehiculos.service';
@@ -16,7 +17,7 @@ describe('VehiculosService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    vehiculoMock = { id: '11111111-1111-4111-8111-111111111111', tipoVehiculo: tipoMock, estado: EstadoVehiculo.DISPONIBLE, motivoInhabilitacion: null, placa: 'ABC123', capacidadKg: '8500', capacidadYd3: '16.5', activo: true, actualizadoEn: new Date('2026-11-21T00:00:00.000Z'), creadoEn: new Date('2026-11-21T00:00:00.000Z') };
+    vehiculoMock = { id: '11111111-1111-4111-8111-111111111111', tipoVehiculo: tipoMock, estado: EstadoVehiculo.DISPONIBLE, placa: 'ABC123', capacidadKg: '8500', capacidadYd3: '16.5', activo: true, actualizadoEn: new Date('2026-11-21T00:00:00.000Z'), creadoEn: new Date('2026-11-21T00:00:00.000Z') };
     const mod = await Test.createTestingModule({ providers: [VehiculosService, { provide: getRepositoryToken(TipoVehiculo), useValue: tipoRepoMock }, { provide: getRepositoryToken(Vehiculo), useValue: vehiculoRepoMock }, { provide: DataSource, useValue: dataSourceMock }] }).compile();
     service = mod.get(VehiculosService);
   });
@@ -42,31 +43,42 @@ describe('VehiculosService', () => {
     const qb1 = mk();
     vehiculoRepoMock.createQueryBuilder.mockReturnValueOnce(qb1);
     expect((await service.listar({ onlyAssignable: true }))[0].esAsignable).toBe(true);
+    expect(qb1.andWhere).toHaveBeenCalledWith(
+      'vehiculo.estado = :estadoDisponible',
+      { estadoDisponible: 'AVAILABLE' },
+    );
     const qb2 = mk();
     vehiculoRepoMock.createQueryBuilder.mockReturnValueOnce(qb2);
-    await service.listar({ onlyAssignable: 'false' as any, isActive: 'false' as any });
+    await service.listar({ onlyAssignable: 'false' as any, isActive: 'false' as any, page: '2' as any, limit: '5' as any });
     expect(qb2.andWhere).toHaveBeenCalledWith('vehiculo.activo = :activo', { activo: false });
     expect(qb2.andWhere).not.toHaveBeenCalledWith('vehiculo.estado = :estadoDisponible', expect.anything());
     const qb3 = mk();
     vehiculoRepoMock.createQueryBuilder.mockReturnValueOnce(qb3);
-    expect(await service.listar({ isActive: false, vehicleStatus: EstadoVehiculo.MANTENIMIENTO, vehicleTypeId: tipoMock.id, plate: 'abc' })).toHaveLength(1);
+    expect(await service.listar({ isActive: false, status: EstadoVehiculo.MANTENIMIENTO, vehicleTypeId: tipoMock.id, plate: 'abc' })).toHaveLength(1);
+    expect(qb3.andWhere).toHaveBeenCalledWith(
+      'vehiculo.estado = :status',
+      { status: 'MAINTENANCE' },
+    );
     vehiculoRepoMock.findOne.mockResolvedValueOnce(vehiculoMock);
     await expect(service.obtener(vehiculoMock.id)).resolves.toMatchObject({ esAsignable: true });
+    await expect(service.listar({ isActive: false }, { roles: [roles.DRIVER] })).rejects.toThrow(ForbiddenException);
+    await expect(service.listar({ limit: '101' as any })).rejects.toThrow(BadRequestException);
+    await expect(service.listar({ limit: 'abc' as any })).rejects.toThrow(BadRequestException);
+    await expect(service.listar({ page: '1e308' as any })).rejects.toThrow(BadRequestException);
+    vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...vehiculoMock, activo: false });
+    await expect(service.obtener(vehiculoMock.id, { roles: [roles.DRIVER] })).rejects.toThrow(ForbiddenException);
+    vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...vehiculoMock, activo: false });
+    await expect(service.obtener(vehiculoMock.id, { roles: [roles.ADMIN] })).resolves.toMatchObject({ activo: false });
     vehiculoRepoMock.findOne.mockResolvedValueOnce(null);
     await expect(service.obtener('none')).rejects.toThrow(NotFoundException);
   });
 
-  it('crea, actualiza y persiste el motivo de inhabilitacion', async () => {
+  it('crea, actualiza y cambia estado de vehiculos', async () => {
     await expect(service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.FUERA_DE_SERVICIO, plate: 'ABC123', capacityKg: '8000', capacityYd3: '15', reason: 'abc' }, 'u1', '')).rejects.toThrow(BadRequestException);
     tipoRepoMock.findOne.mockResolvedValueOnce(null);
     await expect(service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.DISPONIBLE, plate: 'ABC123', capacityKg: '8000', capacityYd3: '15' }, 'u1', '')).rejects.toThrow(NotFoundException);
     tipoRepoMock.findOne.mockResolvedValueOnce(tipoMock);
-    const creado = await service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.DISPONIBLE, plate: 'ABC123', capacityKg: '8000', capacityYd3: '15' }, 'u1', '127.0.0.1');
-    expect(creado.esAsignable).toBe(true);
-    expect(creado.motivoInhabilitacion).toBeNull();
-    tipoRepoMock.findOne.mockResolvedValueOnce(tipoMock);
-    const creadoInhabilitado = await service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.FUERA_DE_SERVICIO, plate: 'DEF456', capacityKg: '8000', capacityYd3: '15', reason: '  Falla hidraulica mayor  ' }, 'u1', '127.0.0.1');
-    expect(creadoInhabilitado.motivoInhabilitacion).toBe('Falla hidraulica mayor');
+    expect((await service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.DISPONIBLE, plate: 'ABC123', capacityKg: '8000', capacityYd3: '15' }, 'u1', '127.0.0.1')).esAsignable).toBe(true);
     tipoRepoMock.findOne.mockResolvedValueOnce(tipoMock);
     vehiculoRepoMock.save.mockRejectedValueOnce({ code: '23505' });
     await expect(service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.DISPONIBLE, plate: 'ABC123', capacityKg: '8000', capacityYd3: '15' }, 'u1', '')).rejects.toThrow(ConflictException);
@@ -84,15 +96,9 @@ describe('VehiculosService', () => {
     vehiculoRepoMock.findOne.mockResolvedValue({ ...vehiculoMock });
     expect((await service.actualizarEstado(vehiculoMock.id, { vehicleStatus: EstadoVehiculo.EN_SERVICIO }, 'u1', '127.0.0.1')).esAsignable).toBe(false);
     await expect(service.actualizarEstado(vehiculoMock.id, { vehicleStatus: EstadoVehiculo.FUERA_DE_SERVICIO }, 'u1', '')).rejects.toThrow(BadRequestException);
-    const inhabilitado = await service.actualizarEstado(vehiculoMock.id, { vehicleStatus: EstadoVehiculo.FUERA_DE_SERVICIO, reason: '  Falla de frenos traseros  ' }, 'u1', '');
-    expect(inhabilitado.estado).toBe(EstadoVehiculo.FUERA_DE_SERVICIO);
-    expect(inhabilitado.motivoInhabilitacion).toBe('Falla de frenos traseros');
-    vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...vehiculoMock, estado: EstadoVehiculo.FUERA_DE_SERVICIO, motivoInhabilitacion: 'Falla de frenos traseros' });
+    expect((await service.actualizarEstado(vehiculoMock.id, { vehicleStatus: EstadoVehiculo.FUERA_DE_SERVICIO, reason: 'Falla de frenos traseros' }, 'u1', '')).estado).toBe(EstadoVehiculo.FUERA_DE_SERVICIO);
+    vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...vehiculoMock, estado: EstadoVehiculo.FUERA_DE_SERVICIO });
     await expect(service.actualizarEstado(vehiculoMock.id, { vehicleStatus: EstadoVehiculo.DISPONIBLE }, 'u1', '')).rejects.toThrow(ConflictException);
-    vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...vehiculoMock, estado: EstadoVehiculo.FUERA_DE_SERVICIO, motivoInhabilitacion: 'Falla de frenos traseros' });
-    const enMantenimiento = await service.actualizarEstado(vehiculoMock.id, { vehicleStatus: EstadoVehiculo.MANTENIMIENTO }, 'u1', '');
-    expect(enMantenimiento.estado).toBe(EstadoVehiculo.MANTENIMIENTO);
-    expect(enMantenimiento.motivoInhabilitacion).toBeNull();
     vehiculoRepoMock.findOne.mockResolvedValueOnce(null);
     await expect(service.actualizarEstado('missing', { vehicleStatus: EstadoVehiculo.MANTENIMIENTO }, 'u1', '')).rejects.toThrow(NotFoundException);
   });

@@ -49,8 +49,7 @@ describe('inicio de la aplicación', () => {
     }
   });
 
-  it('configura CORS y usa el puerto 3002 de forma predeterminada', async () => {
-    process.env.CORS_ORIGIN = 'http://localhost:5173';
+  it('configura el prefijo global, CORS y usa el puerto 3002 por defecto', async () => {
     delete process.env.PORT;
 
     await bootstrap();

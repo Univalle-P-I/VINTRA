@@ -19,14 +19,15 @@ export enum EstadoVehiculo {
   FUERA_DE_SERVICIO = 'out_of_service',
 }
 
+export const ESTADO_VEHICULO_DATABASE_VALUES: Record<EstadoVehiculo, string> = {
+  [EstadoVehiculo.DISPONIBLE]: 'AVAILABLE',
+  [EstadoVehiculo.EN_SERVICIO]: 'IN_USE',
+  [EstadoVehiculo.MANTENIMIENTO]: 'MAINTENANCE',
+  [EstadoVehiculo.FUERA_DE_SERVICIO]: 'OUT_OF_SERVICE',
+};
+
 const estadoVehiculoTransformer: ValueTransformer = {
-  to: (value: EstadoVehiculo) =>
-    ({
-      [EstadoVehiculo.DISPONIBLE]: 'AVAILABLE',
-      [EstadoVehiculo.EN_SERVICIO]: 'IN_USE',
-      [EstadoVehiculo.MANTENIMIENTO]: 'MAINTENANCE',
-      [EstadoVehiculo.FUERA_DE_SERVICIO]: 'OUT_OF_SERVICE',
-    })[value],
+  to: (value: EstadoVehiculo) => ESTADO_VEHICULO_DATABASE_VALUES[value],
   from: (value: string) =>
     ({
       AVAILABLE: EstadoVehiculo.DISPONIBLE,

@@ -10,8 +10,6 @@ import {
   Post,
   Query,
   UseGuards,
-  UsePipes,
-  ValidationPipe,
 } from '@nestjs/common';
 
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -33,13 +31,6 @@ import { VehiculosService } from './vehiculos.service';
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@UsePipes(
-  new ValidationPipe({
-    whitelist: true,
-    forbidNonWhitelisted: true,
-    transform: true,
-  }),
-)
 export class VehiculosController {
   constructor(private readonly vehiculosService: VehiculosService) {}
 
@@ -103,7 +94,7 @@ export class VehiculosController {
   }
 
   @Get('vehicles/statuses')
-  @Roles(roles.ADMIN, roles.OPERATOR)
+  @Roles(roles.ADMIN, roles.OPERATOR, roles.DRIVER)
   listarEstados() {
     return this.vehiculosService.listarEstados().map((status) => ({
       code: status.dbCode,
@@ -114,16 +105,24 @@ export class VehiculosController {
   }
 
   @Get('vehicles')
-  @Roles(roles.ADMIN, roles.OPERATOR)
-  async listar(@Query() query: ConsultarVehiculosDto) {
-    const vehiculos = await this.vehiculosService.listar(query);
+  @Roles(roles.ADMIN, roles.OPERATOR, roles.DRIVER)
+  async listar(
+    @Query() query: ConsultarVehiculosDto,
+    @CurrentUser() actor?: AuthenticatedUser,
+  ) {
+    const vehiculos = await this.vehiculosService.listar(query, actor);
     return vehiculos.map((vehiculo) => this.toVehicleResponse(vehiculo));
   }
 
   @Get('vehicles/:id')
-  @Roles(roles.ADMIN, roles.OPERATOR)
-  async obtener(@Param('id', ParseUUIDPipe) id: string) {
-    return this.toVehicleResponse(await this.vehiculosService.obtener(id));
+  @Roles(roles.ADMIN, roles.OPERATOR, roles.DRIVER)
+  async obtener(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor?: AuthenticatedUser,
+  ) {
+    return this.toVehicleResponse(
+      await this.vehiculosService.obtener(id, actor),
+    );
   }
 
   @Post('vehicles')

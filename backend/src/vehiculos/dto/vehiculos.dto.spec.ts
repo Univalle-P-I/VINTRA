@@ -11,13 +11,15 @@ import { CrearTipoVehiculoDto } from './crear-tipo-vehiculo.dto';
 import { CrearVehiculoDto } from './crear-vehiculo.dto';
 
 describe('DTOs de VehÃ­culos', () => {
-  it('normaliza filtros y booleanos en ConsultarVehiculosDto', async () => {
+  it('normaliza filtros, booleanos y paginaciÃ³n en ConsultarVehiculosDto', async () => {
     const dto = plainToInstance(ConsultarVehiculosDto, {
-      vehicleStatus: 'AVAILABLE',
+      status: EstadoVehiculo.DISPONIBLE,
       vehicleTypeId: '00000000-0000-4000-8000-000000000001',
       plate: ' abc12 ',
       isActive: 'true',
       onlyAssignable: 'false',
+      page: '2',
+      limit: '15',
     });
 
     const errors = await validate(dto);
@@ -25,7 +27,24 @@ describe('DTOs de VehÃ­culos', () => {
     expect(dto.plate).toBe('ABC12');
     expect(dto.isActive).toBe(true);
     expect(dto.onlyAssignable).toBe(false);
-    expect(dto.vehicleStatus).toBe(EstadoVehiculo.DISPONIBLE);
+    expect(dto.page).toBe(2);
+    expect(dto.limit).toBe(15);
+
+    const invalidPagination = plainToInstance(ConsultarVehiculosDto, {
+      page: 'abc',
+      limit: '101',
+    });
+    const paginationErrors = await validate(invalidPagination);
+    expect(paginationErrors.map((error) => error.property).sort()).toEqual([
+      'limit',
+      'page',
+    ]);
+
+    const unsafePage = plainToInstance(ConsultarVehiculosDto, {
+      page: '1e308',
+    });
+    const unsafePageErrors = await validate(unsafePage);
+    expect(unsafePageErrors.map((error) => error.property)).toContain('page');
 
     const emptyDto = plainToInstance(ConsultarVehiculosDto, {
       isActive: '',

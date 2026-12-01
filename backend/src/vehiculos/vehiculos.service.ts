@@ -1,11 +1,15 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
+
+import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
+import { roles } from '../common/enums/roles.enum';
 
 import {
   assertValidStatusTransition,
@@ -20,7 +24,11 @@ import { ConsultarVehiculosDto } from './dto/consultar-vehiculos.dto';
 import { CrearTipoVehiculoDto } from './dto/crear-tipo-vehiculo.dto';
 import { CrearVehiculoDto } from './dto/crear-vehiculo.dto';
 import { TipoVehiculo } from './entidades/tipo-vehiculo.entity';
-import { EstadoVehiculo, Vehiculo } from './entidades/vehiculo.entity';
+import {
+  ESTADO_VEHICULO_DATABASE_VALUES,
+  EstadoVehiculo,
+  Vehiculo,
+} from './entidades/vehiculo.entity';
 
 export type VehiculoConDisponibilidad = Vehiculo & {
   esAsignable: boolean;
@@ -39,6 +47,40 @@ function parseBooleanFilter(value: unknown): boolean | undefined {
     if (normalized === 'false') return false;
   }
   return undefined;
+}
+
+function parsePositiveInt(
+  value: unknown,
+  field: 'page' | 'limit',
+  max?: number,
+): number | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  const parsed = typeof value === 'number' ? value : Number(value);
+  if (
+    !Number.isSafeInteger(parsed) ||
+    parsed < 1 ||
+    (max !== undefined && parsed > max)
+  ) {
+    throw new BadRequestException({
+      details: [
+        {
+          field,
+          reason:
+            max === undefined
+              ? 'Debe ser un número entero mayor o igual a 1.'
+              : `Debe ser un número entero entre 1 y ${max}.`,
+        },
+      ],
+    });
+  }
+  return parsed;
+}
+
+function isDriverOnly(actor?: Pick<AuthenticatedUser, 'roles'>): boolean {
+  if (!actor || !Array.isArray(actor.roles)) return false;
+  return actor.roles.includes(roles.DRIVER) && !actor.roles.includes(roles.ADMIN) && !actor.roles.includes(roles.OPERATOR);
 }
 
 @Injectable()
@@ -114,30 +156,44 @@ export class VehiculosService {
 
   async listar(
     query: ConsultarVehiculosDto = {},
+    actor?: Pick<AuthenticatedUser, 'roles'>,
   ): Promise<VehiculoConDisponibilidad[]> {
+    const driverOnly = isDriverOnly(actor);
+    const onlyAssignable = parseBooleanFilter(query.onlyAssignable);
+    const isActive = parseBooleanFilter(query.isActive);
+
+    if (driverOnly && isActive === false) {
+      throw new ForbiddenException(
+        'Los conductores no tienen permiso para consultar vehículos inactivos.',
+      );
+    }
+
+    const page = parsePositiveInt(query.page, 'page', Number.MAX_SAFE_INTEGER);
+    const limit = parsePositiveInt(query.limit, 'limit', 100);
+
     const qb = this.vehiculoRepository
       .createQueryBuilder('vehiculo')
       .leftJoinAndSelect('vehiculo.tipoVehiculo', 'tipoVehiculo')
       .orderBy('vehiculo.placa', 'ASC');
 
-    const onlyAssignable = parseBooleanFilter(query.onlyAssignable);
-    const isActive = parseBooleanFilter(query.isActive);
-
-    if (isActive !== undefined) {
-      qb.andWhere('vehiculo.activo = :activo', { activo: isActive });
-    } else {
+    if (driverOnly || isActive === undefined) {
       qb.andWhere('vehiculo.activo = :activo', { activo: true });
+    } else {
+      qb.andWhere('vehiculo.activo = :activo', { activo: isActive });
     }
 
     if (onlyAssignable === true) {
       qb.andWhere('vehiculo.estado = :estadoDisponible', {
-        estadoDisponible: EstadoVehiculo.DISPONIBLE,
+        estadoDisponible:
+          ESTADO_VEHICULO_DATABASE_VALUES[EstadoVehiculo.DISPONIBLE],
       });
     }
 
-    const effectiveStatus = query.vehicleStatus;
+    const effectiveStatus = query.status ?? query.vehicleStatus;
     if (effectiveStatus) {
-      qb.andWhere('vehiculo.estado = :status', { status: effectiveStatus });
+      qb.andWhere('vehiculo.estado = :status', {
+        status: ESTADO_VEHICULO_DATABASE_VALUES[effectiveStatus],
+      });
     }
 
     if (query.vehicleTypeId) {
@@ -152,17 +208,31 @@ export class VehiculosService {
       });
     }
 
+    if (page !== undefined || limit !== undefined) {
+      const resolvedPage = page ?? 1;
+      const resolvedLimit = limit ?? 20;
+      qb.skip((resolvedPage - 1) * resolvedLimit).take(resolvedLimit);
+    }
+
     const items = await qb.getMany();
     return items.map((vehicle) => this.withAvailability(vehicle));
   }
 
-  async obtener(id: string): Promise<VehiculoConDisponibilidad> {
+  async obtener(
+    id: string,
+    actor?: Pick<AuthenticatedUser, 'roles'>,
+  ): Promise<VehiculoConDisponibilidad> {
     const vehicle = await this.vehiculoRepository.findOne({
       where: { id },
       relations: { tipoVehiculo: true },
     });
     if (!vehicle) {
       throw new NotFoundException('El vehículo no existe.');
+    }
+    if (!vehicle.activo && isDriverOnly(actor)) {
+      throw new ForbiddenException(
+        'Los conductores no tienen permiso para consultar vehículos inactivos.',
+      );
     }
     return this.withAvailability(vehicle);
   }
