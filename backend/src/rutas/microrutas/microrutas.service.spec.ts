@@ -6,13 +6,13 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { In, QueryFailedError } from 'typeorm';
+import { createApiValidationPipe } from '../../common/pipes/api-validation.pipe';
 import { Barrio } from '../barrios/entities/barrios.entity';
 import { Macroruta } from '../macrorutas/entities/macroruta.entity';
 import { CrearMicrorutaDto } from './dto/crear-microruta.dto';
 import { MicrorutaBarrio } from './entities/microruta-barrio.entity';
 import { Microruta } from './entities/microruta.entity';
 import { MicrorutasService } from './microrutas.service';
-import { crearValidationPipe } from '../../common/validacion';
 
 describe('MicrorutasService', () => {
   const repositorioMicrorutas = {
@@ -450,7 +450,7 @@ describe('MicrorutasService', () => {
   });
 
   it('rechaza entradas inválidas con el ValidationPipe global', async () => {
-    const validationPipe = crearValidationPipe();
+    const validationPipe = createApiValidationPipe();
     const opciones = {
       type: 'body' as const,
       metatype: CrearMicrorutaDto,
@@ -461,11 +461,19 @@ describe('MicrorutasService', () => {
         { macrorutaId: 'no-es-uuid', nombre: '' },
         opciones,
       ),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_ERROR',
+        message: 'La solicitud contiene campos no válidos.',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: 'macrorutaId' }),
+        ]),
+      },
+    });
   });
 
   it('rechaza propiedades desconocidas y acepta geom como campo del DTO', async () => {
-    const validationPipe = crearValidationPipe();
+    const validationPipe = createApiValidationPipe();
 
     await expect(
       validationPipe.transform(
@@ -478,11 +486,19 @@ describe('MicrorutasService', () => {
         },
         { type: 'body', metatype: CrearMicrorutaDto },
       ),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toMatchObject({
+      response: {
+        code: 'VALIDATION_ERROR',
+        message: 'La solicitud contiene campos no válidos.',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: 'extra' }),
+        ]),
+      },
+    });
   });
 
   it('acepta codigo y geom válidos en el DTO de creación', async () => {
-    const validationPipe = crearValidationPipe();
+    const validationPipe = createApiValidationPipe();
 
     await expect(
       validationPipe.transform(

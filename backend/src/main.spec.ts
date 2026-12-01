@@ -13,8 +13,6 @@ describe('inicio de la aplicación', () => {
     enableCors: jest.fn(),
     setGlobalPrefix: jest.fn(),
     listen: jest.fn().mockResolvedValue(undefined),
-    useGlobalPipes: jest.fn(),
-    useGlobalFilters: jest.fn(),
   };
   let swaggerSetup: jest.SpyInstance;
   let originalCorsOrigin: string | undefined;
@@ -70,8 +68,6 @@ describe('inicio de la aplicación', () => {
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
       exposedHeaders: ['X-Request-Id'],
     });
-    expect(mockApp.useGlobalPipes).toHaveBeenCalledTimes(1);
-    expect(mockApp.useGlobalFilters).toHaveBeenCalledTimes(1);
     expect(swaggerSetup).toHaveBeenCalledWith(
       'api/docs',
       mockApp,
