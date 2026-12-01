@@ -1,0 +1,3254 @@
+openapi: 3.1.0
+info:
+  title: VINTRA Backend API
+  version: 1.0.0
+  description: |
+    Normative API contract 1.0.0 for issue #66. Every path and schema in this
+    document is binding, including operations not yet implemented in Backend.
+    x-vintra-implementation-status reports runtime availability only; it does
+    not mean the contract is provisional. Downstream PRs and tickets must
+    implement these routes and payloads as written. Business routes use the
+    global /api/v1 prefix. Health checks stay outside that prefix.
+servers:
+  - url: http://localhost:3002
+    description: Local backend default from backend/src/main.ts
+tags:
+  - name: Health
+    description: Implemented public availability checks.
+  - name: Authentication
+    description: Normative session contract; handlers are pending implementation.
+  - name: Users
+    description: Normative account/profile contract; handlers are pending implementation.
+  - name: Personal
+    description: Implemented driver and crew-member CRUD.
+  - name: Crews
+    description: Implemented crew CRUD.
+  - name: Vehicles
+    description: Normative vehicle contract aligned with migrations 006 and 007; handlers are pending implementation.
+  - name: Routes
+    description: Normative route and neighborhood contract; route handlers are implemented, while map-data handlers remain pending.
+  - name: Schedules
+    description: Normative route-schedule contract; handlers are pending implementation.
+  - name: Assignments
+    description: Normative assignment, history, and tracking contract; handlers are pending implementation.
+  - name: Dashboard
+    description: Normative aggregate read contract for the overview screen; handler is pending implementation.
+security:
+  - bearerAuth: []
+x-vintra-authorization:
+  status: normative
+  scope: |
+    Applies to every operation in this contract. Each operation's x-vintra-roles
+    is the authoritative allowlist; an empty list is valid only when that
+    operation also declares security: []. Runtime role guards may be delivered
+    by downstream implementation PRs, which must preserve this policy.
+  publicOperations:
+    - GET /health
+    - GET /health/db
+    - POST /api/v1/auth/login
+    - POST /api/v1/auth/refresh
+    - POST /api/v1/auth/password-reset-requests
+    - POST /api/v1/auth/password-resets
+  roles:
+    ADMIN: All protected business operations, including account, profile, catalog, personnel, route, schedule, assignment, and audit management.
+    OP: Read operational catalogs, personnel, crews, routes, schedules, assignments, map data, and dashboard; create and update schedules and assignments; submit operational updates.
+    DRIVER: Read only own assignments and position history; submit positions only for own assignments.
+  roleRules:
+    - Role values are ADMIN, OP, and DRIVER, matching the SQL user_role enum.
+    - A driver-scoped operation must filter and authorize by the authenticated subject; a path UUID alone is not authorization.
+    - No anonymous business operation or CITIZEN role exists in v1.
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      x-vintra-roles: []
+      summary: Check backend process health
+      security: []
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: The backend process is responding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+                service: vintra-backend
+
+  /health/db:
+    get:
+      tags: [Health]
+      operationId: getDatabaseHealth
+      x-vintra-roles: []
+      summary: Check PostgreSQL connectivity
+      security: []
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: The database query succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseHealthResponse'
+              example:
+                status: ok
+                database: connected
+                time: '2026-11-29T15:00:00.000Z'
+        '500':
+          description: The database query failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseHealthFailure'
+              example:
+                status: error
+                database: disconnected
+
+  /api/v1/personal/drivers:
+    get:
+      tags: [Personal]
+      operationId: listDrivers
+      x-vintra-roles: [ADMIN, OP]
+      summary: List drivers
+      x-vintra-implementation-status: implemented
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          description: Defaults to true when omitted.
+          schema:
+            type: boolean
+        - name: crewId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Drivers ordered by creation time and ID; not paginated.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Personal]
+      operationId: createDriver
+      x-vintra-roles: [ADMIN]
+      summary: Register a driver
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDriver'
+            example:
+              userAccountId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+              crewId: 9132db5c-19db-4359-9f2d-c8f91d5dd163
+              startedAt: '2026-11-29T08:00:00-05:00'
+      responses:
+        '201':
+          description: Driver created. The returned object is the serialized driver entity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/personal/drivers/{id}:
+    parameters:
+      - $ref: '#/components/parameters/UuidId'
+    get:
+      tags: [Personal]
+      operationId: getDriver
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get a driver
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: Driver found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    patch:
+      tags: [Personal]
+      operationId: updateDriver
+      x-vintra-roles: [ADMIN]
+      summary: Update a driver
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDriver'
+            example:
+              crewId: null
+              isActive: true
+      responses:
+        '200':
+          description: Updated driver.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    delete:
+      tags: [Personal]
+      operationId: deactivateDriver
+      x-vintra-roles: [ADMIN]
+      summary: Logically deactivate a driver
+      description: Sets isActive to false and returns the updated driver; this is not a physical delete.
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: Deactivated driver.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Driver'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/personal/crew-members:
+    get:
+      tags: [Personal]
+      operationId: listCrewMembers
+      x-vintra-roles: [ADMIN, OP]
+      summary: List crew members
+      x-vintra-implementation-status: implemented
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          description: Defaults to true when omitted.
+          schema:
+            type: boolean
+        - name: crewId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Crew members ordered by creation time and ID; not paginated.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CrewMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Personal]
+      operationId: createCrewMember
+      x-vintra-roles: [ADMIN]
+      summary: Register a crew member
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCrewMember'
+            example:
+              fullName: Ana María Pérez
+              crewId: 9132db5c-19db-4359-9f2d-c8f91d5dd163
+      responses:
+        '201':
+          description: Crew member created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/personal/crew-members/{id}:
+    parameters:
+      - $ref: '#/components/parameters/UuidId'
+    get:
+      tags: [Personal]
+      operationId: getCrewMember
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get a crew member
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: Crew member found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    patch:
+      tags: [Personal]
+      operationId: updateCrewMember
+      x-vintra-roles: [ADMIN]
+      summary: Update a crew member
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCrewMember'
+            example:
+              fullName: Ana María Pérez
+              crewId: null
+              isActive: true
+      responses:
+        '200':
+          description: Updated crew member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    delete:
+      tags: [Personal]
+      operationId: deactivateCrewMember
+      x-vintra-roles: [ADMIN]
+      summary: Logically deactivate a crew member
+      description: Sets isActive to false and returns the updated crew member; this is not a physical delete.
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: Deactivated crew member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/cuadrillas:
+    get:
+      tags: [Crews]
+      operationId: listCrews
+      x-vintra-roles: [ADMIN, OP]
+      summary: List crews
+      x-vintra-implementation-status: implemented
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          description: Defaults to true when omitted.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Crews ordered by creation time and ID; not paginated.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Crew'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Crews]
+      operationId: createCrew
+      x-vintra-roles: [ADMIN]
+      summary: Create a crew
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCrew'
+            example:
+              name: Cuadrilla Norte
+      responses:
+        '201':
+          description: Crew created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Crew'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/cuadrillas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/UuidId'
+    get:
+      tags: [Crews]
+      operationId: getCrew
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get a crew
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: Crew found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Crew'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    patch:
+      tags: [Crews]
+      operationId: updateCrew
+      x-vintra-roles: [ADMIN]
+      summary: Update a crew
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCrew'
+            example:
+              name: Cuadrilla Norte
+              isActive: true
+      responses:
+        '200':
+          description: Updated crew.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Crew'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    delete:
+      tags: [Crews]
+      operationId: deactivateCrew
+      x-vintra-roles: [ADMIN]
+      summary: Logically deactivate a crew
+      description: Sets isActive to false and returns the updated crew; this is not a physical delete.
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: Deactivated crew.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Crew'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/vehicles:
+    get:
+      tags: [Vehicles]
+      operationId: listVehicles
+      x-vintra-roles: [ADMIN, OP, DRIVER]
+      summary: List and filter vehicles
+      description: |
+        Returns an array. Without page or limit, all matching vehicles are
+        returned. Supplying either parameter enables pagination (page defaults
+        to 1 and limit to 20; page cannot exceed 9007199254740991 and limit
+        cannot exceed 100). Plate filtering is a case-insensitive partial
+        match. Omitting isActive returns active records only. DRIVER users
+        cannot request inactive vehicles.
+      x-vintra-implementation-status: implemented
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Backward-compatible alias for vehicleStatus.
+          schema:
+            $ref: '#/components/schemas/VehicleStatus'
+        - name: plate
+          in: query
+          required: false
+          description: Case-insensitive partial search using the canonical uppercase plate without whitespace.
+          schema:
+            type: string
+        - name: vehicleStatus
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/VehicleStatus'
+        - name: vehicleTypeId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: isActive
+          in: query
+          required: false
+          description: DRIVER cannot set this to false.
+          schema:
+            type: boolean
+        - name: onlyAssignable
+          in: query
+          required: false
+          description: When true, returns only active vehicles in AVAILABLE status.
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          required: false
+          description: 1-based page number from 1 to 9007199254740991. If pagination is enabled and omitted, defaults to 1.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+        - name: limit
+          in: query
+          required: false
+          description: Items per page, from 1 to 100. If pagination is enabled and omitted, defaults to 20.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Vehicle array; pagination metadata is not included.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Vehicle'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Vehicles]
+      operationId: createVehicle
+      x-vintra-roles: [ADMIN]
+      summary: Create a vehicle
+      description: |
+        Normative v1 request. No vehicle handler is integrated yet. The
+        implementation must require both capacities, accept zero, validate the
+        canonical plate and enforce uniqueness, and default isActive to true. The
+        FleetPanel must be updated to this contract by its follow-up PR.
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVehicle'
+            example:
+              vehicleTypeId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+              vehicleStatus: AVAILABLE
+              plate: ABC123
+              capacityKg: 1250
+              capacityYd3: 7
+              isActive: true
+      responses:
+        '201':
+          description: Created vehicle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicle'
+              example:
+                id: f7d4be9e-6cc7-4697-a9b4-ae295a45ae74
+                vehicleTypeId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+                vehicleStatus: AVAILABLE
+                plate: ABC123
+                capacityKg: 1250
+                capacityYd3: 7
+                isActive: true
+                createdAt: '2026-11-29T15:00:00.000Z'
+                updatedAt: '2026-11-29T15:00:00.000Z'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/vehicle-types:
+    get:
+      tags: [Vehicles]
+      operationId: listVehicleTypes
+      x-vintra-roles: [ADMIN, OP]
+      summary: List vehicle types
+      description: Returns the vehicle_type catalog as an unpaginated array. Omitting isActive returns active types only; false selects inactive types.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Unpaginated array of vehicle types matching isActive.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VehicleType'
+        '401':
+          $ref: '#/components/responses/ApiError'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/vehicles/{vehicleId}:
+    parameters:
+      - name: vehicleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Vehicles]
+      operationId: getVehicle
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get a vehicle
+      description: Returns the vehicle identified by vehicleId or the common 404 error.
+      x-vintra-implementation-status: pending
+      responses:
+        '200':
+          description: Vehicle representation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicle'
+              example:
+                id: f7d4be9e-6cc7-4697-a9b4-ae295a45ae74
+                vehicleTypeId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+                vehicleStatus: AVAILABLE
+                plate: ABC123
+                capacityKg: 1250
+                capacityYd3: 7
+                isActive: true
+                createdAt: '2026-11-29T15:00:00.000Z'
+                updatedAt: '2026-11-29T15:00:00.000Z'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    patch:
+      tags: [Vehicles]
+      operationId: updateVehicle
+      x-vintra-roles: [ADMIN]
+      summary: Update a vehicle
+      description: Applies the supplied mutable fields and returns the updated vehicle. At least one field must be supplied.
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVehicle'
+            example:
+              vehicleStatus: MAINTENANCE
+      responses:
+        '200':
+          description: Updated vehicle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicle'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      x-vintra-roles: []
+      summary: Sign in with email and password (contracted)
+      description: |
+        V1 accepts email and password only. The Frontend must label and submit
+        email; the selected UI role is never an authorization claim. Roles come
+        from the authenticated account's profile.
+      security: []
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+            example:
+              email: operador@example.org
+              password: 'Example-Password1!'
+      responses:
+        '200':
+          description: Contracted session tokens and authenticated account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/auth/me:
+    get:
+      tags: [Authentication]
+      operationId: getCurrentUser
+      x-vintra-roles: [ADMIN, OP, DRIVER]
+      summary: Get the authenticated account and roles (contracted)
+      x-vintra-implementation-status: pending
+      responses:
+        '200':
+          description: Account and profile roles resolved by the backend.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUser'
+        '401':
+          $ref: '#/components/responses/ApiError'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: refreshSession
+      x-vintra-roles: []
+      summary: Rotate session tokens (contracted)
+      description: |
+        A refresh token is single-use. A successful request revokes the presented
+        token and returns a new access/refresh pair. Reuse, expiration, or
+        revocation returns 401. The token is supplied in the request body.
+      security: []
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Rotated access and refresh tokens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      x-vintra-roles: [ADMIN, OP, DRIVER]
+      summary: Revoke the current session (contracted)
+      description: Revoke the session associated with the authenticated request.
+      x-vintra-implementation-status: pending
+      responses:
+        '204':
+          description: Session revoked; no response body.
+        '401':
+          $ref: '#/components/responses/ApiError'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/auth/password-reset-requests:
+    post:
+      tags: [Authentication]
+      operationId: requestPasswordReset
+      x-vintra-roles: []
+      summary: Request a password-reset link (contracted)
+      description: |
+        This operation is part of the v1 authentication contract. Return the
+        same 202 response whether or not the email is registered. Derive the
+        request IP on the server; the client must not submit it.
+      security: []
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '202':
+          description: A generic accepted response that does not disclose whether the account exists.
+        '400':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/auth/password-resets:
+    post:
+      tags: [Authentication]
+      operationId: resetPassword
+      x-vintra-roles: []
+      summary: Reset a password using a single-use token (contracted)
+      description: Based on the existing ResetPwdDto and password_reset_token migration; no controller handler exists.
+      security: []
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, newPassword]
+              properties:
+                token:
+                  type: string
+                  minLength: 1
+                newPassword:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                  format: password
+                  description: Must include uppercase, lowercase, number, and symbol.
+      responses:
+        '204':
+          description: Password changed; no response body.
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      x-vintra-roles: [ADMIN]
+      summary: List and filter user accounts (contracted)
+      description: Supports PeoplePanel name/document search and role filtering.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Search by name or document identifier.
+          schema:
+            type: string
+        - name: userRole
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/UserRole'
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: User accounts with their profile role.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Users]
+      operationId: createUser
+      x-vintra-roles: [ADMIN]
+      summary: Create an account and its initial profile (contracted)
+      description: |
+        This aggregates `user_account` and `profile` creation. The current
+        Frontend form must be updated to send the fields in CreateUser. The
+        server creates pwd_hash and provisions the initial credential through
+        the password-reset flow; the request never accepts a password or hash.
+        userStatus and isActive map to separate database fields and remain
+        independent in requests and responses.
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUser'
+            example:
+              documentType: CC
+              documentId: '1234567890'
+              firstName: Ana
+              lastName: Pérez
+              email: ana.perez@example.org
+              phone: '+573001234567'
+              userRole: OP
+              userStatus: ACTIVE
+              isActive: true
+      responses:
+        '201':
+          description: Created account and profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/users/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Users]
+      operationId: getUser
+      x-vintra-roles: [ADMIN]
+      summary: Get an account and its profile (contracted)
+      x-vintra-implementation-status: pending
+      responses:
+        '200':
+          description: Account and profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    patch:
+      tags: [Users]
+      operationId: updateUser
+      x-vintra-roles: [ADMIN]
+      summary: Update user details or active state (contracted)
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUser'
+      responses:
+        '200':
+          description: Updated account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/users/{userId}/profiles:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Users]
+      operationId: createUserProfile
+      x-vintra-roles: [ADMIN]
+      summary: Assign a profile role to a user (contracted)
+      description: Profile roles are persisted separately in `profile`; map UI roles to ADMIN, OP, or DRIVER.
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userRole]
+              properties:
+                userRole:
+                  $ref: '#/components/schemas/UserRole'
+      responses:
+        '201':
+          description: Profile assigned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/cuadrillas/{id}/members:
+    put:
+      tags: [Crews]
+      operationId: replaceCrewMembers
+      x-vintra-roles: [ADMIN]
+      summary: Replace crew membership (contracted)
+      description: |
+        PeoplePanel selects user account IDs. The implementation PR must add
+        the relationship migration needed to persist those IDs while retaining
+        the request and response in this contract.
+      x-vintra-implementation-status: pending
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrewMembership'
+            example:
+              memberAccountIds:
+                - 7cebd576-18dd-4b79-9a0d-3796465e9d76
+      responses:
+        '200':
+          description: Contracted crew membership projection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMembershipResponse'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/macrorutas:
+    get:
+      tags: [Routes]
+      operationId: listMacroroutes
+      x-vintra-roles: [ADMIN, OP]
+      summary: List macroroutes (contracted)
+      x-vintra-implementation-status: implemented
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Macroroutes including their required geometry.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Macroroute'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Routes]
+      operationId: createMacroroute
+      x-vintra-roles: [ADMIN]
+      summary: Create a macroroute (contracted)
+      description: |
+        SQL requires a unique code and MULTILINESTRING geometry in SRID 4326.
+        The request must provide both using the GeoJSON shape defined by this
+        contract; the Frontend must collect them or provide an import workflow.
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMacroroute'
+      responses:
+        '201':
+          description: Created macroroute.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Macroroute'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/macrorutas/{id}:
+    get:
+      tags: [Routes]
+      operationId: getMacrorouteById
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get a macroroute by ID
+      x-vintra-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      responses:
+        '200':
+          description: Macroroute detail including its geometry and active state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Macroroute'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/microrutas:
+    get:
+      tags: [Routes]
+      operationId: listMicroroutes
+      x-vintra-roles: [ADMIN, OP]
+      summary: List microroutes (contracted)
+      x-vintra-implementation-status: implemented
+      parameters:
+        - name: macrorouteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Microroutes including their required geometry.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Microroute'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Routes]
+      operationId: createMicroroute
+      x-vintra-roles: [ADMIN]
+      summary: Create a microroute (contracted)
+      description: >-
+        The request must include the required unique code and GeoJSON
+        MULTILINESTRING geometry in SRID 4326. Returns 404 when macrorouteId
+        does not identify an existing parent macroroute.
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMicroroute'
+      responses:
+        '201':
+          description: Created microroute.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Microroute'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/microrutas/{id}:
+    get:
+      tags: [Routes]
+      operationId: getMicrorouteById
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get a microroute by ID
+      x-vintra-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      responses:
+        '200':
+          description: Microroute detail and its ordered neighborhood associations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MicrorouteDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/barrios:
+    get:
+      tags: [Routes]
+      operationId: listNeighborhoods
+      x-vintra-roles: [ADMIN, OP]
+      summary: List neighborhoods (contracted)
+      x-vintra-implementation-status: implemented
+      parameters:
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Neighborhoods with MULTIPOLYGON geometry in SRID 4326.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Neighborhood'
+        '401':
+          $ref: '#/components/responses/ApiError'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/barrios/{id}:
+    get:
+      tags: [Routes]
+      operationId: getNeighborhoodById
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get a neighborhood by ID
+      x-vintra-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      responses:
+        '200':
+          description: Neighborhood detail with its geometry and active state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Neighborhood'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/microrutas/{id}/barrios:
+    parameters:
+      - $ref: '#/components/parameters/UuidId'
+    get:
+      tags: [Routes]
+      operationId: listMicrorouteNeighborhoods
+      x-vintra-roles: [ADMIN, OP]
+      summary: List ordered neighborhoods for a microroute (contracted)
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: Ordered neighborhood associations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MicrorouteNeighborhood'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    put:
+      tags: [Routes]
+      operationId: replaceMicrorouteNeighborhoods
+      x-vintra-roles: [ADMIN]
+      summary: Replace ordered neighborhood associations (contracted)
+      description: Requires unique neighborhood and visit order per microroute; orderVisit must be greater than zero.
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NeighborhoodOrder'
+      responses:
+        '200':
+          description: Updated ordered associations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MicrorouteNeighborhood'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/schedules:
+    get:
+      tags: [Schedules]
+      operationId: listSchedules
+      x-vintra-roles: [ADMIN, OP]
+      summary: List route schedules (contracted)
+      description: |
+        Returns the schedule table joined to microroute_schedule, flattened for
+        operational views. ADMIN and OP may read schedules. A bearer token is
+        required; there is no public or CITIZEN access in v1.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: microrouteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: dayOfWeek
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 7
+        - name: q
+          in: query
+          required: false
+          description: Search schedule or microroute display names.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Schedule entries flattened for frontend display.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Schedule'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Schedules]
+      operationId: createSchedule
+      x-vintra-roles: [ADMIN, OP]
+      summary: Create a microroute schedule (contracted)
+      description: |
+        In one transaction, create a schedule row and one microroute_schedule
+        association for each dayOfWeek. This models the current form without
+        treating route schedules as workforce shifts.
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSchedule'
+            example:
+              name: Ruta mañana
+              microrouteId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+              startTime: '06:00:00'
+              endTime: '10:00:00'
+              daysOfWeek: [1, 3, 5]
+      responses:
+        '201':
+          description: Created schedule and weekday associations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/drivers/{driverId}/availability:
+    parameters:
+      - name: driverId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Personal]
+      operationId: getDriverAvailability
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get driver availability (contracted)
+      description: |
+        Returns the availability windows defined by the Availability schema.
+        The implementation PR must add persistence for staff availability;
+        route schedules are not reused for this purpose.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Availability intervals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    put:
+      tags: [Personal]
+      operationId: replaceDriverAvailability
+      x-vintra-roles: [ADMIN, OP]
+      summary: Replace driver availability (contracted)
+      description: Replaces all availability windows in the requested range. The implementation PR adds the required persistence migration.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Availability'
+      responses:
+        '200':
+          description: Availability windows replaced for the requested range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/assignments:
+    get:
+      tags: [Assignments]
+      operationId: listAssignments
+      x-vintra-roles: [ADMIN, OP]
+      summary: List and filter assignments (contracted)
+      description: |
+        Supports operations filters by date, crew, vehicle, and microroute.
+        The contracted response includes derived display data and conflict
+        findings; conflict rules must be enforced by the service, not trusted
+        from client state.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: crewId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: vehicleId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: microrouteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Assignment projections for the selected filters.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Assignment'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Assignments]
+      operationId: createAssignment
+      x-vintra-roles: [ADMIN, OP]
+      summary: Create an assignment (contracted)
+      description: |
+        This request shape is binding for v1. The Frontend must select and send
+        driverId, microrouteScheduleId, and vehicleId; it must not send crewId
+        or microrouteId in their place. The response derives crew display data
+        from the selected driver's current crew. Validate resource conflicts
+        transactionally and return 409 when the request conflicts with current
+        state.
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAssignment'
+            example:
+              driverId: 7cebd576-18dd-4b79-9a0d-3796465e9d76
+              microrouteScheduleId: 9132db5c-19db-4359-9f2d-c8f91d5dd163
+              vehicleId: f7d4be9e-6cc7-4697-a9b4-ae295a45ae74
+              scheduledStartAt: '2026-11-30T06:00:00-05:00'
+              scheduledEndAt: '2026-11-30T10:00:00-05:00'
+      responses:
+        '201':
+          description: Assignment created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/assignments/me:
+    get:
+      tags: [Assignments]
+      operationId: getMyAssignments
+      x-vintra-roles: [DRIVER]
+      summary: Get the authenticated driver's assignments (contracted)
+      description: Supports the DriverPanel "Mi recorrido" screen; restrict results to the authenticated driver.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Calendar service date in the America/Bogota timezone.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: The driver's assignments for the selected service date.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Assignment'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/assignments/{assignmentId}:
+    parameters:
+      - name: assignmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assignments]
+      operationId: getAssignment
+      x-vintra-roles: [ADMIN, OP, DRIVER]
+      summary: Get an assignment (contracted)
+      description: Drivers may read only assignments belonging to their authenticated identity; return the common not-found response for assignments outside their scope.
+      x-vintra-implementation-status: pending
+      responses:
+        '200':
+          description: Assignment with display relations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    patch:
+      tags: [Assignments]
+      operationId: updateAssignment
+      x-vintra-roles: [ADMIN, OP]
+      summary: Update assignment state or actual times (contracted)
+      description: ADMIN and OP may update assignment status and actual times. The DRIVER role is limited to its own assignment and may not change assignment status through this operation.
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAssignment'
+      responses:
+        '200':
+          description: Updated assignment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/assignments/{assignmentId}/history:
+    get:
+      tags: [Assignments]
+      operationId: getAssignmentHistory
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get assignment audit history (contracted)
+      description: Reads assignment_log; actor attribution depends on setting app.current_user_id and app.request_ip on each write transaction.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: assignmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Audit entries ordered by creation time.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssignmentLog'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/assignments/{assignmentId}/positions:
+    parameters:
+      - name: assignmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assignments]
+      operationId: listAssignmentPositions
+      x-vintra-roles: [ADMIN, OP, DRIVER]
+      summary: Get position history for an assignment (contracted)
+      description: Drivers may read positions only for assignments belonging to their authenticated identity; a path UUID alone does not grant access.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Position samples ordered by recordedAt.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Position'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags: [Assignments]
+      operationId: recordAssignmentPosition
+      x-vintra-roles: [ADMIN, OP, DRIVER]
+      summary: Record a vehicle position (contracted)
+      description: Persists a WGS84 point in vehicle_position. Drivers may submit positions only for assignments belonging to their authenticated identity; the service authorizes the assignment before storing coordinates.
+      x-vintra-implementation-status: pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePosition'
+            example:
+              lat: 3.8801
+              lng: -77.0312
+              recordedAt: '2026-11-30T07:15:00-05:00'
+      responses:
+        '201':
+          description: Position recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Position'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/map-data:
+    get:
+      tags: [Routes]
+      operationId: getMapData
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get route geometry and position data for map views (contracted)
+      description: |
+        Aggregates GeoJSON from macroroute, microroute, and btura_neighborhood
+        with position samples. The response mirrors frontend MapData; access to
+        live positions must be role-filtered and citizen exposure is not assumed.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: assignmentId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Map features and optional positions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MapData'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/dashboard/summary:
+    get:
+      tags: [Dashboard]
+      operationId: getDashboardSummary
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get overview metrics and alerts (contracted)
+      description: Derived from vehicle, crew, route, schedule, and assignment tables. date is interpreted as a calendar day in America/Bogota. Conflict rules use overlapping scheduled intervals for the same vehicle or derived crew.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Service calendar date in America/Bogota.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Counts and attention indicators for OverviewPanel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummary'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ApiError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    UuidId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Invalid DTO value, query parameter or UUID.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Unauthorized:
+      description: Authentication is missing, expired or invalid.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: The authenticated user does not have a role allowed by x-vintra-roles for this operation.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: The requested resource does not exist or is not visible.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    ApiError:
+      description: Common error envelope used by implemented and contracted operations.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+  headers:
+    RequestId:
+      description: Correlation identifier returned in the body and response header.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._-]{1,128}$'
+
+  schemas:
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, service]
+      properties:
+        status:
+          type: string
+          const: ok
+        service:
+          type: string
+          const: vintra-backend
+
+    DatabaseHealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, database, time]
+      properties:
+        status:
+          type: string
+          const: ok
+        database:
+          type: string
+          const: connected
+        time:
+          type: string
+          format: date-time
+
+    DatabaseHealthFailure:
+      type: object
+      additionalProperties: false
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          const: error
+        database:
+          type: string
+          const: disconnected
+
+    ApiError:
+      type: object
+      description: Common error envelope for business APIs. Health checks retain their dedicated response shapes.
+      additionalProperties: false
+      required: [statusCode, code, message, details, requestId]
+      properties:
+        statusCode:
+          type: integer
+          example: 400
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - AUTHENTICATION_REQUIRED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - REQUEST_ERROR
+            - INTERNAL_ERROR
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            type: object
+            required: [field, reason]
+            properties:
+              field:
+                type: string
+              reason:
+                type: string
+        requestId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9._-]{1,128}$'
+      example:
+        statusCode: 400
+        code: VALIDATION_ERROR
+        message: La solicitud contiene campos no válidos.
+        details:
+          - field: plate
+            reason: Debe tener seis caracteres.
+        requestId: 8f0e2b64-a735-4e70-9d8e-69b960e7122a
+
+    Driver:
+      type: object
+      required: [id, userAccountId, crewId, startedAt, endedAt, isActive, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userAccountId:
+          type: string
+          format: uuid
+        crewId:
+          type: [string, 'null']
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateDriver:
+      type: object
+      additionalProperties: false
+      required: [userAccountId]
+      properties:
+        userAccountId:
+          type: string
+          format: uuid
+        crewId:
+          type: [string, 'null']
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 date-time with an explicit timezone or offset.
+
+    UpdateDriver:
+      type: object
+      additionalProperties: false
+      properties:
+        crewId:
+          type: [string, 'null']
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 date-time with an explicit timezone or offset.
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+        isActive:
+          type: boolean
+
+    CrewMember:
+      type: object
+      required: [id, crewId, fullName, isActive, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        crewId:
+          type: [string, 'null']
+          format: uuid
+        fullName:
+          type: string
+          maxLength: 120
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateCrewMember:
+      type: object
+      additionalProperties: false
+      required: [fullName]
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Trimmed by the current DTO.
+        crewId:
+          type: [string, 'null']
+          format: uuid
+
+    UpdateCrewMember:
+      type: object
+      additionalProperties: false
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Trimmed by the current DTO.
+        crewId:
+          type: [string, 'null']
+          format: uuid
+        isActive:
+          type: boolean
+
+    Crew:
+      type: object
+      required: [id, name, isActive, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 100
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateCrew:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Trimmed by the current DTO.
+
+    UpdateCrew:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Trimmed by the current DTO.
+        isActive:
+          type: boolean
+
+    CreateVehicle:
+      type: object
+      additionalProperties: false
+      required: [vehicleTypeId, vehicleStatus, plate, capacityKg, capacityYd3]
+      properties:
+        vehicleTypeId:
+          type: string
+          format: uuid
+          description: Must reference an existing vehicle_type row.
+        vehicleStatus:
+          $ref: '#/components/schemas/VehicleStatus'
+        plate:
+          type: string
+          minLength: 6
+          maxLength: 6
+          pattern: '^[A-Z0-9-]{6}$'
+          description: "The request must send the canonical value: exactly six uppercase letters, digits, or hyphens, with no whitespace. The client normalizes user input before sending it."
+        capacityKg:
+          $ref: '#/components/schemas/Capacity'
+        capacityYd3:
+          $ref: '#/components/schemas/Capacity'
+        isActive:
+          type: boolean
+          default: true
+
+    Vehicle:
+      type: object
+      required: [id, vehicleTypeId, vehicleStatus, plate, capacityKg, capacityYd3, isActive, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        vehicleTypeId:
+          type: string
+          format: uuid
+        vehicleStatus:
+          $ref: '#/components/schemas/VehicleStatus'
+        plate:
+          type: string
+          minLength: 6
+          maxLength: 6
+          pattern: '^[A-Z0-9-]{6}$'
+        capacityKg:
+          $ref: '#/components/schemas/Capacity'
+        capacityYd3:
+          $ref: '#/components/schemas/Capacity'
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    VehicleStatus:
+      type: string
+      enum: [AVAILABLE, IN_USE, MAINTENANCE, OUT_OF_SERVICE]
+      description: |
+        Values from the vehicle_status SQL enum. Frontend labels map Disponible
+        to AVAILABLE, En operación to IN_USE, Mantenimiento to MAINTENANCE,
+        and Inhabilitado to OUT_OF_SERVICE.
+
+    Capacity:
+      type: number
+      minimum: 0
+      description: |
+        Finite JSON number in the unit named by the property. Both capacity
+        values are required by v1 and may be zero. PostgreSQL NUMERIC currently
+        has no precision or scale limit in the migration; implementations may
+        not impose a smaller range or integer-only representation.
+      example: 1250
+
+    UpdateVehicle:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        vehicleTypeId:
+          type: string
+          format: uuid
+        vehicleStatus:
+          $ref: '#/components/schemas/VehicleStatus'
+        plate:
+          type: string
+          minLength: 6
+          maxLength: 6
+          pattern: '^[A-Z0-9-]{6}$'
+        capacityKg:
+          $ref: '#/components/schemas/Capacity'
+        capacityYd3:
+          $ref: '#/components/schemas/Capacity'
+        isActive:
+          type: boolean
+
+    VehicleType:
+      type: object
+      required: [id, code, name, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 100
+        isActive:
+          type: boolean
+
+    UserRole:
+      type: string
+      enum: [ADMIN, OP, DRIVER]
+      description: |
+        Values from the user_role SQL enum; CITIZEN is not present.
+        Frontend labels map admin to ADMIN, ops to OP, and driver to DRIVER.
+
+    Login:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    TokenPair:
+      type: object
+      required: [accessToken, refreshToken]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+
+    AuthSession:
+      allOf:
+        - $ref: '#/components/schemas/TokenPair'
+        - type: object
+          required: [user]
+          properties:
+            user:
+              $ref: '#/components/schemas/AuthUser'
+
+    AuthUser:
+      type: object
+      required: [id, firstName, lastName, roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        lastName:
+          type: string
+        roles:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/UserRole'
+
+    CreateUser:
+      type: object
+      additionalProperties: false
+      required: [documentType, documentId, firstName, lastName, email, userRole, userStatus]
+      properties:
+        documentType:
+          type: string
+          enum: [CC]
+        documentId:
+          type: string
+          minLength: 1
+          maxLength: 20
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+        userRole:
+          $ref: '#/components/schemas/UserRole'
+        userStatus:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+          description: Account lifecycle status. Independent from isActive, which controls whether the record is enabled.
+        isActive:
+          type: boolean
+          default: true
+
+    UpdateUser:
+      type: object
+      additionalProperties: false
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          type: [string, 'null']
+          format: email
+          maxLength: 254
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+        userStatus:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+          description: Account lifecycle status. Independent from isActive, which controls whether the record is enabled.
+        isActive:
+          type: boolean
+
+    User:
+      type: object
+      required: [id, documentType, documentId, firstName, lastName, userStatus, isActive, userRole]
+      properties:
+        id:
+          type: string
+          format: uuid
+        documentType:
+          type: string
+          enum: [CC]
+        documentId:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: [string, 'null']
+          format: email
+        phone:
+          type: [string, 'null']
+        userStatus:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+        isActive:
+          type: boolean
+        userRole:
+          $ref: '#/components/schemas/UserRole'
+
+    Profile:
+      type: object
+      required: [id, userAccountId, userRole, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userAccountId:
+          type: string
+          format: uuid
+        userRole:
+          $ref: '#/components/schemas/UserRole'
+        isActive:
+          type: boolean
+
+    CrewMembership:
+      type: object
+      additionalProperties: false
+      required: [memberAccountIds]
+      properties:
+        memberAccountIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+
+    CrewMembershipResponse:
+      type: object
+      required: [crewId, members]
+      properties:
+        crewId:
+          type: string
+          format: uuid
+        members:
+          type: array
+          items:
+            type: object
+            required: [userAccountId, fullName]
+            properties:
+              userAccountId:
+                type: string
+                format: uuid
+              fullName:
+                type: string
+              userRole:
+                $ref: '#/components/schemas/UserRole'
+
+    GeoJsonPosition:
+      type: array
+      minItems: 2
+      maxItems: 2
+      prefixItems:
+        - type: number
+          description: Longitude in EPSG:4326.
+        - type: number
+          description: Latitude in EPSG:4326.
+
+    GeoJsonLine:
+      type: array
+      minItems: 2
+      items:
+        $ref: '#/components/schemas/GeoJsonPosition'
+
+    GeoJsonLinearRing:
+      type: array
+      minItems: 4
+      items:
+        $ref: '#/components/schemas/GeoJsonPosition'
+
+    MultiLineString:
+      type: object
+      additionalProperties: false
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          const: MultiLineString
+        coordinates:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/GeoJsonLine'
+
+    MultiPolygon:
+      type: object
+      additionalProperties: false
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          const: MultiPolygon
+        coordinates:
+          type: array
+          minItems: 1
+          items:
+            type: array
+            minItems: 1
+            items:
+              $ref: '#/components/schemas/GeoJsonLinearRing'
+
+    CreateMacroroute:
+      type: object
+      additionalProperties: false
+      required: [code, name, geom]
+      properties:
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 120
+        geom:
+          $ref: '#/components/schemas/MultiLineString'
+
+    Macroroute:
+      type: object
+      required: [id, code, name, geom, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        geom:
+          $ref: '#/components/schemas/MultiLineString'
+        isActive:
+          type: boolean
+
+    CreateMicroroute:
+      type: object
+      additionalProperties: false
+      required: [macrorouteId, code, name, geom]
+      properties:
+        macrorouteId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 120
+        geom:
+          $ref: '#/components/schemas/MultiLineString'
+
+    Microroute:
+      type: object
+      required: [id, macrorouteId, code, name, geom, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        macrorouteId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        geom:
+          $ref: '#/components/schemas/MultiLineString'
+        isActive:
+          type: boolean
+
+    MicrorouteDetail:
+      allOf:
+        - $ref: '#/components/schemas/Microroute'
+        - type: object
+          required: [neighborhoods]
+          properties:
+            neighborhoods:
+              type: array
+              items:
+                $ref: '#/components/schemas/MicrorouteNeighborhood'
+
+    Neighborhood:
+      type: object
+      required: [id, name, geom, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        commune:
+          type: [string, 'null']
+          maxLength: 80
+        name:
+          type: string
+          maxLength: 120
+        geom:
+          $ref: '#/components/schemas/MultiPolygon'
+        isActive:
+          type: boolean
+
+    NeighborhoodOrder:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [neighborhoodId, orderVisit]
+            properties:
+              neighborhoodId:
+                type: string
+                format: uuid
+              orderVisit:
+                type: integer
+                minimum: 1
+
+    MicrorouteNeighborhood:
+      type: object
+      required: [id, microrouteId, neighborhoodId, orderVisit, neighborhood]
+      properties:
+        id:
+          type: string
+          format: uuid
+        microrouteId:
+          type: string
+          format: uuid
+        neighborhoodId:
+          type: string
+          format: uuid
+        orderVisit:
+          type: integer
+          minimum: 1
+        neighborhood:
+          $ref: '#/components/schemas/Neighborhood'
+
+    CreateSchedule:
+      type: object
+      additionalProperties: false
+      required: [name, microrouteId, startTime, endTime, daysOfWeek]
+      properties:
+        name:
+          type: string
+          maxLength: 20
+        microrouteId:
+          type: string
+          format: uuid
+        startTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+        endTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+          description: Must be later than startTime, per ck_schedule_time_range.
+        daysOfWeek:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+
+    Schedule:
+      type: object
+      required: [id, name, microrouteId, startTime, endTime, daysOfWeek, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: schedule.id; day associations are grouped for the UI.
+        name:
+          type: [string, 'null']
+          maxLength: 20
+        microrouteId:
+          type: string
+          format: uuid
+        microrouteName:
+          type: string
+        startTime:
+          type: string
+        endTime:
+          type: string
+        daysOfWeek:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        isActive:
+          type: boolean
+
+    Availability:
+      type: object
+      description: Normative v1 staff-availability representation. The implementation must add storage because current DDL has no staff-availability table.
+      required: [driverId, windows]
+      properties:
+        driverId:
+          type: string
+          format: uuid
+        windows:
+          type: array
+          items:
+            type: object
+            required: [startAt, endAt, isAvailable]
+            properties:
+              startAt:
+                type: string
+                format: date-time
+                description: Inclusive instant; must be earlier than endAt.
+              endAt:
+                type: string
+                format: date-time
+                description: Exclusive instant; intervals for one driver may not overlap.
+              isAvailable:
+                type: boolean
+
+    AssignmentStatus:
+      type: string
+      enum: [SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED]
+      description: Values from the assignment_status SQL enum.
+
+    CreateAssignment:
+      type: object
+      additionalProperties: false
+      required: [driverId, microrouteScheduleId, vehicleId, scheduledStartAt, scheduledEndAt]
+      properties:
+        driverId:
+          type: string
+          format: uuid
+        microrouteScheduleId:
+          type: string
+          format: uuid
+        vehicleId:
+          type: string
+          format: uuid
+        scheduledStartAt:
+          type: string
+          format: date-time
+        scheduledEndAt:
+          type: string
+          format: date-time
+          description: Must be later than scheduledStartAt.
+        assignmentStatus:
+          $ref: '#/components/schemas/AssignmentStatus'
+          default: SCHEDULED
+
+    Assignment:
+      type: object
+      required: [id, driverId, microrouteScheduleId, vehicleId, assignmentStatus, scheduledStartAt, scheduledEndAt, isActive]
+      properties:
+        id:
+          type: string
+          format: uuid
+        driverId:
+          type: string
+          format: uuid
+        microrouteScheduleId:
+          type: string
+          format: uuid
+        vehicleId:
+          type: string
+          format: uuid
+        assignmentStatus:
+          $ref: '#/components/schemas/AssignmentStatus'
+        scheduledStartAt:
+          type: string
+          format: date-time
+        scheduledEndAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: [string, 'null']
+          format: date-time
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+        isActive:
+          type: boolean
+        crew:
+          $ref: '#/components/schemas/CrewSummary'
+          description: Derived through driver.crew_id; not stored on assignment.
+        microroute:
+          $ref: '#/components/schemas/MicrorouteSummary'
+        vehicle:
+          $ref: '#/components/schemas/VehicleSummary'
+        conflicts:
+          type: array
+          items:
+            type: string
+            enum: [CREW_OVERLAP, VEHICLE_OVERLAP]
+
+    CrewSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+
+    MicrorouteSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+
+    VehicleSummary:
+      type: object
+      required: [id, plate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        plate:
+          type: string
+
+    UpdateAssignment:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        assignmentStatus:
+          $ref: '#/components/schemas/AssignmentStatus'
+        startedAt:
+          type: [string, 'null']
+          format: date-time
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+        isActive:
+          type: boolean
+
+    AssignmentLog:
+      type: object
+      required: [id, action, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        entityId:
+          type: [string, 'null']
+          format: uuid
+        actorId:
+          type: [string, 'null']
+          format: uuid
+        action:
+          type: string
+          enum: [CREATE, UPDATE, DELETE, SOFT_DELETE, RESTORE]
+        old:
+          type: [object, 'null']
+          additionalProperties: true
+        new:
+          type: [object, 'null']
+          additionalProperties: true
+        requestIp:
+          type: [string, 'null']
+          format: ipv4
+        createdAt:
+          type: string
+          format: date-time
+
+    CreatePosition:
+      type: object
+      additionalProperties: false
+      required: [lat, lng, recordedAt]
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        recordedAt:
+          type: string
+          format: date-time
+
+    Position:
+      type: object
+      required: [id, assignmentId, lat, lng, recordedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        assignmentId:
+          type: string
+          format: uuid
+        lat:
+          type: number
+        lng:
+          type: number
+        recordedAt:
+          type: string
+          format: date-time
+        vehiclePlate:
+          type: string
+        microrouteName:
+          type: string
+
+    GeoJsonFeatureCollection:
+      type: object
+      required: [type, features]
+      properties:
+        type:
+          type: string
+          const: FeatureCollection
+        features:
+          type: array
+          items:
+            type: object
+            required: [type, geometry, properties]
+            properties:
+              type:
+                type: string
+                const: Feature
+              id:
+                type: [string, number]
+              geometry:
+                oneOf:
+                  - $ref: '#/components/schemas/MultiLineString'
+                  - $ref: '#/components/schemas/MultiPolygon'
+              properties:
+                type: object
+                additionalProperties: true
+
+    MapData:
+      type: object
+      required: [macroroutes, microroutes, neighborhoods, positions]
+      properties:
+        macroroutes:
+          $ref: '#/components/schemas/GeoJsonFeatureCollection'
+        microroutes:
+          $ref: '#/components/schemas/GeoJsonFeatureCollection'
+        neighborhoods:
+          $ref: '#/components/schemas/GeoJsonFeatureCollection'
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Position'
+
+    DashboardSummary:
+      type: object
+      required: [serviceDate, assignmentsToday, vehiclesAvailable, crews, microroutes, alerts]
+      properties:
+        serviceDate:
+          type: string
+          format: date
+        assignmentsToday:
+          type: integer
+          minimum: 0
+        vehiclesAvailable:
+          type: integer
+          minimum: 0
+        crews:
+          type: integer
+          minimum: 0
+        microroutes:
+          type: integer
+          minimum: 0
+        alerts:
+          type: array
+          items:
+            type: object
+            required: [code, count]
+            properties:
+              code:
+                type: string
+                enum: [ASSIGNMENT_CONFLICT, VEHICLE_UNAVAILABLE, MICROROUTE_WITHOUT_SCHEDULE]
+              count:
+                type: integer
+                minimum: 0

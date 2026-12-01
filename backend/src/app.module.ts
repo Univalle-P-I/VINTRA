@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
@@ -15,6 +15,10 @@ import { CuadrillasModule } from './cuadrillas/cuadrillas.module';
 import { PersonalModule } from './personal/personal.module';
 import { RutasModule } from './rutas/rutas.module';
 import { UsersModule } from './users/users.module';
+import { VehiculosModule } from './vehiculos/vehiculos.module';
+import { SeguimientoModule } from './seguimiento/seguimiento.module';
+import { ApiExceptionFilter } from './common/filters/api-exception.filter';
+import { createApiValidationPipe } from './common/pipes/api-validation.pipe';
 
 export function createDatabaseOptions(
   config: ConfigService,
@@ -48,11 +52,17 @@ export function createDatabaseOptions(
     PersonalModule,
     CuadrillasModule,
     RutasModule,
+
     AsignacionesModule,
+
+    VehiculosModule,
+    SeguimientoModule,
   ],
   controllers: [AppController, HealthController],
   providers: [
     AppService,
+    { provide: APP_FILTER, useClass: ApiExceptionFilter },
+    { provide: APP_PIPE, useFactory: createApiValidationPipe },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
