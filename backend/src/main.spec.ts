@@ -12,6 +12,7 @@ describe('inicio de la aplicación', () => {
 
   const mockApp = {
     enableCors: jest.fn(),
+    setGlobalPrefix: jest.fn(),
     listen: jest.fn().mockResolvedValue(undefined),
   };
 
@@ -34,8 +35,17 @@ describe('inicio de la aplicación', () => {
     await bootstrap();
 
     expect(NestFactory.create.mock.calls).toHaveLength(1);
+    expect(mockApp.setGlobalPrefix).toHaveBeenCalledWith('api/v1', {
+      exclude: [
+        { path: 'health', method: expect.any(Number) },
+        { path: 'health/db', method: expect.any(Number) },
+        { path: '/', method: expect.any(Number) },
+      ],
+    });
     expect(mockApp.enableCors).toHaveBeenCalledWith({
       origin: 'http://localhost:5173',
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+      exposedHeaders: ['X-Request-Id'],
     });
     expect(mockApp.listen.mock.calls).toEqual([[3002]]);
   });

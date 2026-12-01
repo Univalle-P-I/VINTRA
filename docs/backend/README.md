@@ -106,85 +106,24 @@ Entre las métricas propuestas se encuentran:
 
 Las fórmulas, los filtros y los criterios de cálculo deben acordarse antes de implementar cada indicador.
 
-## 5. Contratos iniciales de la API REST
+## 5. Contrato API v1
 
-Los siguientes contratos son una propuesta inicial para orientar la integración. Las rutas definitivas, los parámetros y los formatos deben coincidir con los controladores realmente implementados.
+El contrato canónico de la API está publicado en [OpenAPI v1.0.0](../openapi.yaml)
+y sus reglas comunes, ejemplos y formato de error están en
+[API_SPECIFICATION.md](../API_SPECIFICATION.md). Ambos documentos son
+normativos para Backend y Frontend. Esta guía no define rutas, payloads ni
+permisos alternativos.
 
-| Recurso | Método | Ruta propuesta | Propósito |
-| --- | --- | --- | --- |
-| Salud del servicio | GET | `/health` | Comprobar la disponibilidad de la API. |
-| Usuarios | GET | `/users` | Consultar usuarios autorizados. |
-| Vehículos | GET | `/vehicles` | Consultar vehículos. |
-| Rutas | GET | `/routes` | Consultar rutas registradas. |
-| Microrrutas | GET | `/micro-routes` | Consultar microrrutas. |
-| Recorridos | GET | `/trips` | Consultar ejecuciones operativas. |
-| Tracking | POST | `/tracking` | Registrar un evento de posición. |
-| Reportes | GET | `/reports` | Consultar reportes operativos. |
-| Indicadores | GET | `/indicators` | Consultar métricas consolidadas. |
+`x-vintra-implementation-status` indica disponibilidad del handler; `pending`
+sigue siendo un contrato vinculante que una PR posterior debe implementar.
+Cada operación protegida declara su allowlist de roles con `x-vintra-roles`.
+Los endpoints de salud permanecen fuera de `/api/v1`; las rutas de negocio usan
+el prefijo global `/api/v1`.
 
-### 5.1. Ejemplo de solicitud y respuesta
-
-### Consultar la disponibilidad del servicio
-
-```http
-GET /health HTTP/1.1
-Host: localhost:3002
-Accept: application/json
-```
-
-Respuesta del endpoint implementado:
-
-```json
-{
-  "status": "ok",
-  "service": "vintra-backend"
-}
-```
-
-El controlador [`HealthController`](../../backend/src/health/health.controller.ts) implementa este contrato y `GET /health/db`. Los demas recursos de la tabla siguen siendo una propuesta.
-
-### Registrar una posición de seguimiento
-
-```http
-POST /tracking
-Content-Type: application/json
-```
-
-Cuerpo propuesto:
-
-```json
-{
-  "vehicleId": 12,
-  "latitude": 3.8801,
-  "longitude": -77.0312,
-  "recordedAt": "2026-10-26T14:30:00Z"
-}
-```
-
-Respuesta propuesta:
-
-```json
-{
-  "message": "Posición registrada",
-  "trackingId": 101
-}
-```
-
-Los nombres de campos, identificadores y respuestas son ilustrativos y deberán ajustarse al modelo de datos y a los DTO implementados.
-
-### 5.2. Autenticación y permisos
-
-Los recursos que contienen información operativa deben protegerse mediante autenticación y autorización cuando corresponda.
-
-La documentación de cada endpoint deberá especificar:
-
-- Si requiere autenticación.
-- Qué roles o permisos pueden acceder.
-- Los parámetros de ruta, consulta y cuerpo.
-- Los códigos de respuesta HTTP.
-- Los errores de validación y autorización.
-
-El mecanismo definitivo de autenticación debe coincidir con el que implemente el equipo.
+Para ejecutar la prueba de punta a punta, usa el ejemplo de vehículo de la
+especificación API y registra en el issue #66 la operación probada, el resultado
+y cualquier ajuste pendiente. No marques el criterio de Frontend como cumplido
+antes de que el equipo deje esa evidencia en el issue.
 
 ## 6. Integración con servicios y persistencia
 
@@ -206,24 +145,17 @@ Las notificaciones podrán utilizarse para comunicar incidencias, cambios de asi
 
 ## 7. Validación, errores y seguridad
 
-La API debe aplicar validación de datos de entrada, manejo centralizado de errores y controles de acceso.
+La API v1 define validación, errores, Bearer JWT y roles por operación en
+[OpenAPI](../openapi.yaml) y [API_SPECIFICATION.md](../API_SPECIFICATION.md).
+Los errores de negocio usan el envelope común con `statusCode`, código estable,
+`details` y `requestId`; el mismo identificador se devuelve en `X-Request-Id`.
+Los health checks conservan sus respuestas de infraestructura. Las PR deben
+implementar las respuestas y permisos publicados y no exponer secretos, SQL,
+stack traces ni datos personales innecesarios.
 
-Códigos HTTP previstos:
-
-| Código | Uso |
-| --- | --- |
-| `200 OK` | Consulta o actualización exitosa. |
-| `201 Created` | Recurso creado correctamente. |
-| `400 Bad Request` | Datos inválidos. |
-| `401 Unauthorized` | Falta autenticación válida. |
-| `403 Forbidden` | El usuario no tiene permisos suficientes. |
-| `404 Not Found` | Recurso inexistente. |
-| `409 Conflict` | Conflicto con el estado actual del recurso. |
-| `500 Internal Server Error` | Error interno no controlado. |
-
-Las respuestas de error no deben exponer contraseñas, tokens, cadenas de conexión ni detalles internos sensibles.
-
-El registro de eventos deberá facilitar el diagnóstico de fallos y la trazabilidad de operaciones importantes sin almacenar secretos ni datos sensibles innecesarios.
+El estado en OpenAPI distingue handlers existentes de operaciones pendientes;
+no confirma por sí solo que una operación runtime ya cumpla todas las reglas del
+contrato. Verifica la conformidad de roles, errores y payloads en la integración.
 
 ## 8. Instalación, ejecución y pruebas
 
@@ -271,16 +203,15 @@ docker compose down
 
 Primero copia `.env.example` a `.env` en la raíz y prepara PostgreSQL según el [README raíz](../../README.md#ejecutar-la-prueba-de-conexión). Allí también se muestra el comando CORS equivalente para PowerShell. No se deben subir archivos `.env` con credenciales reales al repositorio.
 
-## 9. Pendientes para cerrar la documentación
+## 9. Estado documental
 
-- [ ] Verificar los módulos que existen realmente en el código.
-- [ ] Definir los contratos definitivos por recurso.
-- [ ] Confirmar el mecanismo de autenticación y los permisos.
-- [ ] Acordar las reglas de negocio pendientes sobre recorridos y asignaciones.
-- [ ] Definir la estrategia de geolocalización y notificaciones.
-- [ ] Ejecutar y documentar las pruebas de la API.
-- [ ] Revisar la documentación junto con la célula Frontend para garantizar la integración.
+- El contrato API v1.0.0 es normativo y está en `docs/openapi.yaml` y `docs/API_SPECIFICATION.md`.
+- La confirmación de Frontend sigue pendiente: el equipo debe registrar en el issue #66 una operación probada, su resultado y los ajustes que queden.
+- Los handlers marcados `pending`, las migraciones necesarias y la conformidad de permisos en operaciones ya existentes se completan en sus PR/tickets de implementación.
+- Las reglas de negocio fuera del alcance contractual se mantienen en sus issues de dominio; esta guía no las convierte en decisiones aprobadas.
+
+**Estado de esta guía:** documentación general del Backend. No sustituye el contrato API canónico.
 
 ---
 
-**Estado actual:** Borrador de documentación funcional y técnica. Los contratos y módulos propuestos deberán contrastarse con la implementación real antes de marcarse como definitivos.
+**Estado actual:** Guía general de reglas y ejecución. El contrato API canónico está en `docs/openapi.yaml` y `docs/API_SPECIFICATION.md`; el estado runtime de cada operación se indica por separado.
