@@ -37,6 +37,6 @@ jobs:
             git reset --hard origin/develop
 
 
-            docker compose -p vintra-dev up -d --build --force-recreate --remove-orphans
-            docker builder prune -f --filter "until=24h"
+            docker compose -p vintra-dev up -d --build --remove-orphans
+            docker builder prune -f
             docker image prune -f

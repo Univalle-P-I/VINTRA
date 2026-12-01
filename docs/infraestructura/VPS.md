@@ -20,12 +20,14 @@ Producción y staging se ejecutan en el mismo subdominio, en rutas distintas:
 | Producción | `main` | `https://vintra.qsuene.com` | `/var/www/vintra.qsuene.com/html-main/VINTRA` | `vintra-main` |
 | Staging | `develop` | `https://vintra.qsuene.com/dev` | `/var/www/vintra.qsuene.com/html-dev/VINTRA` | `vintra-dev` |
 
-La URL pública de la API para cada entorno están establecidas de la misma forma:
+La URL pública de la API para cada entorno se establece por HTTPS:
 
 | Entorno | VITE_API_URL | CORS_ORIGIN |
 | --- | --- | --- |
-| Producción | `http://vintra.qsuene.com/api` | `http://vintra.qsuene.com` |
-| Staging | `http://vintra.qsuene.com/dev/api` | `http://vintra.qsuene.com` |
+| Producción | `https://vintra.qsuene.com/api` | `https://vintra.qsuene.com` |
+| Staging | `https://vintra.qsuene.com/dev/api` | `https://vintra.qsuene.com` |
+
+Apache recibe las solicitudes públicas por los puertos 80 y 443 y las dirige a los contenedores publicados en `127.0.0.1`. El cliente también debe usar HTTPS para evitar mezclar configuración segura e insegura.
 
 ## Despliegue
 
@@ -42,9 +44,18 @@ Los puertos publicados por Docker escuchan únicamente en `127.0.0.1`; no son ac
 | Entorno | Frontend | API | PostgreSQL |
 | --- | ---: | ---: | ---: |
 | Producción | `127.0.0.1:5174` | `127.0.0.1:3004` | `127.0.0.1:5432` |
-| Staging | `127.0.0.1:5175` | `127.0.0.1:3002` | `127.0.0.1:5434` |
+| Staging | `127.0.0.1:5175` | `127.0.0.1:3003` | `127.0.0.1:5434` |
 
-Los puertos son los valores configurados en el VPS. El puerto interno de PostgreSQL entre contenedores sigue siendo `5432`; la columna muestra el puerto del host.
+Los puertos son los valores comprobados en el VPS mediante `sudo ss -ltnp` el 30 de noviembre de 2026. Cada puerto Docker escucha únicamente en loopback:
+
+- Puerto 5174: frontend de producción.
+- Puerto 5175: frontend de staging.
+- Puerto 3004: API de producción.
+- Puerto 3003: API de staging.
+- Puerto 5432: PostgreSQL de producción.
+- Puerto 5434: PostgreSQL de staging.
+
+El puerto interno de PostgreSQL entre contenedores sigue siendo `5432`; la columna muestra el puerto publicado en el host.
 
 ### Reglas de UFW
 
@@ -56,7 +67,7 @@ UFW está activo. Según la salida de `sudo ufw status` consultada el 30 de novi
 | `80` | TCP | HTTP / Apache | Permitido desde cualquier origen | Permitido desde cualquier origen |
 | `443` | TCP | HTTPS / Apache | Permitido desde cualquier origen | Permitido desde cualquier origen |
 
-Los puertos `3003`, `3004`, `5174`, `5175`, `5432` y `5434` no aparecen entre las reglas permitidas de UFW. La captura de `ss -ltnp` muestra esos servicios Docker escuchando en `127.0.0.1`. Nota: la captura muestra la API de staging en `3003`, aunque la tabla de configuración de este documento indica `3002`; hay que confirmar cuál es el puerto vigente.
+Los puertos `3003`, `3004`, `5174`, `5175`, `5432` y `5434` no aparecen entre las reglas permitidas de UFW. La captura de `ss -ltnp` muestra esos servicios Docker escuchando en `127.0.0.1`, por lo que no deben quedar expuestos directamente a Internet. Solo deben abrirse los puertos públicos necesarios: SSH 22, HTTP 80 y HTTPS 443.
 
 ## Variables de entorno
 
