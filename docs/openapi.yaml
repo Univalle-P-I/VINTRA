@@ -2570,7 +2570,7 @@ components:
 
     Vehicle:
       type: object
-      required: [id, vehicleTypeId, vehicleStatus, plate, capacityKg, capacityYd3, isActive, createdAt, updatedAt]
+      required: [id, vehicleTypeId, vehicleStatus, plate, capacityKg, capacityYd3, isActive, isAssignable, outOfServiceReason, createdAt, updatedAt]
       properties:
         id:
           type: string
