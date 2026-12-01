@@ -24,7 +24,7 @@ tags:
   - name: Crews
     description: Implemented crew CRUD.
   - name: Vehicles
-    description: Normative vehicle contract aligned with migrations 006 and 007; handlers are pending implementation.
+    description: Normative vehicle contract aligned with migrations 006 and 007. Runtime availability is reported per operation through x-vintra-implementation-status; implemented means a handler exists, not that it fully conforms to this contract.
   - name: Routes
     description: Normative route and neighborhood contract; route handlers are implemented, while map-data handlers remain pending.
   - name: Schedules
