@@ -9,6 +9,11 @@ import { ActualizarVehiculoDto } from './actualizar-vehiculo.dto';
 import { ConsultarVehiculosDto } from './consultar-vehiculos.dto';
 import { CrearTipoVehiculoDto } from './crear-tipo-vehiculo.dto';
 import { CrearVehiculoDto } from './crear-vehiculo.dto';
+import { ListarTiposVehiculoDto } from './listar-tipos-vehiculo.dto';
+import {
+  toApiVehicleStatus,
+  toDomainVehicleStatus,
+} from './vehicle-status.transformer';
 
 describe('DTOs de VehÃ­culos', () => {
   it('normaliza filtros, booleanos y paginaciÃ³n en ConsultarVehiculosDto', async () => {
@@ -49,30 +54,67 @@ describe('DTOs de VehÃ­culos', () => {
     const emptyDto = plainToInstance(ConsultarVehiculosDto, {
       isActive: '',
       onlyAssignable: true,
+      vehicleStatus: 'MAINTENANCE',
     });
     expect(emptyDto.isActive).toBeUndefined();
     expect(emptyDto.onlyAssignable).toBe(true);
+    expect(emptyDto.vehicleStatus).toBe(EstadoVehiculo.MANTENIMIENTO);
+
+    const inactiveTypes = plainToInstance(ListarTiposVehiculoDto, {
+      isActive: 'false',
+    });
+    expect(await validate(inactiveTypes)).toHaveLength(0);
+    expect(inactiveTypes.isActive).toBe(false);
+    expect(
+      plainToInstance(ListarTiposVehiculoDto, { isActive: true }).isActive,
+    ).toBe(true);
+    expect(
+      plainToInstance(ListarTiposVehiculoDto, { isActive: 'true' }).isActive,
+    ).toBe(true);
+    expect(
+      plainToInstance(ListarTiposVehiculoDto, { isActive: '' }).isActive,
+    ).toBeUndefined();
+    expect(
+      plainToInstance(ListarTiposVehiculoDto, { isActive: 'maybe' }).isActive,
+    ).toBe('maybe');
   });
 
   it('valida CrearVehiculoDto y ActualizarVehiculoDto con normalizaciÃ³n', async () => {
     const crear = plainToInstance(CrearVehiculoDto, {
       vehicleTypeId: '00000000-0000-4000-8000-000000000001',
-      vehicleStatus: EstadoVehiculo.DISPONIBLE,
+      vehicleStatus: 'AVAILABLE',
       plate: ' abc123 ',
-      capacityKg: '8500.5',
-      capacityYd3: '16',
+      capacityKg: 8500.5,
+      capacityYd3: 16,
       reason: '  Alta inicial  ',
     });
     expect(await validate(crear)).toHaveLength(0);
     expect(crear.plate).toBe('ABC123');
+    expect(crear.vehicleStatus).toBe(EstadoVehiculo.DISPONIBLE);
+    expect(crear.capacityKg).toBe('8500.5');
+    expect(crear.capacityYd3).toBe('16');
     expect(crear.reason).toBe('Alta inicial');
 
     const actualizar = plainToInstance(ActualizarVehiculoDto, {
       plate: ' xyz789 ',
+      vehicleStatus: 'OUT_OF_SERVICE',
+      capacityKg: 0,
+      capacityYd3: '2.25',
       reason: '  Cambio de placa  ',
     });
     expect(await validate(actualizar)).toHaveLength(0);
     expect(actualizar.plate).toBe('XYZ789');
+    expect(actualizar.vehicleStatus).toBe(EstadoVehiculo.FUERA_DE_SERVICIO);
+    expect(actualizar.capacityKg).toBe('0');
+    expect(actualizar.capacityYd3).toBe('2.25');
+  });
+
+  it('convierte estados entre el contrato HTTP y el dominio', () => {
+    expect(toDomainVehicleStatus('AVAILABLE')).toBe(EstadoVehiculo.DISPONIBLE);
+    expect(toDomainVehicleStatus('OTHER')).toBe('OTHER');
+    expect(toDomainVehicleStatus(1)).toBe(1);
+    expect(toApiVehicleStatus(EstadoVehiculo.EN_SERVICIO)).toBe('IN_USE');
+    expect(toApiVehicleStatus('other' as EstadoVehiculo)).toBe('other');
   });
 
   it('valida ActualizarEstadoVehiculoDto y DTOs de tipo de vehÃ­culo', async () => {

@@ -26,6 +26,11 @@ describe('VehiculosService', () => {
     expect(service.listarEstados().length).toBeGreaterThanOrEqual(4);
     tipoRepoMock.find.mockResolvedValue([tipoMock]);
     await expect(service.listarTipos()).resolves.toEqual([tipoMock]);
+    await expect(service.listarTipos(false)).resolves.toEqual([tipoMock]);
+    expect(tipoRepoMock.find).toHaveBeenLastCalledWith({
+      where: { activo: false },
+      order: { nombre: 'ASC' },
+    });
     expect((await service.crearTipo({ code: 'COMP', name: 'Compactador' }, 'u1', '127.0.0.1')).codigo).toBe('COMP');
     expect(managerQueryMock).toHaveBeenCalledWith(`SELECT set_config('app.current_user_id', $1, true)`, ['u1']);
     tipoRepoMock.save.mockRejectedValueOnce({ code: '23505' });

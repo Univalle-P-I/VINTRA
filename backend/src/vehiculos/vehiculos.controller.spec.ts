@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
@@ -41,7 +42,15 @@ describe('VehiculosController', () => {
     serviceMock.listarTipos.mockResolvedValue([]);
     serviceMock.crearTipo.mockResolvedValue({ id: 't1' });
     serviceMock.actualizarTipo.mockResolvedValue({ id: 't1' });
-    serviceMock.listarEstados.mockReturnValue([]);
+    serviceMock.listarEstados.mockReturnValue([
+      {
+        code: EstadoVehiculo.DISPONIBLE,
+        dbCode: 'AVAILABLE',
+        label: 'Disponible',
+        allowsAssignment: true,
+        allowedNextStatuses: [EstadoVehiculo.EN_SERVICIO],
+      },
+    ]);
     serviceMock.listar.mockResolvedValue([]);
     const vehicle = {
       id: 'v1',
@@ -69,7 +78,14 @@ describe('VehiculosController', () => {
     await expect(
       controller.actualizarTipo('t1', { name: 'Nuevo' }, actor, '127.0.0.1'),
     ).resolves.toEqual({ id: 't1' });
-    expect(controller.listarEstados()).toEqual([]);
+    expect(controller.listarEstados()).toEqual([
+      {
+        code: 'AVAILABLE',
+        label: 'Disponible',
+        allowsAssignment: true,
+        allowedNextStatuses: ['IN_USE'],
+      },
+    ]);
     await expect(
       controller.listar({ status: EstadoVehiculo.DISPONIBLE }, actor),
     ).resolves.toEqual([
@@ -125,5 +141,17 @@ describe('VehiculosController', () => {
     await expect(
       controller.actualizar('v1', { plate: 'XYZ999' }, actor, '127.0.0.1'),
     ).resolves.toEqual(expectedVehicle);
+  });
+
+  it('rechaza actualizaciones vacías antes de llamar al servicio', async () => {
+    await expect(
+      controller.actualizarTipo('t1', {}, actor, '127.0.0.1'),
+    ).rejects.toThrow(BadRequestException);
+    expect(serviceMock.actualizarTipo).not.toHaveBeenCalled();
+
+    await expect(
+      controller.actualizar('v1', {}, actor, '127.0.0.1'),
+    ).rejects.toThrow(BadRequestException);
+    expect(serviceMock.actualizar).not.toHaveBeenCalled();
   });
 });
