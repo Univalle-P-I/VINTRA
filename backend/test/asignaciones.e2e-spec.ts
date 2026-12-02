@@ -67,7 +67,8 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
 
     const vehiculos: string[] = [];
     for (const letra of ['A', 'B']) {
-      const placa = `${letra}${n % 10}${sufijo.slice(0, 4)}`.toUpperCase();
+      const sufijoPlaca = randomUUID().replace(/-/g, '').slice(0, 5);
+      const placa = `${letra}${sufijoPlaca}`.toUpperCase();
       const id = await insertar(
         `INSERT INTO vehicle (vehicle_type_id, vehicle_status, plate, capacity_kg, capacity_yd3)
          VALUES ($1, 'AVAILABLE', $2, 1000, 10) RETURNING id`,
