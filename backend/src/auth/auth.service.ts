@@ -15,9 +15,25 @@ import type { JwtPayload } from './interfaces/jwt-payload.interface';
 
 const INVALID_CREDENTIALS = 'Credenciales inválidas.';
 
+function positiveIntegerConfig(
+  config: ConfigService,
+  key: string,
+  fallback: number,
+): number {
+  const raw = config.get<string | number>(key, fallback);
+  const value = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new Error(`${key} debe ser un entero positivo.`);
+  }
+  return value;
+}
+
 @Injectable()
 export class AuthService implements OnModuleInit {
   private dummyHash = '';
+  private readonly maxFailedAttempts: number;
+  private readonly lockMinutes: number;
+  private readonly refreshTokenTtlDays: number;
 
   constructor(
     private readonly userService: UserService,
@@ -25,8 +41,22 @@ export class AuthService implements OnModuleInit {
     @InjectRepository(Session)
     private readonly sessionRepo: Repository<Session>,
     private readonly jwtService: JwtService,
-    private readonly config: ConfigService,
-  ) {}
+    config: ConfigService,
+  ) {
+    // Validar al construir el servicio para impedir que una configuración inválida
+    // deje inactivo el bloqueo de cuentas o genere expiraciones incorrectas.
+    this.maxFailedAttempts = positiveIntegerConfig(
+      config,
+      'AUTH_MAX_FAILED_ATTEMPTS',
+      5,
+    );
+    this.lockMinutes = positiveIntegerConfig(config, 'AUTH_LOCK_MINUTES', 15);
+    this.refreshTokenTtlDays = positiveIntegerConfig(
+      config,
+      'AUTH_REFRESH_TOKEN_TTL_DAYS',
+      7,
+    );
+  }
 
   async onModuleInit() {
     // Hash falso para comparar cuando el email no existe y igualar tiempos.
@@ -50,7 +80,12 @@ export class AuthService implements OnModuleInit {
 
     const valid = await this.passwordHasher.verify(account.pwdHash, loginDto.password);
     if (!valid) {
-      await this.registerFailure(account.id, account.failedAttempts, account.lockedUntil, now);
+      await this.userService.registerFailedLogin(
+        account.id,
+        this.maxFailedAttempts,
+        this.lockMinutes,
+        now,
+      );
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
@@ -66,13 +101,14 @@ export class AuthService implements OnModuleInit {
     });
 
     const refreshToken = randomBytes(32).toString('base64url');
-    const ttlDays = Number(this.config.get('AUTH_REFRESH_TOKEN_TTL_DAYS', 7));
     const session = await this.sessionRepo.save(
       this.sessionRepo.create({
         userAccountId: account.id,
         tokenHash: createHash('sha256').update(refreshToken).digest('hex'),
         requestIp: requestIp ?? '0.0.0.0',
-        expiresAt: new Date(now.getTime() + ttlDays * 24 * 60 * 60 * 1000),
+        expiresAt: new Date(
+          now.getTime() + this.refreshTokenTtlDays * 24 * 60 * 60 * 1000,
+        ),
       }),
     );
 
@@ -94,24 +130,6 @@ export class AuthService implements OnModuleInit {
         roles,
       },
     };
-  }
-
-  private async registerFailure(
-    id: string,
-    failedAttempts: number,
-    lockedUntil: Date | null,
-    now: Date,
-  ) {
-    const max = Number(this.config.get('AUTH_MAX_FAILED_ATTEMPTS', 5));
-    const lockMinutes = Number(this.config.get('AUTH_LOCK_MINUTES', 15));
-    // Si un bloqueo ya venció, el conteo empieza de nuevo.
-    const base = lockedUntil !== null && lockedUntil <= now ? 0 : failedAttempts;
-    const attempts = base + 1;
-    await this.userService.updateLoginState(id, {
-      failedAttempts: attempts,
-      lockedUntil:
-        attempts >= max ? new Date(now.getTime() + lockMinutes * 60 * 1000) : null,
-    });
   }
 
   // Revoca el RefreshToken al momento de cerrar sesion

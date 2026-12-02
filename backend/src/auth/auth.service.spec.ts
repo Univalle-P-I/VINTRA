@@ -9,6 +9,7 @@ function build(account: any, passwordOk = true) {
   const userService = {
     findUserAccount: jest.fn().mockResolvedValue(account),
     updateLoginState: jest.fn().mockResolvedValue(undefined),
+    registerFailedLogin: jest.fn().mockResolvedValue(undefined),
   };
   const hasher = {
     hash: jest.fn().mockResolvedValue('dummy'),
@@ -54,18 +55,24 @@ describe('AuthService.authenticate', () => {
   it('suma un intento fallido con contraseña incorrecta', async () => {
     const { service, userService } = build(baseAccount(), false);
     await expect(service.authenticate(dto)).rejects.toBeInstanceOf(UnauthorizedException);
-    expect(userService.updateLoginState).toHaveBeenCalledWith('u1', {
-      failedAttempts: 1, lockedUntil: null,
-    });
+    expect(userService.registerFailedLogin).toHaveBeenCalledWith(
+      'u1',
+      5,
+      15,
+      expect.any(Date),
+    );
   });
 
   it('bloquea al llegar al umbral', async () => {
     const acc = { ...baseAccount(), failedAttempts: 4 };
     const { service, userService } = build(acc, false);
     await expect(service.authenticate(dto)).rejects.toBeInstanceOf(UnauthorizedException);
-    const arg = (userService.updateLoginState as jest.Mock).mock.calls[0][1];
-    expect(arg.failedAttempts).toBe(5);
-    expect(arg.lockedUntil).toBeInstanceOf(Date);
+    expect(userService.registerFailedLogin).toHaveBeenCalledWith(
+      'u1',
+      5,
+      15,
+      expect.any(Date),
+    );
   });
 
   it('rechaza una cuenta bloqueada aunque la contraseña sea correcta', async () => {
