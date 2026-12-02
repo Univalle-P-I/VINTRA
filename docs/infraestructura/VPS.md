@@ -4,8 +4,9 @@ Esta guía describe la infraestructura y el despliegue de VINTRA en el VPS. Dist
 
 ## Infraestructura + Entorno Jenkins
 
-- **Servidor elegido:** VPS `srv2063683`
+- **Servidor elegido:** VPS `srv2063683` (acordado para alojamiento de Jenkins).
 - **Proveedor:** Hostinger.
+- **Costos:** No aplica.
 - **Recursos:**
   - **CPU:** 1 vCPU.
   - **RAM:** 3.8GB Total.
@@ -21,7 +22,10 @@ Esta guía describe la infraestructura y el despliegue de VINTRA en el VPS. Dist
 - **Persistencia:** `/var/jenkins_home` (confirmada como ubicación persistente acordada para configuración y jobs de Jenkins).
 - **Despliegue automático:** Jenkins mediante SSH.
 - **Accesos administrativo y cuentas:**
-  - **Acceso administrativo:** `root` (administración del VPS), `jenkins_ci` (jobs de CI), `vintra_deploy` (despliegue de VINTRA).
+  - **Acceso administrativo:** 
+    - `root`: Administración general del VPS y servicios del sistema (`ufw`, `apache2`, `docker`). Personas autorizadas: Daniel Enrique Renteria Hurtado [y completar otros administradores autorizados si aplica]. Método: acceso SSH restringido a claves autorizadas.
+    - `jenkins_ci`: Cuenta de operación/ejecución de jobs de CI/CD de Jenkins. Personas/procesos autorizados: responsable operativo (Daniel Enrique Renteria Hurtado) y ejecución automatizada de pipelines configurados. Permisos: limitados a las tareas de CI requeridas.
+    - `vintra_deploy`: Cuenta de despliegue para los entornos de VINTRA. Personas/procesos autorizados: responsable operativo (Daniel Enrique Renteria Hurtado) y despliegue automatizado desde Jenkins vía SSH. Permisos: restringidos a los directorios/operaciones de despliegue de VINTRA.
   - **Autorización y control de acceso:** Solo el personal/responsables autorizados del proyecto tienen acceso administrativo; el acceso SSH se gestiona mediante llaves autorizadas y el acceso administrativo se restringe a personas autorizadas (sin credenciales ni secretos en el repositorio).
 - **Responsable operativo:** Daniel Enrique Renteria Hurtado
 - **Coautores:** Célula de github.
@@ -82,7 +86,7 @@ UFW está activo. Según la salida de `sudo ufw status` consultada el 30 de novi
 | `80` | TCP | HTTP / Apache | Permitido | Permitido |
 | `443` | TCP | HTTPS / Apache | Permitido | Permitido |
 
-- El puerto `8080` de Jenkins permanece en `127.0.0.1` detrás de Apache y no se expone públicamente en UFW.Los puertos `3003`, `3004`, `5174`, `5175`, `5432`, `5434` y `8080` no aparecen entre las reglas permitidas de UFW. La captura de `ss -ltnp` muestra esos servicios Docker escuchando en `127.0.0.1`, por lo que no deben quedar expuestos directamente a Internet. Solo deben abrirse los puertos públicos necesarios: SSH 22, HTTP 80 y HTTPS 443.
+- El puerto `8080` de Jenkins permanece en `127.0.0.1` detrás de Apache y no se expone públicamente en UFW. Los puertos `3003`, `3004`, `5174`, `5175`, `5432`, `5434` y `8080` no aparecen entre las reglas permitidas de UFW. La captura de `ss -ltnp` muestra esos servicios Docker escuchando en `127.0.0.1`, por lo que no deben quedar expuestos directamente a Internet. Solo deben abrirse los puertos públicos necesarios: SSH 22, HTTP 80 y HTTPS 443.
 
 ## Variables de entorno
 
