@@ -27,9 +27,10 @@ aprobación operativa corresponde a Producto/Operaciones.
   permite, jornada y conflictos. Por tanto, HU11 respalda el **alcance de la
   capacidad**, pero no prueba que la regla operativa completa esté aprobada.
 - El contrato [OpenAPI v1](../openapi.yaml) es la fuente técnica normativa.
-  Asigna estados de vehículo, define ventanas de disponibilidad del conductor
-  y exige que asignaciones detecten conflictos transaccionalmente. Sin embargo,
-  esas operaciones de disponibilidad y asignación están marcadas `pending`.
+  Define ventanas de disponibilidad por conductor e integrante de cuadrilla y
+  exige que asignaciones detecten conflictos transaccionalmente. Las ventanas
+  se persisten y la creación de asignaciones valida a todos los miembros activos
+  de la cuadrilla derivada.
 - Los issues [#75](https://github.com/Univalle-P-I/VINTRA/issues/75),
   [#76](https://github.com/Univalle-P-I/VINTRA/issues/76),
   [#79](https://github.com/Univalle-P-I/VINTRA/issues/79),
@@ -37,8 +38,8 @@ aprobación operativa corresponde a Producto/Operaciones.
   [#83](https://github.com/Univalle-P-I/VINTRA/issues/83) son los validadores
   de implementación/decisión asociados. #83 y #93 siguen abiertos. #75 está
   cerrado con sus criterios de aceptación marcados como completos; #76 está
-  cerrado, pero OpenAPI sigue marcando la disponibilidad como pendiente y el
-  contrato solo cubre ventanas de conductor, no de cada integrante.
+  cerrado; el contrato v1 y el runtime cubren ventanas individuales de
+  conductores e integrantes de cuadrilla.
   #79 está cerrado y cubre existencia/relación padre, pero no decide el efecto
   de desactivar una ruta al asignar.
 
@@ -56,7 +57,7 @@ inventar esos límites.
 | Regla | Fuente disponible | Responsable/validador | Ejemplo válido para validar | Ejemplo inválido para validar | Pendiente de decisión funcional |
 | --- | --- | --- | --- | --- | --- |
 | Estado de vehículo | HU3, #75 cerrado con los criterios de aceptación completos, enum `vehicle_status` de `007_create_vehicle.sql` y matriz publicada en OpenAPI y `backend/src/vehiculos/README.md`. | La matriz del módulo `estado-vehiculo.rules.ts` define las transiciones; `isVehicleAssignable` bloquea estados distintos de `AVAILABLE` y vehículos inactivos. Las pruebas unitarias verifican transiciones permitidas y rechazadas. La decisión de VIN-023 queda registrada en #75 y su contrato técnico en OpenAPI. | Vehículo activo en `AVAILABLE` se ofrece como asignable. | Vehículo `OUT_OF_SERVICE` o `MAINTENANCE` se rechaza para una asignación nueva; `OUT_OF_SERVICE` solo puede volver a `MAINTENANCE`. | VIN-023 no tiene decisión funcional pendiente en el repositorio. El efecto de inactivar una ruta y el impacto sobre asignaciones ya existentes no forman parte de esta matriz y deben tratarse en sus respectivos tickets. |
-| Estado y disponibilidad del personal | HU5/HU6, #76, migraciones `014`–`016` y schema `Availability` de OpenAPI. | El contrato define ventanas ISO con inicio inclusivo/fin exclusivo sin solapamiento para conductor, pero endpoint y persistencia siguen `pending`. No existe en v1 una disponibilidad por recolector/cuadrilla. C3/Personal y C4/QA son responsables de validar #76/B-16. | Conductor con ventana `isAvailable=true` que cubre el intervalo completo de la asignación. | Conductor con `isAvailable=false` o sin ventana que cubra la asignación. | Resolver la discrepancia de #76: la HU habla de todo el personal y cuadrillas; v1 solo modela conductor. No afirmar que se valida disponibilidad individual de recolectores hasta ampliar contrato/datos o ajustar HU5/HU6. |
+| Estado y disponibilidad del personal | HU5/HU6, #76, migraciones `014`–`016`, las nuevas `038`–`039` y schemas de disponibilidad de OpenAPI. | `GET/PUT` persiste ventanas de conductores e integrantes; crear asignación exige que el conductor y cada miembro activo de su cuadrilla tengan una ventana `isAvailable=true` que cubra el intervalo completo. Las ventanas no se solapan y se editan transaccionalmente. | Conductor e integrantes activos con ventanas disponibles que cubren la asignación. | Conductor o miembro activo con `isAvailable=false` o sin cobertura disponible. | No hay un mínimo funcional aprobado de integrantes por cuadrilla; esta validación no inventa uno. Si se requiere, definirlo en Operaciones/HU antes de añadir la regla. |
 | Estado de ruta y programación | HU7–HU9, #79 y schemas `Microroute`/`Schedule` con `isActive` en OpenAPI. | C2/Rutas valida existencia, relación padre e integridad de barrios conforme a #79; C1/Asignaciones valida que el `microrouteScheduleId` exista. No hay regla contractual que diga si `isActive=false` bloquea asignación. | Microruta existente con programación semanal existente. | Microruta inexistente o sin padre válido. | Producto/Operaciones y C2 deben decidir si una microruta/programación inactiva bloquea nuevas asignaciones y el efecto sobre las existentes. #79 no lo resuelve. |
 | Conflictos de horario | HU10, OpenAPI (POST `/assignments`, estado `pending`), #93 y tabla `assignment`. | C1/Asignaciones aplica validación transaccional y `409`; C4/QA prueba los casos en #93. OpenAPI/dashboard especifica intervalos que se solapan para mismo vehículo o cuadrilla derivada; HU10/#93 incluyen también conductor. | Dos asignaciones del mismo recurso en horarios adyacentes, si se ratifica rango `[inicio, fin)`, no se cruzan. | Dos asignaciones activas del mismo vehículo, conductor o cuadrilla derivada con intervalo solapado: rechazar. | #93 debe formalizar estados que ocupan recurso, intervalo adyacente y escrituras concurrentes. No tratar la columna `crewId` como entrada: OpenAPI deriva cuadrilla del conductor. |
 | Compatibilidad conductor–vehículo | HU10 y #93 exigen compatibilidad; `Driver`/`Vehicle` y OpenAPI no registran licencia profesional ni matriz de vehículos permitidos. | C1/Asignaciones carece de dato verificable para automatizar. Producto/Operaciones aprueba criterio; C3/Personal identifica fuente; C4/QA lo prueba en #93. | Una combinación que una fuente aprobada declara compatible. | Una combinación que esa fuente declara incompatible; sin la fuente, no hay resultado automático verificable. | **Bloqueo de datos:** decidir si se incorpora una habilitación al modelo/contrato o se cambia HU10 a revisión manual. #93 no debe inferir compatibilidad por capacidad ni por pertenencia a cuadrilla. |

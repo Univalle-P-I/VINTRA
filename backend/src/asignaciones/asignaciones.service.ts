@@ -18,6 +18,7 @@ import { Crew } from '../cuadrillas/entities/crew.entity';
 import { MicrorouteSchedule } from '../horarios/entities/microroute-schedule.entity';
 import { Schedule } from '../horarios/entities/schedule.entity';
 import { Driver } from '../personal/entities/driver.entity';
+import { StaffAvailabilityService } from '../personal/staff-availability.service';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
 import {
   assertAssignmentMatchesSchedule,
@@ -62,6 +63,7 @@ export class AsignacionesService {
     @InjectRepository(AssignmentLog)
     private readonly assignmentLogRepository: Repository<AssignmentLog>,
     private readonly dataSource: DataSource,
+    private readonly staffAvailabilityService: StaffAvailabilityService,
   ) {}
 
   async listar(query: ListAssignmentsQueryDto = {}) {
@@ -151,13 +153,20 @@ export class AsignacionesService {
       return await this.dataSource.transaction(async (manager) => {
         await this.setAuditContext(manager, actorId, requestIp);
         let resources = await this.loadResources(manager, dto);
-        await this.lockResources(manager, dto, resources.driver.crewId, {
+        await this.lockResources(manager, dto, {
           scheduleId: resources.microrouteSchedule.schedule.id,
           microrouteId: resources.microrouteSchedule.microroute.id,
         });
         resources = await this.loadResources(manager, dto);
         this.assertResourcesAssignable(resources);
         this.assertScheduleMatch(resources, scheduledStartAt, scheduledEndAt);
+        await this.staffAvailabilityService.assertAssignmentAvailable(
+          manager,
+          resources.driver.id,
+          resources.driver.crewId,
+          scheduledStartAt,
+          scheduledEndAt,
+        );
 
         const conflicts = await this.findConflicts(manager, {
           driverId: resources.driver.id,
@@ -254,7 +263,6 @@ export class AsignacionesService {
             vehicleId: snapshot.vehicle.id,
             microrouteScheduleId: snapshot.microrouteSchedule.id,
           },
-          snapshot.driver.crewId,
           {
             scheduleId: snapshot.microrouteSchedule.schedule.id,
             microrouteId: snapshot.microrouteSchedule.microroute.id,
@@ -374,19 +382,25 @@ export class AsignacionesService {
       CreateAssignmentDto,
       'driverId' | 'microrouteScheduleId' | 'vehicleId'
     >,
-    crewId: string | null,
     routeIds: { scheduleId: string; microrouteId: string },
   ): Promise<void> {
     await manager.query('SELECT id FROM vehicle WHERE id = $1 FOR UPDATE', [
       ids.vehicleId,
     ]);
-    await manager.query('SELECT id FROM driver WHERE id = $1 FOR UPDATE', [
-      ids.driverId,
-    ]);
+    const drivers: { id: string; crew_id: string | null }[] =
+      await manager.query(
+        'SELECT id, crew_id FROM driver WHERE id = $1 FOR UPDATE',
+        [ids.driverId],
+      );
+    const crewId = drivers[0]?.crew_id ?? null;
     if (crewId) {
       await manager.query('SELECT id FROM crew WHERE id = $1 FOR UPDATE', [
         crewId,
       ]);
+      await manager.query(
+        'SELECT id FROM crew_member WHERE crew_id = $1 AND is_active = TRUE ORDER BY id FOR UPDATE',
+        [crewId],
+      );
     }
     await manager.query(
       'SELECT id FROM microroute_schedule WHERE id = $1 FOR UPDATE',

@@ -13,7 +13,7 @@ campos, roles y respuestas de OpenAPI.
 | Método | Ruta | Propósito | Roles | Runtime |
 | --- | --- | --- | --- | --- |
 | GET | `/api/v1/assignments` | Listar y filtrar asignaciones. | ADMIN, OP | Pendiente |
-| POST | `/api/v1/assignments` | Crear una asignación. | ADMIN, OP | Pendiente |
+| POST | `/api/v1/assignments` | Crear una asignación. | ADMIN, OP | Implementado en esta rama |
 | GET | `/api/v1/assignments/me` | Listar asignaciones del conductor autenticado. | DRIVER | Pendiente |
 | GET | `/api/v1/assignments/{assignmentId}` | Consultar una asignación. | ADMIN, OP, DRIVER | Pendiente |
 | PATCH | `/api/v1/assignments/{assignmentId}` | Actualizar estado o tiempos reales. | ADMIN, OP | Pendiente |
@@ -38,6 +38,10 @@ inicio. El estado inicial es `SCHEDULED` salvo que el contrato disponga lo
 contrario. La respuesta deriva los datos de cuadrilla, microruta y vehículo de
 sus relaciones; `crewId` y `microrouteId` no sustituyen los IDs requeridos por
 la solicitud.
+La creación requiere ventanas `isAvailable: true` que cubran todo el intervalo
+para el conductor y cada integrante activo de su cuadrilla derivada; si falta
+alguna, responde `409`. La verificación ocurre dentro de la misma transacción
+que bloquea los recursos.
 
 `GET /assignments` filtra opcionalmente por `from`, `to`, `crewId`, `vehicleId`
 y `microrouteId`. Las escrituras deben detectar conflictos de recursos de
