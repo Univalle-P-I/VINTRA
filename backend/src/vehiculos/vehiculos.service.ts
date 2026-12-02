@@ -97,9 +97,9 @@ export class VehiculosService {
     return VEHICLE_STATUS_CATALOG;
   }
 
-  listarTipos(): Promise<TipoVehiculo[]> {
+  listarTipos(isActive?: boolean): Promise<TipoVehiculo[]> {
     return this.tipoRepository.find({
-      where: { activo: true },
+      where: { activo: isActive ?? true },
       order: { nombre: 'ASC' },
     });
   }
@@ -176,24 +176,17 @@ export class VehiculosService {
       .leftJoinAndSelect('vehiculo.tipoVehiculo', 'tipoVehiculo')
       .orderBy('vehiculo.placa', 'ASC');
 
-    if (driverOnly) {
+    if (driverOnly || isActive === undefined || onlyAssignable === true) {
       qb.andWhere('vehiculo.activo = :activo', { activo: true });
-      if (onlyAssignable === true) {
-        qb.andWhere('vehiculo.estado = :estadoDisponible', {
-          estadoDisponible:
-            ESTADO_VEHICULO_DATABASE_VALUES[EstadoVehiculo.DISPONIBLE],
-        });
-      }
-    } else if (onlyAssignable === true) {
-      qb.andWhere('vehiculo.activo = :activo', { activo: true });
+    } else {
+      qb.andWhere('vehiculo.activo = :activo', { activo: isActive });
+    }
+
+    if (onlyAssignable === true) {
       qb.andWhere('vehiculo.estado = :estadoDisponible', {
         estadoDisponible:
           ESTADO_VEHICULO_DATABASE_VALUES[EstadoVehiculo.DISPONIBLE],
       });
-    } else if (isActive !== undefined) {
-      qb.andWhere('vehiculo.activo = :activo', { activo: isActive });
-    } else {
-      qb.andWhere('vehiculo.activo = :activo', { activo: true });
     }
 
     const effectiveStatus = query.status ?? query.vehicleStatus;

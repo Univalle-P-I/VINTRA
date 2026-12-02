@@ -18,15 +18,16 @@ import { roles } from '../common/enums/roles.enum';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
-import { ESTADO_VEHICULO_DATABASE_VALUES } from './entidades/vehiculo.entity';
 import { ActualizarEstadoVehiculoDto } from './dto/actualizar-estado-vehiculo.dto';
 import { ActualizarTipoVehiculoDto } from './dto/actualizar-tipo-vehiculo.dto';
 import { ActualizarVehiculoDto } from './dto/actualizar-vehiculo.dto';
 import { ConsultarVehiculosDto } from './dto/consultar-vehiculos.dto';
+import { ListarTiposVehiculoDto } from './dto/listar-tipos-vehiculo.dto';
 import { CrearTipoVehiculoDto } from './dto/crear-tipo-vehiculo.dto';
 import { CrearVehiculoDto } from './dto/crear-vehiculo.dto';
+import { toApiVehicleStatus } from './dto/vehicle-status.transformer';
+import { EstadoVehiculo } from './entidades/vehiculo.entity';
 import { VehiculosService } from './vehiculos.service';
-import type { VehiculoConDisponibilidad } from './vehiculos.service';
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -35,29 +36,61 @@ export class VehiculosController {
 
   @Get('vehicle-types')
   @Roles(roles.ADMIN, roles.OPERATOR)
-  listarTipos() {
-    return this.vehiculosService.listarTipos();
+  async listarTipos(@Query() query: ListarTiposVehiculoDto = {}) {
+    const tipos = await this.vehiculosService.listarTipos(query.isActive);
+    return tipos.map((tipo) => ({
+      id: tipo.id,
+      code: tipo.codigo,
+      name: tipo.nombre,
+      isActive: tipo.activo,
+    }));
   }
 
   @Post('vehicle-types')
   @Roles(roles.ADMIN, roles.OPERATOR)
-  crearTipo(
+  async crearTipo(
     @Body() dto: CrearTipoVehiculoDto,
     @CurrentUser() actor: AuthenticatedUser,
     @Ip() ip: string,
   ) {
-    return this.vehiculosService.crearTipo(dto, actor.id, ip);
+    const tipo = await this.vehiculosService.crearTipo(dto, actor.id, ip);
+    return {
+      id: tipo.id,
+      code: tipo.codigo,
+      name: tipo.nombre,
+      isActive: tipo.activo,
+    };
   }
 
   @Patch('vehicle-types/:id')
   @Roles(roles.ADMIN, roles.OPERATOR)
-  actualizarTipo(
+  async actualizarTipo(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ActualizarTipoVehiculoDto,
     @CurrentUser() actor: AuthenticatedUser,
     @Ip() ip: string,
   ) {
-    return this.vehiculosService.actualizarTipo(id, dto, actor.id, ip);
+    if (
+      dto.code === undefined &&
+      dto.name === undefined &&
+      dto.isActive === undefined
+    ) {
+      throw new BadRequestException(
+        'Debe enviar al menos un campo para actualizar.',
+      );
+    }
+    const tipo = await this.vehiculosService.actualizarTipo(
+      id,
+      dto,
+      actor.id,
+      ip,
+    );
+    return {
+      id: tipo.id,
+      code: tipo.codigo,
+      name: tipo.nombre,
+      isActive: tipo.activo,
+    };
   }
 
   @Get('vehicles/statuses')
@@ -67,9 +100,7 @@ export class VehiculosController {
       code: status.dbCode,
       label: status.label,
       allowsAssignment: status.allowsAssignment,
-      allowedNextStatuses: status.allowedNextStatuses.map(
-        (nextStatus) => ESTADO_VEHICULO_DATABASE_VALUES[nextStatus],
-      ),
+      allowedNextStatuses: status.allowedNextStatuses.map(toApiVehicleStatus),
     }));
   }
 
@@ -79,17 +110,19 @@ export class VehiculosController {
     @Query() query: ConsultarVehiculosDto,
     @CurrentUser() actor?: AuthenticatedUser,
   ) {
-    const vehicles = await this.vehiculosService.listar(query, actor);
-    return vehicles.map((vehicle) => this.toResponse(vehicle));
+    const vehiculos = await this.vehiculosService.listar(query, actor);
+    return vehiculos.map((vehiculo) => this.toVehicleResponse(vehiculo));
   }
 
   @Get('vehicles/:id')
-  @Roles(roles.ADMIN, roles.OPERATOR)
+  @Roles(roles.ADMIN, roles.OPERATOR, roles.DRIVER)
   async obtener(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() actor?: AuthenticatedUser,
   ) {
-    return this.toResponse(await this.vehiculosService.obtener(id, actor));
+    return this.toVehicleResponse(
+      await this.vehiculosService.obtener(id, actor),
+    );
   }
 
   @Post('vehicles')
@@ -99,7 +132,9 @@ export class VehiculosController {
     @CurrentUser() actor: AuthenticatedUser,
     @Ip() ip: string,
   ) {
-    return this.toResponse(await this.vehiculosService.crear(dto, actor.id, ip));
+    return this.toVehicleResponse(
+      await this.vehiculosService.crear(dto, actor.id, ip),
+    );
   }
 
   @Patch('vehicles/:id/status')
@@ -110,7 +145,7 @@ export class VehiculosController {
     @CurrentUser() actor: AuthenticatedUser,
     @Ip() ip: string,
   ) {
-    return this.toResponse(
+    return this.toVehicleResponse(
       await this.vehiculosService.actualizarEstado(id, dto, actor.id, ip),
     );
   }
@@ -123,27 +158,48 @@ export class VehiculosController {
     @CurrentUser() actor: AuthenticatedUser,
     @Ip() ip: string,
   ) {
-    if (Object.keys(dto).length === 0) {
-      throw new BadRequestException('Debe indicar al menos un campo para actualizar.');
+    if (
+      dto.vehicleTypeId === undefined &&
+      dto.vehicleStatus === undefined &&
+      dto.plate === undefined &&
+      dto.capacityKg === undefined &&
+      dto.capacityYd3 === undefined &&
+      dto.isActive === undefined
+    ) {
+      throw new BadRequestException(
+        'Debe enviar al menos un campo para actualizar.',
+      );
     }
-    return this.toResponse(
+    return this.toVehicleResponse(
       await this.vehiculosService.actualizar(id, dto, actor.id, ip),
     );
   }
 
-  private toResponse(vehicle: VehiculoConDisponibilidad) {
+  private toVehicleResponse(vehiculo: {
+    id: string;
+    tipoVehiculo: { id: string };
+    estado: EstadoVehiculo;
+    placa: string;
+    capacidadKg: string;
+    capacidadYd3: string;
+    activo: boolean;
+    creadoEn: Date;
+    actualizadoEn: Date;
+    esAsignable: boolean;
+    motivoInhabilitacion: string | null;
+  }) {
     return {
-      id: vehicle.id,
-      vehicleTypeId: vehicle.tipoVehiculo.id,
-      vehicleStatus: vehicle.estado,
-      plate: vehicle.placa.trimEnd(),
-      capacityKg: Number(vehicle.capacidadKg),
-      capacityYd3: Number(vehicle.capacidadYd3),
-      isActive: vehicle.activo,
-      isAssignable: vehicle.esAsignable,
-      outOfServiceReason: vehicle.motivoInhabilitacion,
-      createdAt: vehicle.creadoEn,
-      updatedAt: vehicle.actualizadoEn,
+      id: vehiculo.id,
+      vehicleTypeId: vehiculo.tipoVehiculo.id,
+      vehicleStatus: toApiVehicleStatus(vehiculo.estado),
+      plate: vehiculo.placa.trim(),
+      capacityKg: Number(vehiculo.capacidadKg),
+      capacityYd3: Number(vehiculo.capacidadYd3),
+      isActive: vehiculo.activo,
+      isAssignable: vehiculo.esAsignable,
+      outOfServiceReason: vehiculo.motivoInhabilitacion,
+      createdAt: vehiculo.creadoEn.toISOString(),
+      updatedAt: vehiculo.actualizadoEn.toISOString(),
     };
   }
 }
