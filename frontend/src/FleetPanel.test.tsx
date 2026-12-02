@@ -53,6 +53,26 @@ describe("FleetPanel plate normalization", () => {
     expect(dialog.getByLabelText("Registro activo")).toBeTruthy()
   })
 
+  it("exige y muestra el motivo al registrar un vehículo inhabilitado", async () => {
+    const user = userEvent.setup()
+    renderFleet()
+
+    await user.click(screen.getAllByRole("button", { name: /registrar/i })[0])
+    const dialog = within(screen.getByRole("dialog", { name: "Registrar vehículo" }))
+    await user.type(dialog.getByLabelText("Placa"), "abc123")
+    await user.selectOptions(dialog.getByLabelText("Estado operativo"), "Inhabilitado")
+
+    const reasonField = dialog.getByLabelText("Motivo de inhabilitación")
+    await user.click(dialog.getByRole("button", { name: "Guardar vehículo" }))
+    expect(screen.getByText("Describe la falla con al menos 5 caracteres.")).toBeTruthy()
+
+    await user.type(reasonField, "Falla de frenos")
+    await user.click(dialog.getByRole("button", { name: "Guardar vehículo" }))
+    const vehicleRow = screen.getByRole("row", { name: /ABC123/ })
+    expect(within(vehicleRow).getByText("Inhabilitado")).toBeTruthy()
+    expect(within(vehicleRow).getByText("Falla de frenos")).toBeTruthy()
+  })
+
   it("oculta el registro cuando el perfil solo consulta", () => {
     render(<DataProvider><FleetPanel canManage={false} /></DataProvider>)
     expect(screen.queryByRole("button", { name: /registrar/i })).toBeNull()

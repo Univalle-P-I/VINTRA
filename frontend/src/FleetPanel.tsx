@@ -10,7 +10,7 @@ const TONE: Record<VehicleStatusName, "ok" | "info" | "warn" | "danger"> = {
   Disponible: "ok", "En operación": "info", Mantenimiento: "warn", Inhabilitado: "danger",
 }
 const toNumber = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")))
-const blank = { plate: "", type: VEHICLE_TYPES[0] as string, status: "Disponible" as VehicleStatusName, kg: "", yd3: "", active: "Sí" }
+const blank = { plate: "", type: VEHICLE_TYPES[0] as string, status: "Disponible" as VehicleStatusName, kg: "", yd3: "", active: "Sí", reason: "" }
 
 export default function FleetPanel({ canManage = true }: { canManage?: boolean }) {
   const { vehicles, add } = useData()
@@ -39,9 +39,14 @@ export default function FleetPanel({ canManage = true }: { canManage?: boolean }
     else if (vehicles.some((v) => normalizePlate(v.plate) === plate)) next.plate = "La placa ya está registrada."
     if (kg !== null && (!Number.isFinite(kg) || kg <= 0)) next.kg = "Indica una capacidad en kg mayor que cero."
     if (yd3 !== null && (!Number.isFinite(yd3) || yd3 <= 0)) next.yd3 = "Indica una capacidad en yd³ mayor que cero."
+    if (draft.status === "Inhabilitado") {
+      const reasonLength = draft.reason.trim().length
+      if (reasonLength < 5) next.reason = "Describe la falla con al menos 5 caracteres."
+      else if (reasonLength > 500) next.reason = "El motivo admite máximo 500 caracteres."
+    }
     setErrors(next)
     if (Object.keys(next).length) return
-    add.vehicle({ plate, type: draft.type, status: draft.status, capacityKg: kg, capacityYd3: yd3, isActive: draft.active === "Sí" })
+    add.vehicle({ plate, type: draft.type, status: draft.status, capacityKg: kg, capacityYd3: yd3, isActive: draft.active === "Sí", outOfServiceReason: draft.status === "Inhabilitado" ? draft.reason.trim() : null })
     close()
     show(`Vehículo ${plate} registrado.`)
   }
@@ -50,7 +55,7 @@ export default function FleetPanel({ canManage = true }: { canManage?: boolean }
     { header: "Placa", render: (v) => <strong>{v.plate}</strong> },
     { header: "Tipo", render: (v) => v.type },
     { header: "Capacidad", render: (v) => [v.capacityKg !== null && `${v.capacityKg} kg`, v.capacityYd3 !== null && `${v.capacityYd3} yd³`].filter(Boolean).join(" · ") || "Sin dato" },
-    { header: "Estado operativo", render: (v) => <Badge tone={TONE[v.status]}>{v.status}</Badge> },
+    { header: "Estado operativo", render: (v) => <div><Badge tone={TONE[v.status]}>{v.status}</Badge>{v.status === "Inhabilitado" && v.outOfServiceReason && <small className="muted">{v.outOfServiceReason}</small>}</div> },
     { header: "Registro", render: (v) => <Badge tone={v.isActive ? "ok" : "neutral"}>{v.isActive ? "Activo" : "Inactivo"}</Badge> },
   ]
 
@@ -103,6 +108,7 @@ export default function FleetPanel({ canManage = true }: { canManage?: boolean }
             <SelectField label="Estado operativo" value={draft.status} onChange={(v) => setDraft((d) => ({ ...d, status: v as VehicleStatusName }))} required>
               {VEHICLE_STATUSES.map((s) => <option key={s}>{s}</option>)}
             </SelectField>
+            {draft.status === "Inhabilitado" && <Field label="Motivo de inhabilitación" value={draft.reason} onChange={(v) => setDraft((d) => ({ ...d, reason: v }))} error={errors.reason} hint="Describe la falla mecánica u operativa; entre 5 y 500 caracteres." required />}
             <SelectField label="Registro activo" value={draft.active} onChange={(v) => setDraft((d) => ({ ...d, active: v }))} required>
               <option>Sí</option><option>No</option>
             </SelectField>

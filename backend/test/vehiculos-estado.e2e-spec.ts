@@ -94,8 +94,8 @@ describe('Vehículos (e2e, PostgreSQL)', () => {
         vehicleTypeId,
         vehicleStatus: 'AVAILABLE',
         plate: `V${plateSuffix}`,
-        capacityKg: '8500.5',
-        capacityYd3: '16',
+        capacityKg: 8500.5,
+        capacityYd3: 16,
         isActive,
       })
       .expect(201);

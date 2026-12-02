@@ -154,4 +154,37 @@ describe('VehiculosController', () => {
     ).rejects.toThrow(BadRequestException);
     expect(serviceMock.actualizar).not.toHaveBeenCalled();
   });
+
+  it('expone el motivo y la no asignabilidad de un vehículo inhabilitado', async () => {
+    const now = new Date('2026-11-21T00:00:00.000Z');
+    serviceMock.actualizarEstado.mockResolvedValue({
+      id: 'v1',
+      tipoVehiculo: { id: 't1' },
+      estado: EstadoVehiculo.FUERA_DE_SERVICIO,
+      placa: 'ABC123',
+      capacidadKg: '5000',
+      capacidadYd3: '12',
+      activo: true,
+      creadoEn: now,
+      actualizadoEn: now,
+      esAsignable: false,
+      motivoInhabilitacion: 'Falla del sistema de frenos',
+    });
+
+    await expect(
+      controller.actualizarEstado(
+        'v1',
+        {
+          vehicleStatus: EstadoVehiculo.FUERA_DE_SERVICIO,
+          reason: 'Falla del sistema de frenos',
+        },
+        actor,
+        '127.0.0.1',
+      ),
+    ).resolves.toMatchObject({
+      vehicleStatus: 'OUT_OF_SERVICE',
+      isAssignable: false,
+      outOfServiceReason: 'Falla del sistema de frenos',
+    });
+  });
 });

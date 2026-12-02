@@ -248,7 +248,7 @@ export class VehiculosService {
         throw new BadRequestException({
           code: 'FAILURE_REASON_REQUIRED',
           message:
-            'Para registrar un vehículo inhabilitado (out_of_service) debe indicar un motivo descriptivo (mínimo 5 caracteres).',
+            'Para registrar un vehículo inhabilitado (OUT_OF_SERVICE) debe indicar un motivo descriptivo (mínimo 5 caracteres).',
         });
       }
     }
@@ -275,8 +275,8 @@ export class VehiculosService {
                 ? trimmedReason
                 : null,
             placa: dto.plate,
-            capacidadKg: dto.capacityKg,
-            capacidadYd3: dto.capacityYd3,
+            capacidadKg: String(dto.capacityKg),
+            capacidadYd3: String(dto.capacityYd3),
             activo: dto.isActive ?? true,
           }),
         );
@@ -369,9 +369,11 @@ export class VehiculosService {
         }
 
         if (dto.plate !== undefined) vehicle.placa = dto.plate;
-        if (dto.capacityKg !== undefined) vehicle.capacidadKg = dto.capacityKg;
+        if (dto.capacityKg !== undefined) {
+          vehicle.capacidadKg = String(dto.capacityKg);
+        }
         if (dto.capacityYd3 !== undefined) {
-          vehicle.capacidadYd3 = dto.capacityYd3;
+          vehicle.capacidadYd3 = String(dto.capacityYd3);
         }
         if (dto.isActive !== undefined) vehicle.activo = dto.isActive;
         vehicle.actualizadoEn = new Date();

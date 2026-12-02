@@ -35,9 +35,10 @@ aprobación operativa corresponde a Producto/Operaciones.
   [#79](https://github.com/Univalle-P-I/VINTRA/issues/79),
   [#93](https://github.com/Univalle-P-I/VINTRA/issues/93) y
   [#83](https://github.com/Univalle-P-I/VINTRA/issues/83) son los validadores
-  de implementación/decisión asociados. #75, #83 y #93 siguen abiertos. #76
-  está cerrado, pero OpenAPI sigue marcando la disponibilidad como pendiente y
-  el contrato solo cubre ventanas de conductor, no de cada integrante.
+  de implementación/decisión asociados. #83 y #93 siguen abiertos. #75 está
+  cerrado con sus criterios de aceptación marcados como completos; #76 está
+  cerrado, pero OpenAPI sigue marcando la disponibilidad como pendiente y el
+  contrato solo cubre ventanas de conductor, no de cada integrante.
   #79 está cerrado y cubre existencia/relación padre, pero no decide el efecto
   de desactivar una ruta al asignar.
 
@@ -54,7 +55,7 @@ inventar esos límites.
 
 | Regla | Fuente disponible | Responsable/validador | Ejemplo válido para validar | Ejemplo inválido para validar | Pendiente de decisión funcional |
 | --- | --- | --- | --- | --- | --- |
-| Estado de vehículo | HU3 y #75; enum `vehicle_status` de `007_create_vehicle.sql`; transición en `estado-vehiculo.rules.ts`. | C2/Flota confirma los estados operativos en #75; el código `isVehicleAssignable` y `assertValidStatusTransition` aplica la regla y su suite prueba transiciones. #75 sigue abierto y contiene una solicitud de aclaración sobre estados. | Vehículo activo en `AVAILABLE` se ofrece como asignable. | Vehículo `OUT_OF_SERVICE` o `MAINTENANCE` se rechaza para una asignación nueva. | C2 debe ratificar catálogo/transiciones y confirmar tratamiento de asignaciones existentes al cambiar estado; registrar la decisión en #75. |
+| Estado de vehículo | HU3, #75 cerrado con los criterios de aceptación completos, enum `vehicle_status` de `007_create_vehicle.sql` y matriz publicada en OpenAPI y `backend/src/vehiculos/README.md`. | La matriz del módulo `estado-vehiculo.rules.ts` define las transiciones; `isVehicleAssignable` bloquea estados distintos de `AVAILABLE` y vehículos inactivos. Las pruebas unitarias verifican transiciones permitidas y rechazadas. La decisión de VIN-023 queda registrada en #75 y su contrato técnico en OpenAPI. | Vehículo activo en `AVAILABLE` se ofrece como asignable. | Vehículo `OUT_OF_SERVICE` o `MAINTENANCE` se rechaza para una asignación nueva; `OUT_OF_SERVICE` solo puede volver a `MAINTENANCE`. | VIN-023 no tiene decisión funcional pendiente en el repositorio. El efecto de inactivar una ruta y el impacto sobre asignaciones ya existentes no forman parte de esta matriz y deben tratarse en sus respectivos tickets. |
 | Estado y disponibilidad del personal | HU5/HU6, #76, migraciones `014`–`016` y schema `Availability` de OpenAPI. | El contrato define ventanas ISO con inicio inclusivo/fin exclusivo sin solapamiento para conductor, pero endpoint y persistencia siguen `pending`. No existe en v1 una disponibilidad por recolector/cuadrilla. C3/Personal y C4/QA son responsables de validar #76/B-16. | Conductor con ventana `isAvailable=true` que cubre el intervalo completo de la asignación. | Conductor con `isAvailable=false` o sin ventana que cubra la asignación. | Resolver la discrepancia de #76: la HU habla de todo el personal y cuadrillas; v1 solo modela conductor. No afirmar que se valida disponibilidad individual de recolectores hasta ampliar contrato/datos o ajustar HU5/HU6. |
 | Estado de ruta y programación | HU7–HU9, #79 y schemas `Microroute`/`Schedule` con `isActive` en OpenAPI. | C2/Rutas valida existencia, relación padre e integridad de barrios conforme a #79; C1/Asignaciones valida que el `microrouteScheduleId` exista. No hay regla contractual que diga si `isActive=false` bloquea asignación. | Microruta existente con programación semanal existente. | Microruta inexistente o sin padre válido. | Producto/Operaciones y C2 deben decidir si una microruta/programación inactiva bloquea nuevas asignaciones y el efecto sobre las existentes. #79 no lo resuelve. |
 | Conflictos de horario | HU10, OpenAPI (POST `/assignments`, estado `pending`), #93 y tabla `assignment`. | C1/Asignaciones aplica validación transaccional y `409`; C4/QA prueba los casos en #93. OpenAPI/dashboard especifica intervalos que se solapan para mismo vehículo o cuadrilla derivada; HU10/#93 incluyen también conductor. | Dos asignaciones del mismo recurso en horarios adyacentes, si se ratifica rango `[inicio, fin)`, no se cruzan. | Dos asignaciones activas del mismo vehículo, conductor o cuadrilla derivada con intervalo solapado: rechazar. | #93 debe formalizar estados que ocupan recurso, intervalo adyacente y escrituras concurrentes. No tratar la columna `crewId` como entrada: OpenAPI deriva cuadrilla del conductor. |
@@ -84,15 +85,16 @@ Completar antes de cerrar #58:
 
 | Decisión | Responsable | Resultado | Fecha |
 | --- | --- | --- | --- |
-| Catálogo/transiciones de vehículo y efecto de inactivar ruta | C2/Flota + C2/Rutas; registrar en #75/#79 | #75 pide aclaración; #79 no define estado al despachar | Pendiente |
+| Catálogo/transiciones de vehículo | C2/Flota; #75 | #75 cerrado con criterios completos; matriz publicada en OpenAPI y en la documentación del módulo. | Aceptada en VIN-023 |
+| Efecto de inactivar ruta al asignar | C2/Rutas; #79 | No definido por VIN-023 ni por la matriz de estados de vehículo. | Pendiente |
 | Disponibilidad de recolectores y cuadrilla, además del conductor | C3/Personal + Producto; resolver contrato #66 y evidencia de #76 | OpenAPI solo define ventanas de conductor; endpoint y persistencia están `pending` | Pendiente |
 | Conflicto por vehículo/conductor/cuadrilla, ventanas y estado de asignación | C1/Asignaciones + C4/QA; registrar en #93 | OpenAPI define conflicto transaccional; #93 está abierto y HU10 incluye conductor | Pendiente formalizar casos y evidencia en #93 |
 | Fuente de habilitación conductor–vehículo y automatización o revisión manual | Producto/Operaciones + C3/Personal; registrar en #93 y HU10 | No hay dato de habilitación en el esquema descrito; no automatizar sin fuente | Pendiente |
 | Contradicción de selección de cuadrilla y mínimo/roles de composición | C1/Asignaciones + C3/Personal; ajustar HU10 y, si hace falta, HU5/HU6 | OpenAPI deriva cuadrilla del conductor y no define mínimos/roles | Pendiente de alinear HU10; mínimos solo si Operaciones los requiere |
 | Regla operativa del segundo recorrido (cuándo, jornada y conflicto) | Producto/Operaciones + C1/Asignaciones + C4/QA; decisión y fuente en #83 | HU11 acredita alcance; #83 sigue abierto sin decisión/fuente adjunta | Pendiente |
 
-Tras esas decisiones, actualizar este documento y los criterios oficiales de
-HU10/HU11/HU12. Adjuntar en #58 las decisiones enlazadas a #75/#76/#79/#83/#93,
-identificar validador funcional y técnico para cada fila, y marcar los
-criterios solo con evidencia verificable. Los casos de API se implementan y
-prueban en los issues técnicos enlazados; #58 no sustituye su CI.
+Tras las decisiones pendientes, actualizar este documento y los criterios
+oficiales de HU10/HU11/HU12. Adjuntar en #58 las decisiones enlazadas a los
+issues #76, #79, #83 y #93, identificar validador funcional y técnico para cada fila, y
+marcar los criterios solo con evidencia verificable. Los casos de API se
+implementan y prueban en los issues técnicos enlazados; #58 no sustituye su CI.

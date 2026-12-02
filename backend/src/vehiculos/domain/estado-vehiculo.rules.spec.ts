@@ -59,6 +59,48 @@ describe('estado-vehiculo.rules', () => {
   });
 
   describe('assertValidStatusTransition', () => {
+    it('aplica exactamente la matriz de transiciones documentada', () => {
+      const expectedTransitions: Record<
+        EstadoVehiculo,
+        readonly EstadoVehiculo[]
+      > = {
+        [EstadoVehiculo.DISPONIBLE]: [
+          EstadoVehiculo.EN_SERVICIO,
+          EstadoVehiculo.MANTENIMIENTO,
+          EstadoVehiculo.FUERA_DE_SERVICIO,
+        ],
+        [EstadoVehiculo.EN_SERVICIO]: [
+          EstadoVehiculo.DISPONIBLE,
+          EstadoVehiculo.MANTENIMIENTO,
+          EstadoVehiculo.FUERA_DE_SERVICIO,
+        ],
+        [EstadoVehiculo.MANTENIMIENTO]: [
+          EstadoVehiculo.DISPONIBLE,
+          EstadoVehiculo.FUERA_DE_SERVICIO,
+        ],
+        [EstadoVehiculo.FUERA_DE_SERVICIO]: [
+          EstadoVehiculo.MANTENIMIENTO,
+        ],
+      };
+
+      for (const currentStatus of Object.values(EstadoVehiculo)) {
+        for (const targetStatus of Object.values(EstadoVehiculo)) {
+          const transition = () =>
+            assertValidStatusTransition({
+              currentStatus,
+              targetStatus,
+              reason: 'Falla del sistema de frenos',
+            });
+
+          if (expectedTransitions[currentStatus].includes(targetStatus)) {
+            expect(transition).not.toThrow();
+          } else {
+            expect(transition).toThrow(ConflictException);
+          }
+        }
+      }
+    });
+
     it('permite transiciones operativas vÃ¡lidas', () => {
       expect(() =>
         assertValidStatusTransition({
