@@ -1762,9 +1762,10 @@ paths:
       x-vintra-roles: [ADMIN, OP]
       summary: Get driver availability (contracted)
       description: |
-        Returns the availability windows defined by the Availability schema.
-        The implementation PR must add persistence for staff availability;
-        route schedules are not reused for this purpose.
+        Returns full availability windows overlapping [from, to). The range
+        must have from earlier than to. A driver is available for an assignment
+        only when an isAvailable=true window covers the entire assignment
+        interval. Route schedules are not used for staff availability.
       x-vintra-implementation-status: pending
       parameters:
         - name: from
@@ -1801,7 +1802,11 @@ paths:
       operationId: replaceDriverAvailability
       x-vintra-roles: [ADMIN, OP]
       summary: Replace driver availability (contracted)
-      description: Replaces all availability windows in the requested range. The implementation PR adds the required persistence migration.
+      description: |
+        Replaces all availability windows in [from, to). The range must have
+        from earlier than to and every submitted window must be contained in
+        it. Existing windows crossing a boundary are preserved outside the
+        requested range.
       x-vintra-implementation-status: pending
       parameters:
         - name: from
@@ -1840,6 +1845,104 @@ paths:
 
         '500':
           $ref: '#/components/responses/ApiError'
+
+  /api/v1/crew-members/{crewMemberId}/availability:
+    parameters:
+      - name: crewMemberId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Personal]
+      operationId: getCrewMemberAvailability
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get crew-member availability (contracted)
+      description: |
+        Returns full availability windows overlapping [from, to). The range
+        must have from earlier than to. A crew member is available for an
+        assignment only when an isAvailable=true window covers the entire
+        assignment interval.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Availability intervals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMemberAvailability'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    put:
+      tags: [Personal]
+      operationId: replaceCrewMemberAvailability
+      x-vintra-roles: [ADMIN, OP]
+      summary: Replace crew-member availability (contracted)
+      description: |
+        Replaces all availability windows in [from, to). The range must have
+        from earlier than to and every submitted window must be contained in
+        it. Existing windows crossing a boundary are preserved outside the
+        requested range.
+      x-vintra-implementation-status: pending
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrewMemberAvailability'
+      responses:
+        '200':
+          description: Availability windows replaced for the requested range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMemberAvailability'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+
   /api/v1/assignments:
     get:
       tags: [Assignments]
@@ -1911,7 +2014,11 @@ paths:
         or microrouteId in their place. The response derives crew display data
         from the selected driver's current crew. Validate resource conflicts
         transactionally and return 409 when the request conflicts with current
-        state.
+        state. Before creation, verify that an isAvailable=true window covers
+        the entire assignment interval for the driver and every active member
+        of the driver's derived crew. If there are no active members, check
+        only the driver; missing availability for any required person returns
+        409.
       x-vintra-implementation-status: pending
       requestBody:
         required: true
@@ -3186,7 +3293,7 @@ components:
 
     Availability:
       type: object
-      description: Normative v1 staff-availability representation. The implementation must add storage because current DDL has no staff-availability table.
+      description: Availability windows for a driver.
       required: [driverId, windows]
       properties:
         driverId:
@@ -3201,11 +3308,36 @@ components:
               startAt:
                 type: string
                 format: date-time
-                description: Inclusive instant; must be earlier than endAt.
+                description: Inclusive interval start, contained in the requested range.
               endAt:
                 type: string
                 format: date-time
-                description: Exclusive instant; intervals for one driver may not overlap.
+                description: Exclusive interval end; driver windows must not overlap.
+              isAvailable:
+                type: boolean
+
+    CrewMemberAvailability:
+      type: object
+      description: Availability windows for a crew member.
+      required: [crewMemberId, windows]
+      properties:
+        crewMemberId:
+          type: string
+          format: uuid
+        windows:
+          type: array
+          items:
+            type: object
+            required: [startAt, endAt, isAvailable]
+            properties:
+              startAt:
+                type: string
+                format: date-time
+                description: Inclusive interval start, contained in the requested range.
+              endAt:
+                type: string
+                format: date-time
+                description: Exclusive interval end; crew-member windows must not overlap.
               isAvailable:
                 type: boolean
 
