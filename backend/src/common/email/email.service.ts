@@ -32,4 +32,23 @@ export class EmailService {
     });
   }
 
+  async sendEmail(options: SendEmailOptions): Promise<void> {
+    if (!this.configured) {
+      throw new ServiceUnavailableException('El servicio de correo no está configurado.');
+    }
+
+    try {
+      await this.transporter.sendMail({
+        from: this.from,
+        ...options,
+      });
+    } catch (error) {
+      this.logger.error(
+        'No fue posible enviar el correo solicitado.',
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw new ServiceUnavailableException('No fue posible enviar el correo.');
+    }
+  }
+
 }

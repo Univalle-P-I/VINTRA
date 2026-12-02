@@ -11,9 +11,11 @@ import { PasswordResetToken } from './entities/pwd-reset.entity';
 import { Profile } from '../profiles/entities/profile.entity';
 import { EmailValidationToken } from './entities/email-validation-token.entity';
 import { EmailValidationService } from './services/email-validation.service';
+import { EmailModule } from '../common/email/email.module';
 
 @Module({
   imports: [
+    EmailModule,
     TypeOrmModule.forFeature([
   UserAccount,
   Profile,
