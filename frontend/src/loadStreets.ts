@@ -3,7 +3,7 @@ import type { OverpassResponse } from "./streets"
 
 const CACHE_KEY = "vintra.streets.v1"
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
-const STATIC_URL = "/data/buenaventura-streets.json"
+const STATIC_URL = `${import.meta.env.BASE_URL}data/buenaventura-streets.json`
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 
 const isStreets = (x: unknown): x is OverpassResponse =>

@@ -97,9 +97,11 @@ export default function LoginPage({
               <span>Usuario o correo</span>
               <input
                 aria-invalid={emailInvalid || undefined}
+                aria-describedby={emailInvalid ? "login-error" : undefined}
                 autoComplete="username"
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="usuario.ejemplo@example.org"
+                required
                 type="text"
                 value={email}
               />
@@ -110,10 +112,12 @@ export default function LoginPage({
               <span className="login-password">
                 <input
                   aria-invalid={passwordInvalid || undefined}
+                  aria-describedby={passwordInvalid ? "login-error" : undefined}
                   autoComplete="current-password"
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="Ingresa tu contraseña"
                   type={showPassword ? "text" : "password"}
+                  required
                   value={password}
                 />
                 <button
@@ -128,7 +132,7 @@ export default function LoginPage({
             </label>
 
             {message && (
-              <p className="login-message" role="alert">
+              <p className="login-message" id="login-error" role="alert">
                 {message}
               </p>
             )}

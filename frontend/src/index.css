@@ -1,58 +1,7 @@
-@import "tailwindcss";
-
-@font-face {
-  font-family: "Inter:Bold";
-  font-style: normal;
-  font-weight: 700;
-  src: url("https://static.figma.com/font/Inter_1") format("woff2");
-}
-
-@font-face {
-  font-family: "Inter:Regular";
-  font-style: normal;
-  font-weight: 400;
-  src: url("https://static.figma.com/font/Inter_1") format("woff2");
-}
-
-@font-face {
-  font-family: "Inter:Semi Bold";
-  font-style: normal;
-  font-weight: 600;
-  src: url("https://static.figma.com/font/Inter_1") format("woff2");
-}
-
-@font-face {
-  font-family: "Noto Sans Math:Regular";
-  font-style: normal;
-  font-weight: 400;
-  src: url("https://static.figma.com/font/NotoSansMath-Regular_1") format("woff2");
-}
-
-@font-face {
-  font-family: "Noto Sans Symbols2:Regular";
-  font-style: normal;
-  font-weight: 400;
-  src: url("https://static.figma.com/font/NotoSansSymbols2-Regular_5") format("woff2");
-}
-
-@font-face {
-  font-family: "Noto Sans Symbols:Regular";
-  font-style: normal;
-  font-weight: 400;
-  src: url("https://static.figma.com/font/NotoSansSymbols-VF_2") format("woff2");
-}
-
-@font-face {
-  font-family: "Noto Sans:Regular";
-  font-style: normal;
-  font-weight: 400;
-  src: url("https://static.figma.com/font/NotoSans-VF_3") format("woff2");
-}
-
 :root {
   color: #27332d;
   background: #f4f5f4;
-  font-family: "Inter:Regular", Arial, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-synthesis: none;
 }
 

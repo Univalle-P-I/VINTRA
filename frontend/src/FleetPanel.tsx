@@ -37,8 +37,8 @@ export default function FleetPanel({ canManage = true }: { canManage?: boolean }
     const kg = toNumber(draft.kg), yd3 = toNumber(draft.yd3)
     if (!plate) next.plate = "Escribe la placa del vehículo."
     else if (vehicles.some((v) => normalizePlate(v.plate) === plate)) next.plate = "La placa ya está registrada."
-    if (kg !== null && (Number.isNaN(kg) || kg <= 0)) next.kg = "Indica una capacidad en kg mayor que cero."
-    if (yd3 !== null && (Number.isNaN(yd3) || yd3 <= 0)) next.yd3 = "Indica una capacidad en yd³ mayor que cero."
+    if (kg !== null && (!Number.isFinite(kg) || kg <= 0)) next.kg = "Indica una capacidad en kg mayor que cero."
+    if (yd3 !== null && (!Number.isFinite(yd3) || yd3 <= 0)) next.yd3 = "Indica una capacidad en yd³ mayor que cero."
     setErrors(next)
     if (Object.keys(next).length) return
     add.vehicle({ plate, type: draft.type, status: draft.status, capacityKg: kg, capacityYd3: yd3, isActive: draft.active === "Sí" })
@@ -94,16 +94,16 @@ export default function FleetPanel({ canManage = true }: { canManage?: boolean }
       <Modal title="Registrar vehículo" onClose={close}>
         <form noValidate onSubmit={save}>
           <div className="form-grid">
-            <Field label="Placa" value={draft.plate} onChange={(v) => setDraft((d) => ({ ...d, plate: v }))} error={errors.plate} hint="Se guarda en mayúsculas y sin espacios." />
-            <SelectField label="Tipo de vehículo" value={draft.type} onChange={(v) => setDraft((d) => ({ ...d, type: v }))}>
+            <Field label="Placa" value={draft.plate} onChange={(v) => setDraft((d) => ({ ...d, plate: v }))} error={errors.plate} hint="Se guarda en mayúsculas y sin espacios." required />
+            <SelectField label="Tipo de vehículo" value={draft.type} onChange={(v) => setDraft((d) => ({ ...d, type: v }))} required>
               {VEHICLE_TYPES.map((t) => <option key={t}>{t}</option>)}
             </SelectField>
             <Field label="Capacidad (kg)" inputMode="decimal" value={draft.kg} onChange={(v) => setDraft((d) => ({ ...d, kg: v }))} error={errors.kg} />
             <Field label="Capacidad (yd³)" inputMode="decimal" value={draft.yd3} onChange={(v) => setDraft((d) => ({ ...d, yd3: v }))} error={errors.yd3} />
-            <SelectField label="Estado operativo" value={draft.status} onChange={(v) => setDraft((d) => ({ ...d, status: v as VehicleStatusName }))}>
+            <SelectField label="Estado operativo" value={draft.status} onChange={(v) => setDraft((d) => ({ ...d, status: v as VehicleStatusName }))} required>
               {VEHICLE_STATUSES.map((s) => <option key={s}>{s}</option>)}
             </SelectField>
-            <SelectField label="Registro activo" value={draft.active} onChange={(v) => setDraft((d) => ({ ...d, active: v }))}>
+            <SelectField label="Registro activo" value={draft.active} onChange={(v) => setDraft((d) => ({ ...d, active: v }))} required>
               <option>Sí</option><option>No</option>
             </SelectField>
           </div>

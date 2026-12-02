@@ -11,6 +11,12 @@ cd VINTRA
 
 Configura `user.name` y `user.email` una sola vez si Git aún no conoce tu identidad.
 
+## Estrategia de ramas
+
+- `main` conserva la versión estable destinada a producción.
+- `develop` integra el trabajo en curso y se promueve a `main` mediante Pull Request.
+- Las ramas `feat/`, `fix/`, `docs/` o `task/` nacen de `develop` y regresan a ella mediante Pull Request.
+
 ## Flujo de trabajo
 
 1. Actualiza `develop` y crea una rama de trabajo desde esa base.
@@ -44,11 +50,19 @@ Desde `backend/`, con Node.js y npm disponibles:
 npm ci
 npm run lint
 npm test -- --runInBand
+if (-not (Test-Path ..\.env.e2e)) { Copy-Item ..\e2e.env.example ..\.env.e2e }
+npm run test:e2e:prepare
 npm run test:e2e -- --runInBand
 npm run build
 ```
 
-El backend usa NestJS y estos scripts están definidos en `backend/package.json`. El workflow reutilizable `backend.yml` ejecuta lint, pruebas unitarias con cobertura, pruebas e2e con PostgreSQL y compilación. Ejecuta únicamente validaciones pertinentes al cambio y copia sus resultados en el PR. Para documentación/configuración, revisa también `git diff --check` y Markdown lint.
+El backend usa NestJS y estos scripts están definidos en `backend/package.json`.
+Configura `.env.e2e` para apuntar a una base PostGIS vacía llamada `vintra_test`;
+los scripts E2E rechazan otro nombre para proteger la base de desarrollo. El
+workflow reutilizable `backend.yml` ejecuta lint, pruebas unitarias con
+cobertura, pruebas e2e con PostgreSQL y compilación. Ejecuta únicamente
+validaciones pertinentes al cambio y copia sus resultados en el PR. Para
+documentación/configuración, revisa también `git diff --check` y Markdown lint.
 
 ## Pull Request y evidencia
 
@@ -58,6 +72,15 @@ El backend usa NestJS y estos scripts están definidos en `backend/package.json`
 - Adjunta captura para cambios visuales. Para backend, datos o CI, usa resultados/logs sanitizados; para documentación, el diff revisado es evidencia suficiente.
 - Solicita revisión a alguien distinto del autor. No fusiones con checks fallidos o criterios pendientes.
 
+## Revisión y aprobación
+
+- Se requiere al menos una aprobación antes de integrar un PR hacia `develop` o `main`.
+- Si se agregan commits después de una aprobación, solicita una nueva revisión.
+- Mantén el identificador y el enlace de la tarjeta de Trello durante todo el desarrollo.
+- Atiende los defectos y problemas de integración antes del merge; acuerda las mejoras menores pendientes con el equipo.
+- No elimines la rama ni uses force-push mientras su PR siga abierto.
+- Marca la tarea como terminada después de la aprobación, la integración y la validación de sus criterios.
+
 ## Automatizaciones disponibles
 
-El workflow `ci.yml` verifica espacios en blanco, lint de Markdown, enlaces del README y llama a los workflows reutilizables de backend y frontend. Verifica el estado de cada job en el PR: que el workflow exista no demuestra por sí solo que el backend se haya compilado o probado.
+El workflow `ci.yml` verifica espacios en blanco, lint de Markdown, enlaces del README y llama a los workflows reutilizables de backend y frontend en PR hacia `develop` y `main`. Verifica el estado de cada job en el PR: que el workflow exista no demuestra por sí solo que el backend se haya compilado o probado.

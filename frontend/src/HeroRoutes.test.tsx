@@ -1,4 +1,4 @@
-import { render, waitFor } from "@testing-library/react"
+import { act, render, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import HeroRoutes from "./HeroRoutes"
 
@@ -13,17 +13,27 @@ describe("HeroRoutes", () => {
   })
 
   it("los camiones salen solos hacia un punto y lo marcan como destino", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    const frames: FrameRequestCallback[] = []
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback)
+      return frames.length
+    })
     const { container } = render(<HeroRoutes />)
 
-    await waitFor(() => expect(container.querySelector(".sim-route")).not.toBeNull(), { timeout: 4000 })
+    const frame = frames.shift()
+    expect(frame).toBeDefined()
+    act(() => frame?.(performance.now() + 2000))
+    await waitFor(() => expect(container.querySelector(".sim-route")).not.toBeNull())
     expect(container.querySelector(".sim-node.is-target")).not.toBeNull()
   })
 
-  it("con movimiento reducido los camiones no se mueven", async () => {
+  it("con movimiento reducido los camiones no se mueven", () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduce"), addEventListener() {}, removeEventListener() {} }))
+    const requestFrame = vi.spyOn(window, "requestAnimationFrame")
     const { container } = render(<HeroRoutes />)
 
-    await new Promise((r) => setTimeout(r, 2200))
+    expect(requestFrame).not.toHaveBeenCalled()
     expect(container.querySelector(".sim-route")).toBeNull()
   })
 })

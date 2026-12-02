@@ -60,7 +60,11 @@ export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaven
     add(layers.micro, data.microroutes, "Microrruta", (i) => ({ color: PALETTE[i % PALETTE.length], weight: 4 }))
     data.positions.forEach((p) => {
       const m = L.circleMarker([p.lat, p.lng], { color: "#fff", fillColor: "#a3262a", fillOpacity: 1, radius: 8, weight: 2 })
-      m.on("click", () => setSelected({ kind: "Posición registrada", name: `Microrruta ${p.microrouteId}`, extra: new Date(p.createdAt).toLocaleString("es-CO") }))
+      m.on("click", () => setSelected({
+        kind: "Posición de una asignación",
+        name: p.vehiclePlate ? `Vehículo ${p.vehiclePlate}` : `Asignación ${p.assignmentId}`,
+        extra: [p.microrouteName, new Date(p.recordedAt).toLocaleString("es-CO")].filter(Boolean).join(" · "),
+      }))
       m.addTo(layers.pos)
       bounds.extend([p.lat, p.lng])
     })
@@ -105,7 +109,7 @@ export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaven
             <ul>
               <li>Geometría de macrorrutas y microrrutas</li>
               <li>Geometría de barrios y su orden de visita</li>
-              <li>Posiciones registradas por microrruta</li>
+              <li>Posiciones registradas durante asignaciones</li>
             </ul>
           </div>
         )}

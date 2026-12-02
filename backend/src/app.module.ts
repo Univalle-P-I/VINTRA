@@ -1,11 +1,23 @@
-
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { HealthController } from './health.controller';
+import { HealthController } from './health/health.controller';
+import { AuthModule } from './auth/auth.module';
+import { ProfileModule } from './profiles/profile.module';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
+import { CuadrillasModule } from './cuadrillas/cuadrillas.module';
+import { PersonalModule } from './personal/personal.module';
+import { RutasModule } from './rutas/rutas.module';
+import { UsersModule } from './users/users.module';
+import { VehiculosModule } from './vehiculos/vehiculos.module';
+import { SeguimientoModule } from './seguimiento/seguimiento.module';
+import { ApiExceptionFilter } from './common/filters/api-exception.filter';
+import { createApiValidationPipe } from './common/pipes/api-validation.pipe';
 
 export function createDatabaseOptions(
   config: ConfigService,
@@ -28,13 +40,27 @@ export function createDatabaseOptions(
       isGlobal: true,
       envFilePath: '../.env',
     }),
+    AuthModule,
+    UsersModule,
+    ProfileModule,
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: createDatabaseOptions,
     }),
+    PersonalModule,
+    CuadrillasModule,
+    RutasModule,
+    VehiculosModule,
+    SeguimientoModule,
   ],
   controllers: [AppController, HealthController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    { provide: APP_FILTER, useClass: ApiExceptionFilter },
+    { provide: APP_PIPE, useFactory: createApiValidationPipe },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
 })
 export class AppModule {}

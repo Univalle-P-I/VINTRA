@@ -2,13 +2,14 @@ import { useState } from "react"
 import { Badge, Button, EmptyState, Figure, PageHeading, Section } from "./ui"
 import { useData } from "./store-context"
 import { findConflicts } from "./conflicts"
+import { localDateKey } from "./domain"
 import type { Role } from "./domain"
 import type { ScreenId } from "./navigation"
 import ConnectionStatus from "./ConnectionStatus"
 
 export default function OverviewPanel({ role, onNavigate }: { role: Role; onNavigate: (id: ScreenId) => void }) {
   const { vehicles, people, crews, microroutes, schedules, assignments } = useData()
-  const [today] = useState(() => new Date().toISOString().slice(0, 10))
+  const [today] = useState(() => localDateKey())
   const conflicts = findConflicts(assignments).size
   const down = vehicles.filter((v) => v.status === "Mantenimiento" || v.status === "Inhabilitado").length
   const noSchedule = microroutes.filter((m) => !schedules.some((s) => s.microrouteId === m.id)).length

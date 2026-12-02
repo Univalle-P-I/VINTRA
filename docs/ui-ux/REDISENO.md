@@ -18,7 +18,7 @@ Resumen de lo implementado en el frontend y de lo que depende del backend.
 | Administrador | Resumen, operación, flota, personal, rutas, mapa | Todo |
 | Jefe de operaciones | Los mismos módulos | Solo operación (flota, personal y rutas en consulta) |
 | Conductor | Mi recorrido | — |
-| Ciudadano | Rutas y horarios | **Próximamente** (deshabilitado en el login) |
+| Ciudadano | Sin operaciones públicas de negocio en v1 | **Deshabilitado**; las rutas protegidas no se habilitan como anónimas |
 
 > La autenticación no existe todavía: el perfil elegido en el login solo simula qué parte de la interfaz se muestra. Los permisos reales deben definirse en el backend.
 
@@ -27,12 +27,16 @@ Resumen de lo implementado en el frontend y de lo que depende del backend.
 | Módulo | Entidades de referencia |
 | --- | --- |
 | Flota | `vehicle`, `vehicle_status`, `vehicle_type` (estado operativo e `is_active` son campos distintos) |
-| Personal | `profile`, `user_account`, `user_role`, `crew`, `crew_member` |
+| Personal | `profile`, `user_account`, `user_role`, `user_data`, `crew`, `crew_member` |
 | Rutas | `macroroute`, `microroute`, `schedule`, `microroute_schedule` |
-| Operación | `assignment` (cuadrilla + microrruta + vehículo); detecta cruces de horario |
-| Mapa | `macroroute.geom`, `microroute.geom`, `vehicle_position` (por microrruta, no por vehículo) |
+| Operación | `assignment` usa conductor, `microrouteScheduleId`, vehículo y rango horario según OpenAPI v1; la cuadrilla se deriva del conductor y los conflictos de recursos devuelven `409` |
+| Mapa | `macroroute.geom`, `microroute.geom`, `btura_neighborhood.geom`, `vehicle_position` (vinculada a `assignment`) |
 
 Los datos viven en memoria de la sesión (`src/store.tsx`) hasta que existan endpoints. Los catálogos de estado y tipo de vehículo están aislados en `src/domain.ts` y deben sustituirse por la consulta real.
+
+Las asignaciones nuevas se rechazan si reutilizan una cuadrilla o un vehículo en un intervalo que se solapa con una asignación existente. Los intervalos consecutivos sí se permiten.
+
+El mapeo de esta interfaz toma como referencia `docs/DATABASE_DESIGN.md` para persistencia y [OpenAPI v1](../openapi.yaml) para requests, responses, errores y permisos. El diagrama de Lucid puede guiar cambios de dominio, pero las pantallas y PRs se ajustan al contrato integrado; cualquier cambio incompatible exige una versión nueva.
 
 ## Mapa
 
@@ -73,7 +77,8 @@ Solo CSS y un bucle `requestAnimationFrame` en la simulación; entre 140 y 520 m
 
 - Endpoints de negocio y autenticación; hoy `/health` es lo único que existe.
 - Geometrías de rutas y barrios, y orden de visita (`microroute_neighborhood`).
-- Posiciones de vehículos. **Confirmar** si `vehicle_position` lleva `microroute_id` (modelo del requerimiento) o `assignment_id` (`DATABASE_DESIGN.md`).
+- Para mostrar vehículo y microrruta junto a una posición, la API debe resolver `vehicle_position.assignment_id` y sus relaciones con `vehicle` y `microroute`.
+- Alinear el contrato de asignación con `scheduled_date`, `started_at`, `ended_at` y los horarios `schedule`/`microroute_schedule`; el diccionario no define una FK directa de `assignment` al horario.
 - Campos `created_by` / `updated_by` en listados.
 - Acciones del conductor (iniciar y finalizar recorrido) y la vista de ciudadano.
 

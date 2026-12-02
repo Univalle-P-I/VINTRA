@@ -1,11 +1,12 @@
 import { FormEvent, useMemo, useState } from "react"
 import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField } from "./ui"
 import type { Column } from "./ui"
+import { localDateKey } from "./domain"
 import type { Assignment } from "./domain"
 import { useData } from "./store-context"
 import { useToast } from "./useToast"
 import MapView from "./MapView"
-import { findConflicts } from "./conflicts"
+import { assignmentConflict, findConflicts } from "./conflicts"
 
 const fmt = (iso: string) => new Date(iso).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })
 const blank = { crew: "", microroute: "", vehicle: "", startAt: "", endAt: "" }
@@ -27,7 +28,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
     (filters.microroute === "Todas" || a.microroute === filters.microroute)
   ), [assignments, filters])
 
-  const [today] = useState(() => new Date().toISOString().slice(0, 10))
+  const [today] = useState(() => localDateKey())
   const canCreate = crews.length > 0 && microroutes.length > 0 && usable.length > 0
   const set = (k: keyof typeof filters) => (v: string) => setFilters((f) => ({ ...f, [k]: v }))
   const close = () => { setOpen(false); setDraft(blank); setErrors({}) }
@@ -44,6 +45,11 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
     else if (draft.startAt && draft.endAt <= draft.startAt) next.endAt = "El fin debe ser posterior al inicio."
     setErrors(next)
     if (Object.keys(next).length) return
+    const conflict = assignmentConflict(draft, assignments)
+    if (conflict) {
+      setErrors({ conflict: `No se puede guardar: ${conflict.toLowerCase()} en el horario seleccionado.` })
+      return
+    }
     add.assignment(draft); close(); show("Asignación guardada.")
   }
 
@@ -85,7 +91,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
         </EmptyState>} />
     </Section>
 
-    <Section title="Seguimiento en el mapa" subtitle="Las posiciones se registran por microrruta, no por vehículo individual.">
+    <Section title="Seguimiento en el mapa" subtitle="Cada posición pertenece a una asignación; la API puede mostrar su vehículo y microrruta asociados.">
       <MapView label="Mapa de seguimiento de Buenaventura" />
     </Section>
 
@@ -93,14 +99,14 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
       <Modal title="Nueva asignación" onClose={close}>
         <form noValidate onSubmit={save}>
           <div className="form-grid">
-            <SelectField label="Cuadrilla" value={draft.crew} onChange={(v) => setDraft((d) => ({ ...d, crew: v }))}><option value="">Seleccionar</option>{crews.map((c) => <option key={c.id}>{c.name}</option>)}</SelectField>
-            <SelectField label="Microrruta" value={draft.microroute} onChange={(v) => setDraft((d) => ({ ...d, microroute: v }))}><option value="">Seleccionar</option>{microroutes.map((m) => <option key={m.id}>{m.name}</option>)}</SelectField>
-            <SelectField label="Vehículo" value={draft.vehicle} onChange={(v) => setDraft((d) => ({ ...d, vehicle: v }))}><option value="">Seleccionar</option>{usable.map((v) => <option key={v.id}>{v.plate}</option>)}</SelectField>
+          <SelectField error={errors.crew} label="Cuadrilla" required value={draft.crew} onChange={(v) => setDraft((d) => ({ ...d, crew: v }))}><option value="">Seleccionar</option>{crews.map((c) => <option key={c.id}>{c.name}</option>)}</SelectField>
+          <SelectField error={errors.microroute} label="Microrruta" required value={draft.microroute} onChange={(v) => setDraft((d) => ({ ...d, microroute: v }))}><option value="">Seleccionar</option>{microroutes.map((m) => <option key={m.id}>{m.name}</option>)}</SelectField>
+          <SelectField error={errors.vehicle} label="Vehículo" required value={draft.vehicle} onChange={(v) => setDraft((d) => ({ ...d, vehicle: v }))}><option value="">Seleccionar</option>{usable.map((v) => <option key={v.id}>{v.plate}</option>)}</SelectField>
             <span />
-            <Field label="Inicio" type="datetime-local" value={draft.startAt} onChange={(v) => setDraft((d) => ({ ...d, startAt: v }))} error={errors.startAt} />
-            <Field label="Fin" type="datetime-local" value={draft.endAt} onChange={(v) => setDraft((d) => ({ ...d, endAt: v }))} error={errors.endAt} />
+          <Field label="Inicio" required type="datetime-local" value={draft.startAt} onChange={(v) => setDraft((d) => ({ ...d, startAt: v }))} error={errors.startAt} />
+          <Field label="Fin" required type="datetime-local" value={draft.endAt} onChange={(v) => setDraft((d) => ({ ...d, endAt: v }))} error={errors.endAt} />
           </div>
-          {(errors.crew || errors.microroute || errors.vehicle) && <p className="form-alert" role="alert" style={{ marginTop: 12 }}>{[errors.crew, errors.microroute, errors.vehicle].filter(Boolean).join(" ")}</p>}
+        {errors.conflict && <p className="form-alert" role="alert" style={{ marginTop: 12 }}>{errors.conflict}</p>}
           <p className="muted" style={{ marginTop: 12 }}>Solo se listan vehículos activos con estado Disponible o En operación.</p>
           <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit">Guardar asignación</Button><Button onClick={close}>Cancelar</Button></div>
         </form>

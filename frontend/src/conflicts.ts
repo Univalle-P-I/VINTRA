@@ -1,6 +1,18 @@
 import type { Assignment } from "./domain"
 
-const overlaps = (a: Assignment, b: Assignment) => a.startAt < b.endAt && b.startAt < a.endAt
+type AssignmentWindow = Pick<Assignment, "startAt" | "endAt">
+const overlaps = (a: AssignmentWindow, b: AssignmentWindow) => a.startAt < b.endAt && b.startAt < a.endAt
+
+/** Valida una nueva asignación contra las existentes, sin requerir un id temporal. */
+export function assignmentConflict(candidate: Omit<Assignment, "id">, existing: Assignment[]) {
+  let conflict: string | undefined
+  for (const assignment of existing) {
+    if (!overlaps(candidate, assignment)) continue
+    if (candidate.vehicle === assignment.vehicle) conflict = "Vehículo repetido"
+    if (candidate.crew === assignment.crew) conflict = "Cuadrilla repetida"
+  }
+  return conflict
+}
 
 /** Una cuadrilla o un vehículo no pueden estar en dos asignaciones a la vez. */
 export function findConflicts(list: Assignment[]) {
@@ -12,4 +24,3 @@ export function findConflicts(list: Assignment[]) {
   }))
   return out
 }
-

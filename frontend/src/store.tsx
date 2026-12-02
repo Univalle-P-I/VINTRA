@@ -34,4 +34,3 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
-

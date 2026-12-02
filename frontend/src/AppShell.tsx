@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { Logo } from "./BrandMark"
 import { Icon } from "./ui"
@@ -18,22 +18,50 @@ export default function AppShell({
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const sidebarRef = useRef<HTMLElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
   const items = navFor(role)
   const current = items.find((i) => i.id === screen)
 
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
+    const focusable = () => Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    ) ?? [])
+    focusable()[0]?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault()
+        setOpen(false)
+        requestAnimationFrame(() => menuButtonRef.current?.focus())
+        return
+      }
+      if (e.key !== "Tab") return
+      const items = focusable()
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (!first || !last) { e.preventDefault(); return }
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
   }, [open])
 
-  const go = (id: ScreenId) => { setOpen(false); onNavigate(id) }
+  const closeDrawer = () => {
+    setOpen(false)
+    requestAnimationFrame(() => menuButtonRef.current?.focus())
+  }
+  const go = (id: ScreenId) => {
+    setOpen(false)
+    onNavigate(id)
+    requestAnimationFrame(() => document.getElementById("contenido")?.focus())
+  }
 
   return (
     <div className="app-shell">
       <a className="skip-link" href="#contenido">Saltar al contenido</a>
-      <aside className="sidebar" data-open={open}>
+      <aside aria-label="Navegación de módulos" aria-modal={open || undefined} className="sidebar" data-open={open} id="nav-drawer" ref={sidebarRef} role={open ? "dialog" : undefined}>
         <div>
           <button aria-label="VINTRA, ir al inicio" className="sidebar-brand" onClick={onHome} type="button">
             <Logo tone="light" />
@@ -55,12 +83,12 @@ export default function AppShell({
           <button className="nav-item" onClick={onLogout} type="button"><Icon name="logout" />Cerrar sesión</button>
         </div>
       </aside>
-      {open && <div aria-hidden="true" className="scrim" onClick={() => setOpen(false)} />}
+      {open && <div aria-hidden="true" className="scrim" onClick={closeDrawer} />}
 
-      <div className="workspace">
+      <div className="workspace" inert={open}>
         <header className="topbar">
           <div className="topbar-left">
-            <button aria-expanded={open} aria-label="Abrir menú" className="button button-quiet menu-button" onClick={() => setOpen((o) => !o)} type="button">
+            <button aria-controls="nav-drawer" aria-expanded={open} aria-label={open ? "Cerrar menú" : "Abrir menú"} className="button button-quiet menu-button" onClick={() => open ? closeDrawer() : setOpen(true)} ref={menuButtonRef} type="button">
               <Icon name="menu" />
             </button>
             <span className="topbar-brand"><Logo size="sm" tone="dark" /></span>

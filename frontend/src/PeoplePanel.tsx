@@ -99,11 +99,11 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
       <Modal title="Registrar persona" onClose={close}>
         <form noValidate onSubmit={savePerson}>
           <div className="form-grid">
-            <Field label="Nombre completo" value={draft.name} onChange={(v) => setDraft((d) => ({ ...d, name: v }))} error={errors.name} />
-            <Field label="Documento" value={draft.document} onChange={(v) => setDraft((d) => ({ ...d, document: v }))} error={errors.document} />
-            <Field label="Teléfono" type="tel" value={draft.phone} onChange={(v) => setDraft((d) => ({ ...d, phone: v }))} />
-            <SelectField label="Rol" value={draft.role} onChange={(v) => setDraft((d) => ({ ...d, role: v as Person["role"] }))}>{ROLES.map((r) => <option key={r}>{r}</option>)}</SelectField>
-            <SelectField label="Estado de la cuenta" value={draft.active} onChange={(v) => setDraft((d) => ({ ...d, active: v }))}><option>Activa</option><option>Inactiva</option></SelectField>
+            <Field autoComplete="name" label="Nombre completo" required value={draft.name} onChange={(v) => setDraft((d) => ({ ...d, name: v }))} error={errors.name} />
+            <Field autoComplete="off" label="Documento" required value={draft.document} onChange={(v) => setDraft((d) => ({ ...d, document: v }))} error={errors.document} />
+            <Field autoComplete="tel" label="Teléfono" type="tel" value={draft.phone} onChange={(v) => setDraft((d) => ({ ...d, phone: v }))} />
+            <SelectField label="Rol" value={draft.role} onChange={(v) => setDraft((d) => ({ ...d, role: v as Person["role"] }))} required>{ROLES.map((r) => <option key={r}>{r}</option>)}</SelectField>
+            <SelectField label="Estado de la cuenta" value={draft.active} onChange={(v) => setDraft((d) => ({ ...d, active: v }))} required><option>Activa</option><option>Inactiva</option></SelectField>
           </div>
           <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit">Registrar persona</Button><Button onClick={close}>Cancelar</Button></div>
         </form>
@@ -112,7 +112,7 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
     {modal === "crew" && (
       <Modal title="Crear cuadrilla" onClose={close}>
         <form noValidate onSubmit={saveCrew}>
-          <Field label="Nombre de la cuadrilla" value={crewName} onChange={setCrewName} error={errors.crew} />
+          <Field label="Nombre de la cuadrilla" value={crewName} onChange={setCrewName} error={errors.crew} required />
           <fieldset style={{ border: 0, margin: "16px 0 0", padding: 0 }}>
             <legend style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>Integrantes</legend>
             {activePeople.map((p) => (

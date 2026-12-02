@@ -47,7 +47,7 @@ export function Button({
 }
 
 export function Field({
-  label, value, onChange, placeholder, type = "text", hint, error, required, inputMode, step,
+  label, value, onChange, placeholder, type = "text", hint, error, required, inputMode, step, autoComplete,
 }: {
   label: string
   value: string
@@ -59,6 +59,7 @@ export function Field({
   required?: boolean
   inputMode?: "numeric" | "decimal" | "text"
   step?: string
+  autoComplete?: string
 }) {
   const id = useId()
   return (
@@ -67,6 +68,7 @@ export function Field({
       <input
         aria-describedby={error ? `${id}-e` : hint ? `${id}-h` : undefined}
         aria-invalid={error ? true : undefined}
+        autoComplete={autoComplete}
         id={id}
         inputMode={inputMode}
         onChange={(event) => onChange(event.target.value)}
@@ -82,13 +84,15 @@ export function Field({
 }
 
 export function SelectField({
-  label, value, onChange, children,
-}: { label: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
+  label, value, onChange, children, required, error,
+}: { label: string; value: string; onChange: (value: string) => void; children: ReactNode; required?: boolean; error?: string }) {
+  const id = useId()
   return (
-    <label className="field">
-      <span>{label}</span>
-      <select onChange={(event) => onChange(event.target.value)} value={value}>{children}</select>
-    </label>
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select aria-describedby={error ? `${id}-e` : undefined} aria-invalid={error ? true : undefined} id={id} onChange={(event) => onChange(event.target.value)} required={required} value={value}>{children}</select>
+      {error && <span className="error-text" id={`${id}-e`}>{error}</span>}
+    </div>
   )
 }
 

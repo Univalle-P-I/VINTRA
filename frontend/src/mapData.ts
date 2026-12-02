@@ -8,10 +8,18 @@ export const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/co
 
 export const emptyCollection: FeatureCollection = { type: "FeatureCollection", features: [] }
 
-/** Posición registrada en `vehicle_position`. No identifica un vehículo: solo una microruta. */
-export type PositionPoint = { id: string; microrouteId: string; lat: number; lng: number; createdAt: string }
+/** `vehicle_position` referencia una asignación; ruta y vehículo se obtienen al resolver esa relación. */
+export type PositionPoint = {
+  id: string
+  assignmentId: string
+  lat: number
+  lng: number
+  recordedAt: string
+  vehiclePlate?: string
+  microrouteName?: string
+}
 
-/** Geometrías que el backend entregará desde macroroute.geom, microroute.geom y barrio.geom. */
+/** Geometrías que la API entrega desde macroroute, microroute y btura_neighborhood. */
 export type MapData = {
   macroroutes: FeatureCollection
   microroutes: FeatureCollection
@@ -24,4 +32,3 @@ export const NO_MAP_DATA: MapData = {
   neighborhoods: emptyCollection,
   positions: [],
 }
-

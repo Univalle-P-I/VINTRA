@@ -2,17 +2,17 @@
 
 ## Estado y alcance
 
-Este documento propone cómo organizar el backend para el MVP de coordinación de rutas de recolección. Se basa en `develop`, documentación del repositorio, las HUs 1–12, issues #53–#93 y tarjetas visibles del tablero. Las PR #47, #49 y #50 siguen abiertas al momento de este diseño: se consideran como cambios esperados una vez corregidas y fusionadas, no como código ya integrado.
+Este documento propone cómo organizar el backend para el MVP de coordinación de rutas de recolección. El diseño original se basó en documentación del repositorio, las HUs 1–12, issues #53–#93 y las propuestas de las PR #47, #49 y #50. Para ejecutar la versión actual, usa la [guía del backend](../backend/README.md).
 
-La aplicación actual de `develop` todavía contiene el backend .NET. La PR #47 propone sustituirlo por NestJS y PostgreSQL; NestJS es la decisión expresada por el equipo. La PR #47 configura TypeORM, mientras la documentación de la PR #49 menciona acceso directo con `pg`. El ORM debe resolverse en el issue #54 antes de fijar la implementación. Este diseño mantiene el acceso a datos detrás de repositorios para que la decisión no invada los módulos.
+La implementación actual de `develop` contiene NestJS y conecta PostgreSQL mediante TypeORM y su driver `pg`, según [`backend/src/app.module.ts`](../backend/src/app.module.ts). Las alternativas de acceso directo con `pg` y las decisiones formales de dominio siguen sujetas al issue #54. Este diseño mantiene el acceso a datos detrás de repositorios para que la decisión no invada los módulos.
 
 No se consideran implementadas las funciones solo descritas en planes. El MVP se centra en administración de usuarios/roles, vehículos, personal/cuadrillas/disponibilidad, rutas y asignación/seguimiento de operaciones cuando lo aprueben las HUs. GPS en vivo, ETA, mapa ciudadano, notificaciones, reportes avanzados y servicios externos requieren decisión y no se incluyen como alcance confirmado.
 
 ## Criterios de diseño
 
 - Monolito modular en NestJS: un despliegue y una API, con módulos separados por dominio. No hay evidencia que justifique microservicios.
-- API REST con contratos OpenAPI. Los módulos se comunican mediante servicios de aplicación y puertos internos; no se conectan directamente a tablas de otros módulos.
-- PostgreSQL como base relacional, según documentos y entorno propuesto. El diccionario compartido por BD propone geometrías PostGIS para macrorutas, microrutas, barrios y posiciones GPS; su alcance y adopción aún deben acordarse en #54/#58/#91 antes de implementar.
+- API REST con el contrato normativo OpenAPI v1.0.0 de `docs/openapi.yaml`. Los módulos se comunican mediante servicios de aplicación y puertos internos; no se conectan directamente a tablas de otros módulos.
+- PostgreSQL como base relacional. Las migraciones y OpenAPI v1 fijan geometrías PostGIS en SRID 4326 y GeoJSON para rutas/posiciones; la integración de handlers sigue pendiente. GPS en vivo, ETA y proveedores externos no quedan aprobados por ese formato.
 - Persistencia desacoplada de la lógica. TypeORM es lo que implementa la PR #47; falta aprobarlo formalmente frente a `pg` (#54). Migraciones versionadas; no crear esquema automáticamente en producción.
 - Configuración externa y validada al arrancar. Hosts, puertos, URLs, CORS, credenciales y claves provienen del entorno/secret manager. No fijar valores operativos ni secretos en código, imágenes, documentación de ejemplo o workflows.
 - Las reglas con cifras, estados, horarios, compatibilidades y límites solo se incorporan después de la aprobación de producto/dominio (#53, #58, #64).
@@ -44,9 +44,9 @@ El dibujo representa módulos propuestos, no funcionalidades ya entregadas. Los 
 | Módulo | Responsabilidad del MVP | Dependencias principales |
 | --- | --- | --- |
 | `health` | Liveness del proceso y readiness de la base de datos en rutas distintas. | Conexión de base de datos |
-| `auth` | Autenticar según mecanismo aprobado y aplicar autorización común. | Usuarios, configuración de seguridad |
+| `auth` | Implementar el Bearer JWT, sesiones y recuperación definidos por OpenAPI; aplicar la autorización por operación. | Usuarios, configuración de seguridad |
 | `users` | Identidad y estado de las cuentas que el MVP requiera. | Roles; definición de alcance #53, matriz #70 |
-| `roles` | Roles y permisos explícitos por acción. | Matriz aprobada #70 |
+| `roles` | Roles `ADMIN`, `OP`, `DRIVER` y allowlists por operación de OpenAPI v1. | Matriz `x-vintra-roles` |
 | `vehicles` | Registro, consulta, estado operativo y disponibilidad de vehículos. | Reglas de dominio #58 |
 | `staff` | Personal y cuadrillas; el diccionario propone `crew`, `crew_member` y un conductor relacionado con datos de usuario. | Reglas #58; revisar duplicidad de nombres y perfiles con BD |
 | `routes` | Macrorutas, microrutas, barrios atendidos, orden de visita y horarios semanales según el diccionario remitido por BD. | HUs depuradas; confirmar PostGIS y reglas espaciales |
@@ -69,7 +69,7 @@ Reglas de capacidad, segundo viaje, jornada, duración y estados se mantienen pe
 ## Configuración, errores y trazabilidad
 
 - Leer configuración por un módulo único de configuración; fallar al iniciar si falta una variable obligatoria o tiene formato inválido. Mantener `.env.example` solo con nombres y marcadores inocuos, jamás contraseñas reutilizables.
-- Diferenciar health del proceso (`/health`) de readiness/dependencia de base (`/health/db` o contrato final acordado en #66). No exponer cadena de conexión ni detalles internos.
+- Diferenciar health del proceso (`/health`) de readiness/dependencia de base (`/health/db`) según contrato v1. No exponer cadena de conexión ni detalles internos.
 - Respuesta de error uniforme: código estable, mensaje legible, detalles de validación seguros y `requestId`. No filtrar datos personales.
 - Logs estructurados a stdout con nivel configurable; enmascarar credenciales/tokens y evitar cuerpos con datos sensibles. Registrar auditoría de cambios de negocio aparte de logs técnicos.
 - No añadir colas, caché, servicios GIS ni proveedores externos sin requisito y decisión explícitos.
@@ -85,8 +85,8 @@ Antes de producción: validar configuración por entorno, migraciones revisadas 
 ## Dependencias y orden de implementación
 
 1. Aprobar alcance/actores y depurar HUs (#53, #55).
-2. Aprobar stack y ORM, mecanismo de autenticación y datos (#54, #70).
-3. Validar reglas del dominio (#58); cerrar modelo, diccionario y contratos (#63, #64, #66).
+2. Aprobar stack y ORM (#54); implementar la autenticación y permisos ya fijados en OpenAPI (#70/#71).
+3. Validar reglas de dominio no cubiertas por el contrato (#58) y cerrar modelo/diccionario (#63/#64); integrar y adaptar implementaciones al contrato v1 (#66).
 4. Migraciones y configuración reproducible (#65, #68).
 5. CI/quality gate y despliegue de staging (#69, #90).
 6. Funcionalidades por dependencia: usuarios/permisos, vehículos, personal/cuadrillas, rutas, asignaciones, órdenes y auditoría (#71–#85, #93).
@@ -95,12 +95,19 @@ Los detalles y criterios de aceptación se documentan en BACKEND_TASKS.md. Las d
 
 ## Alineación con diccionario remitido por Base de Datos
 
-El archivo recibido describe como propuesta estas entidades de integración: cuentas y perfiles (`user_account`, `user_data`, `profile`, `user_role`), sesiones y restablecimiento de contraseña, vehículos y catálogos, cuadrillas/integrantes, macrorutas/microrutas/barrios/horarios, asignaciones, posiciones GPS y auditoría. El backend debe consumir el esquema aprobado por BD y no crear un segundo modelo paralelo.
+El archivo recibido describe una propuesta de entidades de integración. El
+backend consume el DDL vigente y la API de `docs/openapi.yaml`; si una propuesta
+antigua tiene campos distintos, las PR/tickets posteriores se adaptan al
+contrato v1 y coordinan con BD las migraciones requeridas.
 
-Antes de implementar, coordinar con BD y producto estos puntos: el catálogo incluye perfiles de conductor aunque #70 limita el MVP a roles administrativos; la asignación tiene unicidad por microruta y fecha, lo que puede impedir el segundo viaje de HU11; `assignment` no referencia directamente la plantilla de horario, lo que afecta la validación temporal de #93; los datos de ubicación requieren decisión de privacidad y retención; y la relación 1:1 obligatoria entre cuenta y datos personales necesita una garantía de creación consistente.
+Quedan como asuntos de dominio/implementación, no como decisiones abiertas de
+API: reglas detalladas de compatibilidad y disponibilidad, privacidad/retención
+de posiciones, concurrencia en asignaciones y consistencia transaccional de la
+relación cuenta/datos personales. La operación v1 de asignación sí referencia
+`microrouteScheduleId` y no expone `crewId` ni `tripNumber`.
 
-La hoja propone Argon2id para contraseñas y hashes SHA-256 de tokens de sesión/reset, pero el mecanismo y contrato HTTP de autenticación siguen pendientes de aprobación. ORM y migraciones también quedan sujetos a #54/#65.
+La hoja propone Argon2id para contraseñas y hashes SHA-256 de tokens de sesión/reset. OpenAPI ya fija el contrato HTTP Bearer JWT, login, refresh, recuperación y roles; parámetros criptográficos y endurecimiento de sesión se cierran en implementación. ORM y migraciones también quedan sujetos a #54/#65.
 
 ## Fuentes y límites
 
-Fuentes revisadas: `README.md`, `CONTRIBUTING.md`, `docs/ARCHITECTURE.md`, `docs/backend/README.md`, `docs/modelado/README.md`, `docs/SONARQUBE.md`, `docs/infraestructura/VPS.md`, PR #47/#49/#50, issues #53–#93 y tablero Trello (HUs, sprints, tarjetas de modelo, decisiones, skeleton y DevOps). Hay discrepancias entre estos materiales; los issues de validación anteriores son el criterio para resolverlas. No se pudo comprobar en ejecución el estado real del VPS ni la aceptación final de todas las HUs.
+Fuentes revisadas: `README.md`, `CONTRIBUTING.md`, `docs/arquitectura/README.md`, `docs/backend/README.md`, `docs/modelado/README.md`, `docs/SONARQUBE.md`, `docs/infraestructura/VPS.md`, PR #47/#49/#50, issues #53–#93 y tablero Trello (HUs, sprints, tarjetas de modelo, decisiones, skeleton y DevOps). Hay discrepancias entre estos materiales; los issues de validación anteriores son el criterio para resolverlas. No se pudo comprobar en ejecución el estado real del VPS ni la aceptación final de todas las HUs.
