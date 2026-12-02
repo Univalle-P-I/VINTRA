@@ -38,10 +38,5 @@ jobs:
             git reset --hard origin/develop
 
 
-<<<<<<< HEAD
-            docker compose -p vintra-dev up -d --build
-            docker image prune -f
-=======
             docker compose -p vintra-dev up -d --build --remove-orphans
             docker image prune -f
->>>>>>> 9daea67fd61625f792d0e28dba8e9a523614d3fb
