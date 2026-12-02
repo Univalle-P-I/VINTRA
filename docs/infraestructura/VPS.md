@@ -23,9 +23,9 @@ Esta guía describe la infraestructura y el despliegue de VINTRA en el VPS. Dist
 - **Despliegue automático:** Jenkins mediante SSH.
 - **Accesos administrativo y cuentas:**
   - **Acceso administrativo:**
-    - `root`: Administración general del VPS y servicios del sistema (`ufw`, `apache2`, `docker`). Personas autorizadas: Daniel Enrique Renteria Hurtado [y completar otros administradores autorizados si aplica]. Método: acceso SSH restringido a claves autorizadas.
-    - `jenkins_ci`: Cuenta de operación/ejecución de jobs de CI/CD de Jenkins. Personas/procesos autorizados: responsable operativo (Daniel Enrique Renteria Hurtado) y ejecución automatizada de pipelines configurados. Permisos: limitados a las tareas de CI requeridas.
-    - `vintra_deploy`: Cuenta de despliegue para los entornos de VINTRA. Personas/procesos autorizados: responsable operativo (Daniel Enrique Renteria Hurtado) y despliegue automatizado desde Jenkins vía SSH. Permisos: restringidos a los directorios/operaciones de despliegue de VINTRA.
+    - `root`: Administración general del VPS y servicios del sistema (`ufw`, `apache2`, `docker`). Persona autorizada: Daniel Enrique Renteria Hurtado. Método: acceso SSH restringido a claves autorizadas.
+    - `jenkins_ci`: Cuenta de operación/ejecución de jobs de CI/CD de Jenkins. Persona/procesos autorizados: responsable operativo (Daniel Enrique Renteria Hurtado) y ejecución automatizada de pipelines configurados. Permisos: limitados a las tareas de CI requeridas.
+    - `vintra_deploy`: Cuenta de despliegue para los entornos de VINTRA. Persona/procesos autorizados: responsable operativo (Daniel Enrique Renteria Hurtado) y despliegue automatizado desde Jenkins vía SSH. Permisos: restringidos a los directorios/operaciones de despliegue de VINTRA.
   - **Autorización y control de acceso:** Solo el personal/responsables autorizados del proyecto tienen acceso administrativo; el acceso SSH se gestiona mediante llaves autorizadas y el acceso administrativo se restringe a personas autorizadas (sin credenciales ni secretos en el repositorio).
 - **Responsable operativo:** Daniel Enrique Renteria Hurtado
 - **Coautores:** Célula de github.
