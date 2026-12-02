@@ -94,7 +94,7 @@ Completar antes de cerrar #58:
 | Regla operativa del segundo recorrido (cuándo, jornada y conflicto) | Producto/Operaciones + C1/Asignaciones + C4/QA; decisión y fuente en #83 | HU11 acredita alcance; #83 sigue abierto sin decisión/fuente adjunta | Pendiente |
 
 Tras las decisiones pendientes, actualizar este documento y los criterios
-oficiales de HU10/HU11/HU12. Adjuntar en #58 las decisiones enlazadas a
-#76/#79/#83/#93, identificar validador funcional y técnico para cada fila, y
+oficiales de HU10/HU11/HU12. Adjuntar en #58 las decisiones enlazadas a los
+issues #76, #79, #83 y #93, identificar validador funcional y técnico para cada fila, y
 marcar los criterios solo con evidencia verificable. Los casos de API se
 implementan y prueban en los issues técnicos enlazados; #58 no sustituye su CI.
