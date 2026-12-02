@@ -23,7 +23,9 @@ El cuerpo de creación usa los nombres y fechas ISO 8601 del contrato v1:
 
 ## Reglas de asignación
 
-1. La programación, su horario y la microruta deben existir y estar activos.
+1. La programación, su horario y la microruta deben existir y estar activos
+   para una asignación nueva. Desactivarlos no cancela asignaciones existentes;
+   ver las [reglas definitivas del MVP](../../../docs/gestion-github/REGLAS-VIN-30-MVP.md).
 2. `scheduledEndAt` debe ser posterior a `scheduledStartAt`. Ambos instantes
    deben corresponder al día ISO de `microrouteScheduleId` y quedar dentro de
    su franja horaria, interpretada en `America/Bogota`.
@@ -41,14 +43,13 @@ El cuerpo de creación usa los nombres y fechas ISO 8601 del contrato v1:
    `038_allow_reassignment_after_release.sql` reemplaza la restricción única
    global por un índice único parcial limitado a estados activos.
 
-La disponibilidad de personal se calcula con el estado del conductor/cuadrilla,
-la franja de `microroute_schedule` y la ausencia de asignaciones solapadas. El
-esquema no tiene una agenda de turnos independiente para conductores o
-cuadrillas. Tampoco relaciona capacidad/tipo de vehículo ni cualificaciones del
-personal con requisitos de microruta; por ello no se aplica una matriz
-automática de compatibilidad ni una regla especial para viajes de 7 yd³. La
-selección de esos recursos queda a cargo del operador hasta que exista una
-definición funcional y datos de dominio que permitan validarla.
+La API comprueba el estado activo del conductor y su cuadrilla, que la ventana
+solicitada esté dentro del horario de la microruta y que no haya asignaciones
+solapadas. Para el MVP, el operador selecciona la combinación compatible; el
+backend no calcula una matriz de tipo/capacidad/licencias. La disponibilidad
+debe validarse con la ventana del conductor definida en OpenAPI v1; su
+persistencia aún debe integrarse y la validación de ventanas no corre en este
+runtime. Consulta el [alcance definitivo de VIN-30](../../../docs/gestion-github/REGLAS-VIN-30-MVP.md).
 
 ## Validación integrada
 

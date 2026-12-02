@@ -20,7 +20,8 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
   const { show, toast } = useToast()
 
   const conflicts = useMemo(() => findConflicts(assignments), [assignments])
-  const usable = vehicles.filter((v) => v.isActive && (v.status === "Disponible" || v.status === "En operación"))
+  const usable = vehicles.filter((v) => v.isActive && v.status === "Disponible")
+  const activeMicroroutes = microroutes.filter((m) => m.isActive)
   const rows = useMemo(() => assignments.filter((a) =>
     (!filters.date || a.startAt.slice(0, 10) === filters.date) &&
     (filters.crew === "Todas" || a.crew === filters.crew) &&
@@ -29,7 +30,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
   ), [assignments, filters])
 
   const [today] = useState(() => localDateKey())
-  const canCreate = crews.length > 0 && microroutes.length > 0 && usable.length > 0
+  const canCreate = crews.length > 0 && activeMicroroutes.length > 0 && usable.length > 0
   const set = (k: keyof typeof filters) => (v: string) => setFilters((f) => ({ ...f, [k]: v }))
   const close = () => { setOpen(false); setDraft(blank); setErrors({}) }
   const openForm = () => setOpen(true) as void
@@ -62,7 +63,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
     { header: "Revisión", render: (a) => conflicts.has(a.id) ? <Badge tone="warn">{conflicts.get(a.id)}</Badge> : <Badge tone="ok">Sin conflictos</Badge> },
   ]
 
-  const blocker = !crews.length ? "Crea una cuadrilla en Gestión de personal." : !microroutes.length ? "Crea una microrruta en Gestión de rutas." : !usable.length ? "Registra un vehículo activo y disponible en Gestión de flota." : ""
+  const blocker = !crews.length ? "Crea una cuadrilla en Gestión de personal." : !activeMicroroutes.length ? "Activa una microrruta en Gestión de rutas." : !usable.length ? "Registra un vehículo activo y disponible en Gestión de flota." : ""
 
   return <>
     <PageHeading
@@ -100,14 +101,14 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
         <form noValidate onSubmit={save}>
           <div className="form-grid">
           <SelectField error={errors.crew} label="Cuadrilla" required value={draft.crew} onChange={(v) => setDraft((d) => ({ ...d, crew: v }))}><option value="">Seleccionar</option>{crews.map((c) => <option key={c.id}>{c.name}</option>)}</SelectField>
-          <SelectField error={errors.microroute} label="Microrruta" required value={draft.microroute} onChange={(v) => setDraft((d) => ({ ...d, microroute: v }))}><option value="">Seleccionar</option>{microroutes.map((m) => <option key={m.id}>{m.name}</option>)}</SelectField>
+          <SelectField error={errors.microroute} label="Microrruta" required value={draft.microroute} onChange={(v) => setDraft((d) => ({ ...d, microroute: v }))}><option value="">Seleccionar</option>{activeMicroroutes.map((m) => <option key={m.id}>{m.name}</option>)}</SelectField>
           <SelectField error={errors.vehicle} label="Vehículo" required value={draft.vehicle} onChange={(v) => setDraft((d) => ({ ...d, vehicle: v }))}><option value="">Seleccionar</option>{usable.map((v) => <option key={v.id}>{v.plate}</option>)}</SelectField>
             <span />
           <Field label="Inicio" required type="datetime-local" value={draft.startAt} onChange={(v) => setDraft((d) => ({ ...d, startAt: v }))} error={errors.startAt} />
           <Field label="Fin" required type="datetime-local" value={draft.endAt} onChange={(v) => setDraft((d) => ({ ...d, endAt: v }))} error={errors.endAt} />
           </div>
         {errors.conflict && <p className="form-alert" role="alert" style={{ marginTop: 12 }}>{errors.conflict}</p>}
-          <p className="muted" style={{ marginTop: 12 }}>Solo se listan vehículos activos con estado Disponible o En operación.</p>
+          <p className="muted" style={{ marginTop: 12 }}>Solo se listan vehículos activos con estado Disponible.</p>
           <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit">Guardar asignación</Button><Button onClick={close}>Cancelar</Button></div>
         </form>
       </Modal>)}

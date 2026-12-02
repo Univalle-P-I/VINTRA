@@ -142,10 +142,11 @@ export class AsignacionesService {
    * Crea una asignación en una única transacción.
    *
    * Para que dos solicitudes simultáneas no creen una doble asignación, la
-   * transacción bloquea (FOR UPDATE) programación, microruta, conductor,
-   * cuadrilla y vehículo siempre en ese orden (evita interbloqueos): la segunda
-   * solicitud espera, ve la asignación de la primera y responde 409. Si la BD
-   * rechaza igualmente por restricción única (23505), también se responde 409.
+   * transacción bloquea (FOR UPDATE) programación, microruta, horario,
+   * conductor, cuadrilla y vehículo siempre en ese orden (evita interbloqueos):
+   * la segunda solicitud espera, ve la asignación de la primera y responde 409.
+   * Si la BD rechaza igualmente por restricción única (23505), también se
+   * responde 409.
    */
   async crear(dto: CrearAsignacionDto): Promise<AsignacionResponse> {
     try {
@@ -287,6 +288,7 @@ export class AsignacionesService {
     });
     const horario = await manager.findOne(Horario, {
       where: { id: programacion.horarioId },
+      lock,
     });
     if (!microruta || !horario) {
       throw new NotFoundException(

@@ -1,6 +1,6 @@
 # VIN-003 — Mapeo de HU1–HU12 al backlog ejecutable
 
-**Estado:** propuesta para revisión de Product/profesor. Las prioridades son sugeridas; no convierten reglas operativas en decisiones aprobadas.
+**Estado:** propuesta para revisión de Product/profesor. Las prioridades son sugeridas; las reglas definitivas de HU10/VIN-30 están en [REGLAS-VIN-30-MVP.md](REGLAS-VIN-30-MVP.md).
 
 **Contrato API:** al integrarse la PR #151, `docs/openapi.yaml` v1.0.0 será
 normativo para rutas, payloads, errores y permisos; los tickets y PR posteriores
@@ -20,7 +20,7 @@ como criterio pendiente de #66 y debe registrarse allí antes de cerrar el issue
 | HU7 | Jerarquía de rutas: modelo [#78](https://github.com/Univalle-P-I/VINTRA/issues/78) → API [#79](https://github.com/Univalle-P-I/VINTRA/issues/79) → pantallas [#80](https://github.com/Univalle-P-I/VINTRA/issues/80). | P1 | Implementar rutas v1 y adaptar la pantalla a los campos requeridos, incluidos código y geometría. |
 | HU8 | Barrios/rutas en #78/#79/#80. | P1 | Mapear PostGIS SRID 4326 a GeoJSON de OpenAPI; coordinar fuente/catálogo sin cambiar el formato del contrato. |
 | HU9 | Mapa y posiciones están descritos por OpenAPI v1; [#91](https://github.com/Univalle-P-I/VINTRA/issues/91) cubre alcance operativo adicional. | P3, diferible | Frecuencia, retención y proveedor se resuelven en #91; si se aplaza runtime, se conserva el contrato v1 y `pending`. |
-| HU10 | Asignación: modelo [#81](https://github.com/Univalle-P-I/VINTRA/issues/81) → API transaccional [#93](https://github.com/Univalle-P-I/VINTRA/issues/93), tablero [#82](https://github.com/Univalle-P-I/VINTRA/issues/82), orden [#85](https://github.com/Univalle-P-I/VINTRA/issues/85) y aceptación [#87](https://github.com/Univalle-P-I/VINTRA/issues/87). | P0 | Adaptar a `driverId`, `microrouteScheduleId`, `vehicleId` y conflictos `409` de v1; las reglas de dominio siguen en #58/#93. |
+| HU10 | Asignación: modelo [#81](https://github.com/Univalle-P-I/VINTRA/issues/81) → API transaccional [#93](https://github.com/Univalle-P-I/VINTRA/issues/93), tablero [#82](https://github.com/Univalle-P-I/VINTRA/issues/82), orden [#85](https://github.com/Univalle-P-I/VINTRA/issues/85) y aceptación [#87](https://github.com/Univalle-P-I/VINTRA/issues/87). | P0 | Adaptar al contrato v1. Las reglas definitivas del MVP están en [REGLAS-VIN-30-MVP.md](REGLAS-VIN-30-MVP.md); la compatibilidad de recursos es selección manual, no matriz automática. |
 | HU11 | Segundo recorrido de camión de 7 yd³ en [#83](https://github.com/Univalle-P-I/VINTRA/issues/83). | P2, diferible | Representar recorridos como asignaciones separadas con sus rangos; no agregar `tripNumber` al payload v1. |
 | HU12 | Auditoría de cambios de asignación [#84](https://github.com/Univalle-P-I/VINTRA/issues/84), dependiente de #70/#81/#93. | P2 | Usar `GET /assignments/{assignmentId}/history` y roles v1; #84 concreta retención y alcance operativo sin ampliar la respuesta. |
 

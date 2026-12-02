@@ -10,17 +10,19 @@ export function assignmentConflict(candidate: Omit<Assignment, "id">, existing: 
     if (!overlaps(candidate, assignment)) continue
     if (candidate.vehicle === assignment.vehicle) conflict = "Vehículo repetido"
     if (candidate.crew === assignment.crew) conflict = "Cuadrilla repetida"
+    if (candidate.microroute === assignment.microroute) conflict = "Microrruta repetida"
   }
   return conflict
 }
 
-/** Una cuadrilla o un vehículo no pueden estar en dos asignaciones a la vez. */
+/** Una cuadrilla, vehículo o microrruta no se reutilizan en ventanas solapadas. */
 export function findConflicts(list: Assignment[]) {
   const out = new Map<string, string>()
   list.forEach((a, i) => list.slice(i + 1).forEach((b) => {
     if (!overlaps(a, b)) return
     if (a.vehicle === b.vehicle) { out.set(a.id, "Vehículo repetido"); out.set(b.id, "Vehículo repetido") }
     if (a.crew === b.crew) { out.set(a.id, "Cuadrilla repetida"); out.set(b.id, "Cuadrilla repetida") }
+    if (a.microroute === b.microroute) { out.set(a.id, "Microrruta repetida"); out.set(b.id, "Microrruta repetida") }
   }))
   return out
 }

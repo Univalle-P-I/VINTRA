@@ -151,16 +151,21 @@ La jerarquía definitiva, las relaciones entre los niveles y la diferencia entre
 
 Consiste en relacionar una microrruta con los recursos necesarios para su operación: vehículo, conductor, cuadrilla y turno, cuando corresponda.
 
-Antes de confirmar una asignación, el sistema deberá validar:
+Para HU10/VIN-30 en el MVP, antes de confirmar una asignación se valida:
 
-- Estado y disponibilidad del vehículo.
-- Disponibilidad del conductor y de los integrantes de la cuadrilla.
-- Compatibilidad de los recursos con el turno.
-- Conflictos con otras asignaciones.
-- Restricciones operativas de la ruta.
-- Existencia de la información obligatoria.
+- Vehículo activo en estado `AVAILABLE`.
+- Ventana `isAvailable=true` del conductor que cubra toda la asignación; la
+  cuadrilla derivada debe estar activa y libre de conflictos.
+- Microruta, programación y horario activos; la ventana solicitada debe estar
+  dentro del horario de ruta.
+- Ausencia de solapamientos para conductor, cuadrilla, vehículo y microruta.
+- Compatibilidad de la combinación confirmada manualmente por Operaciones. La
+  API v1 no calcula una matriz por capacidad, tipo de vehículo o licencia.
+- Si una asignación se rechaza, se informa el motivo.
 
-Si una asignación no puede realizarse, el sistema deberá informar la causa según los criterios de aceptación definidos.
+El contrato de asignaciones v1 solo representa disponibilidad del conductor;
+no exige una ventana independiente por cada integrante de la cuadrilla. Ver las
+[reglas definitivas de VIN-30](../gestion-github/REGLAS-VIN-30-MVP.md).
 
 ### 5.6. Seguimiento y trazabilidad
 
@@ -219,9 +224,9 @@ Las siguientes reglas deben orientar el diseño funcional y la implementación.
 | ID | Regla | Aplicación |
 | --- | --- | --- |
 | **RN-01** | Acceso por rol | Las funcionalidades disponibles deben corresponder al rol y los permisos del usuario autenticado. |
-| **RN-02** | Disponibilidad de vehículos | Antes de crear o confirmar una asignación, el sistema debe comprobar que el vehículo esté habilitado para operar. Los vehículos fuera de servicio no podrán recibir nuevas asignaciones. Deben definirse los estados que impiden asignar un vehículo y cómo se gestionan las asignaciones existentes cuando cambia su estado. |
-| **RN-03** | Disponibilidad del personal | Antes de confirmar una asignación, el sistema debe verificar que el personal requerido esté disponible y cumpla las condiciones de turno aplicables. Deben precisarse los horarios, las ausencias, las restricciones de disponibilidad y si una persona puede participar en más de una asignación durante el mismo periodo. |
-| **RN-04** | Prevención de conflictos | El sistema debe detectar incompatibilidades antes de confirmar una asignación, como la reutilización de un recurso en actividades que se superponen. Deben definirse las restricciones aplicables a vehículos, personal, rutas, horarios y demás recursos, así como las excepciones autorizadas. |
+| **RN-02** | Disponibilidad de vehículos | Para una asignación nueva, el vehículo debe estar activo y en estado `AVAILABLE`; `IN_USE`, `MAINTENANCE`, `OUT_OF_SERVICE` e inactivo no son asignables. Cambiar el estado no cancela asignaciones existentes: Operaciones debe cancelarlas o reasignarlas explícitamente. |
+| **RN-03** | Disponibilidad del personal | En VIN-30 v1, una ventana `isAvailable=true` del conductor debe cubrir por completo la asignación; una ventana ausente, no disponible o parcial se rechaza. La cuadrilla derivada debe estar activa y sin conflictos; no se consultan ventanas individuales de integrantes en el contrato de asignaciones v1. |
+| **RN-04** | Prevención de conflictos | Rechazar con `409` la reutilización solapada del conductor, su cuadrilla, vehículo o microruta en asignaciones `SCHEDULED` o `IN_PROGRESS`. Usar intervalos `[inicio, fin)`. En el MVP, la compatibilidad por tipo/capacidad/licencia es una comprobación manual del operador; no hay matriz automática. |
 | **RN-05** | Segundo recorrido | El sistema debe contemplar la posibilidad de asignar un segundo recorrido a los vehículos cuando las condiciones operativas lo permitan. Esta posibilidad se contempla para vehículos de 7 yardas cúbicas y puede aplicarse ocasionalmente a vehículos de otras capacidades, según las necesidades operativas y las condiciones autorizadas por el equipo funcional. La asignación no debe ser automática ni asumirse como permitida para todos los vehículos en todas las jornadas. |
 | **RN-06** | Límite operativo conocido | La cantidad máxima de recorridos por vehículo en una jornada está pendiente de validación. Deben definirse el origen del límite, el significado de «recorrido», el periodo que constituye una «jornada» y las excepciones aplicables. No debe implementarse un máximo definitivo hasta confirmar estos aspectos. |
 | **RN-07** | Trazabilidad | El sistema debe conservar información consultable sobre los cambios relevantes de las asignaciones, incluyendo qué cambió, cuándo ocurrió y qué usuario realizó la operación, cuando corresponda. Deben definirse los eventos que se registrarán, los datos que se conservarán y quién podrá consultarlos. |
@@ -229,7 +234,9 @@ Las siguientes reglas deben orientar el diseño funcional y la implementación.
 
 > **Regla operativa importante:** el segundo recorrido se contempla para vehículos de 7 yardas cúbicas y para los otros vehículos cuando corresponda. Las condiciones exactas para permitirlo y las excepciones deben validarse con el equipo funcional.
 
-Los estados permitidos, las excepciones y las condiciones exactas de cada regla deben especificarse en las historias de usuario y sus criterios de aceptación.
+El detalle definitivo de asignaciones para HU10/VIN-30 está en las
+[reglas del MVP](../gestion-github/REGLAS-VIN-30-MVP.md). Las reglas de segundo
+recorrido de HU11/#83 siguen separadas y pendientes de validación funcional.
 
 ## 8. Funcionalidades excluidas del MVP
 

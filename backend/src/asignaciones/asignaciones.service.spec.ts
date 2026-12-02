@@ -182,6 +182,7 @@ describe('AsignacionesService.crear', () => {
     expect(bloqueos).toEqual([
       'ProgramacionMicroruta:pessimistic_write',
       'Microruta:pessimistic_write',
+      'Horario:pessimistic_write',
       'Driver:pessimistic_write',
       'Crew:pessimistic_write',
       'Vehiculo:pessimistic_write',
@@ -291,14 +292,28 @@ describe('AsignacionesService.crear', () => {
     ]);
   });
 
-  it('rechaza microruta o programación inactivas', async () => {
+  it('rechaza microruta, programación u horario inactivos', async () => {
     const datos = datosValidos();
     datos.microruta = { id: 'micro-1', activo: false };
+    datos.programacion = { ...datos.programacion!, activo: false };
+    datos.horario = { ...datos.horario!, activo: false };
     const { servicio } = crearServicio(datos);
 
     const { details } = await detalles(servicio.crear(dto));
 
-    expect(details[0]).toMatchObject({ field: 'microrouteScheduleId' });
+    expect(details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          field: 'microrouteScheduleId',
+          reason: 'La programación o su horario están inactivos.',
+        }),
+        expect.objectContaining({
+          field: 'microrouteScheduleId',
+          reason: 'La microruta está inactiva.',
+        }),
+      ]),
+    );
+    expect(datos.guardadas).toHaveLength(0);
   });
 
   it('rechaza un conductor sin cuadrilla', async () => {
