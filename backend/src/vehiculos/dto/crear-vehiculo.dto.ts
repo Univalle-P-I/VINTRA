@@ -2,12 +2,12 @@ import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
-  IsOptional,
   IsString,
   IsUUID,
   Length,
   Matches,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 
 import { EstadoVehiculo } from '../entidades/vehiculo.entity';
@@ -32,7 +32,9 @@ export class CrearVehiculoDto {
   @Transform(({ value }) =>
     typeof value === 'number' && Number.isFinite(value)
       ? value.toString()
-      : value,
+      : value === undefined
+        ? undefined
+        : null,
   )
   @IsString()
   @Matches(/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/)
@@ -41,17 +43,19 @@ export class CrearVehiculoDto {
   @Transform(({ value }) =>
     typeof value === 'number' && Number.isFinite(value)
       ? value.toString()
-      : value,
+      : value === undefined
+        ? undefined
+        : null,
   )
   @IsString()
   @Matches(/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/)
   capacityYd3!: string;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   isActive?: boolean;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @MaxLength(500)

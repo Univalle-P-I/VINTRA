@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsEnum, IsString, MaxLength, ValidateIf } from 'class-validator';
 
 import { EstadoVehiculo } from '../entidades/vehiculo.entity';
 import { toDomainVehicleStatus } from './vehicle-status.transformer';
@@ -9,7 +9,7 @@ export class ActualizarEstadoVehiculoDto {
   @IsEnum(EstadoVehiculo)
   vehicleStatus!: EstadoVehiculo;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @MaxLength(500)

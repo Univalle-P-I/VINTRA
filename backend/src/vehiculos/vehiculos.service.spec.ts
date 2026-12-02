@@ -17,7 +17,7 @@ describe('VehiculosService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    vehiculoMock = { id: '11111111-1111-4111-8111-111111111111', tipoVehiculo: tipoMock, estado: EstadoVehiculo.DISPONIBLE, placa: 'ABC123', capacidadKg: '8500', capacidadYd3: '16.5', activo: true, actualizadoEn: new Date('2026-11-21T00:00:00.000Z'), creadoEn: new Date('2026-11-21T00:00:00.000Z') };
+    vehiculoMock = { id: '11111111-1111-4111-8111-111111111111', tipoVehiculo: tipoMock, estado: EstadoVehiculo.DISPONIBLE, motivoInhabilitacion: null, placa: 'ABC123', capacidadKg: '8500', capacidadYd3: '16.5', activo: true, actualizadoEn: new Date('2026-11-21T00:00:00.000Z'), creadoEn: new Date('2026-11-21T00:00:00.000Z') };
     const mod = await Test.createTestingModule({ providers: [VehiculosService, { provide: getRepositoryToken(TipoVehiculo), useValue: tipoRepoMock }, { provide: getRepositoryToken(Vehiculo), useValue: vehiculoRepoMock }, { provide: DataSource, useValue: dataSourceMock }] }).compile();
     service = mod.get(VehiculosService);
   });
@@ -79,14 +79,21 @@ describe('VehiculosService', () => {
   });
 
   it('crea, actualiza y cambia estado de vehiculos', async () => {
-    await expect(service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.FUERA_DE_SERVICIO, plate: 'ABC123', capacityKg: '8000', capacityYd3: '15', reason: 'abc' }, 'u1', '')).rejects.toThrow(BadRequestException);
-    tipoRepoMock.findOne.mockResolvedValueOnce(null);
-    await expect(service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.DISPONIBLE, plate: 'ABC123', capacityKg: '8000', capacityYd3: '15' }, 'u1', '')).rejects.toThrow(NotFoundException);
+    await expect(service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.FUERA_DE_SERVICIO, plate: 'ABC123', capacityKg: 8000, capacityYd3: 15, reason: 'abc' }, 'u1', '')).rejects.toThrow(BadRequestException);
     tipoRepoMock.findOne.mockResolvedValueOnce(tipoMock);
-    expect((await service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.DISPONIBLE, plate: 'ABC123', capacityKg: '8000', capacityYd3: '15' }, 'u1', '127.0.0.1')).esAsignable).toBe(true);
+    const createdOutOfService = await service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.FUERA_DE_SERVICIO, plate: 'ABC123', capacityKg: 8000, capacityYd3: 15, reason: '  Falla del sistema de frenos  ' }, 'u1', '');
+    expect(createdOutOfService).toMatchObject({
+      estado: EstadoVehiculo.FUERA_DE_SERVICIO,
+      motivoInhabilitacion: 'Falla del sistema de frenos',
+      esAsignable: false,
+    });
+    tipoRepoMock.findOne.mockResolvedValueOnce(null);
+    await expect(service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.DISPONIBLE, plate: 'ABC123', capacityKg: 8000, capacityYd3: 15 }, 'u1', '')).rejects.toThrow(NotFoundException);
+    tipoRepoMock.findOne.mockResolvedValueOnce(tipoMock);
+    expect((await service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.DISPONIBLE, plate: 'ABC123', capacityKg: 8000, capacityYd3: 15 }, 'u1', '127.0.0.1')).esAsignable).toBe(true);
     tipoRepoMock.findOne.mockResolvedValueOnce(tipoMock);
     vehiculoRepoMock.save.mockRejectedValueOnce({ code: '23505' });
-    await expect(service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.DISPONIBLE, plate: 'ABC123', capacityKg: '8000', capacityYd3: '15' }, 'u1', '')).rejects.toThrow(ConflictException);
+    await expect(service.crear({ vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.DISPONIBLE, plate: 'ABC123', capacityKg: 8000, capacityYd3: 15 }, 'u1', '')).rejects.toThrow(ConflictException);
     vehiculoRepoMock.findOne.mockResolvedValueOnce(null);
     await expect(service.actualizar('no', { plate: 'XYZ999' }, 'u1', '')).rejects.toThrow(NotFoundException);
     vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...vehiculoMock });
@@ -94,7 +101,7 @@ describe('VehiculosService', () => {
     await expect(service.actualizar(vehiculoMock.id, { vehicleTypeId: 'bad' }, 'u1', '')).rejects.toThrow(NotFoundException);
     vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...vehiculoMock });
     tipoRepoMock.findOne.mockResolvedValueOnce(tipoMock);
-    expect((await service.actualizar(vehiculoMock.id, { vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.MANTENIMIENTO, plate: 'XYZ999', capacityKg: '9000', capacityYd3: '18', isActive: false, reason: 'Taller preventivo' }, 'u1', '127.0.0.1')).esAsignable).toBe(false);
+    expect((await service.actualizar(vehiculoMock.id, { vehicleTypeId: tipoMock.id, vehicleStatus: EstadoVehiculo.MANTENIMIENTO, plate: 'XYZ999', capacityKg: 9000, capacityYd3: 18, isActive: false, reason: 'Taller preventivo' }, 'u1', '127.0.0.1')).esAsignable).toBe(false);
     vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...vehiculoMock });
     vehiculoRepoMock.save.mockRejectedValueOnce({ code: '23505' });
     await expect(service.actualizar(vehiculoMock.id, { plate: 'DUP123' }, 'u1', '')).rejects.toThrow(ConflictException);
@@ -106,5 +113,48 @@ describe('VehiculosService', () => {
     await expect(service.actualizarEstado(vehiculoMock.id, { vehicleStatus: EstadoVehiculo.DISPONIBLE }, 'u1', '')).rejects.toThrow(ConflictException);
     vehiculoRepoMock.findOne.mockResolvedValueOnce(null);
     await expect(service.actualizarEstado('missing', { vehicleStatus: EstadoVehiculo.MANTENIMIENTO }, 'u1', '')).rejects.toThrow(NotFoundException);
+  });
+
+  it('persiste y limpia el motivo de un vehículo inhabilitado', async () => {
+    const savedVehicles: Vehiculo[] = [];
+    vehiculoRepoMock.save.mockImplementation(async (vehicle: Vehiculo) => {
+      savedVehicles.push({ ...vehicle });
+      return { ...vehicle };
+    });
+    vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...vehiculoMock });
+
+    const disabled = await service.actualizarEstado(
+      vehiculoMock.id,
+      {
+        vehicleStatus: EstadoVehiculo.FUERA_DE_SERVICIO,
+        reason: '  Falla de frenos traseros  ',
+      },
+      'u1',
+      '',
+    );
+
+    expect(disabled).toMatchObject({
+      estado: EstadoVehiculo.FUERA_DE_SERVICIO,
+      motivoInhabilitacion: 'Falla de frenos traseros',
+      esAsignable: false,
+    });
+    expect(savedVehicles[0].motivoInhabilitacion).toBe(
+      'Falla de frenos traseros',
+    );
+
+    vehiculoRepoMock.findOne.mockResolvedValueOnce({ ...savedVehicles[0] });
+    const underMaintenance = await service.actualizarEstado(
+      vehiculoMock.id,
+      { vehicleStatus: EstadoVehiculo.MANTENIMIENTO },
+      'u1',
+      '',
+    );
+
+    expect(underMaintenance).toMatchObject({
+      estado: EstadoVehiculo.MANTENIMIENTO,
+      motivoInhabilitacion: null,
+      esAsignable: false,
+    });
+    expect(savedVehicles[1].motivoInhabilitacion).toBeNull();
   });
 });

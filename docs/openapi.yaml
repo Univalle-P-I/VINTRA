@@ -567,8 +567,8 @@ paths:
         to 1 and limit to 20; page cannot exceed 9007199254740991 and limit
         cannot exceed 100). Plate filtering is a case-insensitive partial
         match. Omitting isActive returns active records only. DRIVER users
-        cannot request inactive vehicles. Responses use the API vehicle schema,
-        including the computed isAssignable value.
+        cannot request inactive vehicles. Each response includes the normalized
+        vehicleStatus, computed isAssignable value, and outOfServiceReason.
       x-vintra-implementation-status: implemented
       parameters:
         - name: status
@@ -645,9 +645,10 @@ paths:
       x-vintra-roles: [ADMIN]
       summary: Create a vehicle
       description: |
-        Requires both capacities, accepts zero, validates the canonical plate,
-        enforces uniqueness, defaults isActive to true, and requires reason
-        when vehicleStatus is OUT_OF_SERVICE.
+        Requires finite nonnegative capacities, accepts zero, validates the
+        canonical plate, enforces uniqueness, and defaults isActive to true.
+        When vehicleStatus is OUT_OF_SERVICE, reason must contain 5 to 500
+        characters after trimming surrounding whitespace.
       x-vintra-implementation-status: implemented
       requestBody:
         required: true
@@ -822,7 +823,10 @@ paths:
       operationId: getVehicle
       x-vintra-roles: [ADMIN, OP, DRIVER]
       summary: Get a vehicle
-      description: Returns the vehicle by ID. DRIVER users cannot retrieve inactive vehicles.
+      description: |
+        Returns the vehicle by ID. DRIVER users cannot retrieve inactive
+        vehicles. The response includes normalized status, assignability, and
+        the persisted out-of-service reason when applicable.
       x-vintra-implementation-status: implemented
       responses:
         '200':
@@ -858,7 +862,10 @@ paths:
       operationId: updateVehicle
       x-vintra-roles: [ADMIN]
       summary: Update a vehicle
-      description: Applies the supplied mutable fields and returns the updated vehicle. At least one field must be supplied.
+      description: |
+        Applies the supplied mutable fields and returns the updated vehicle.
+        At least one field must be supplied. When setting OUT_OF_SERVICE, the
+        reason must contain 5 to 500 characters after trimming.
       x-vintra-implementation-status: implemented
       requestBody:
         required: true
@@ -899,7 +906,11 @@ paths:
       operationId: updateVehicleStatus
       x-vintra-roles: [ADMIN, OP]
       summary: Change a vehicle's operational status
-      description: A reason of at least five characters is required when setting OUT_OF_SERVICE. Vehicles in OUT_OF_SERVICE can only move to MAINTENANCE.
+      description: |
+        Applies only transitions listed by GET /api/v1/vehicles/statuses.
+        Vehicles in OUT_OF_SERVICE can only move to MAINTENANCE. Setting that
+        status requires a reason with 5 to 500 characters after trimming; the
+        reason is persisted and cleared when the vehicle leaves that status.
       x-vintra-implementation-status: implemented
       requestBody:
         required: true
@@ -2565,8 +2576,9 @@ components:
           default: true
         reason:
           type: string
+          minLength: 5
           maxLength: 500
-          description: Required with at least five non-whitespace characters when vehicleStatus is OUT_OF_SERVICE.
+          description: Required when vehicleStatus is OUT_OF_SERVICE; surrounding whitespace is trimmed before validation and persistence.
 
     Vehicle:
       type: object
@@ -2597,6 +2609,7 @@ components:
         outOfServiceReason:
           type: [string, 'null']
           maxLength: 500
+          description: Persisted reason for the current OUT_OF_SERVICE state; null otherwise.
         createdAt:
           type: string
           format: date-time
@@ -2645,8 +2658,9 @@ components:
           type: boolean
         reason:
           type: string
+          minLength: 5
           maxLength: 500
-          description: Required with at least five non-whitespace characters when vehicleStatus is OUT_OF_SERVICE.
+          description: Required when vehicleStatus is OUT_OF_SERVICE; surrounding whitespace is trimmed before validation and persistence.
 
     VehicleType:
       type: object
@@ -2721,8 +2735,9 @@ components:
           $ref: '#/components/schemas/VehicleStatus'
         reason:
           type: string
+          minLength: 5
           maxLength: 500
-          description: Required with at least five non-whitespace characters when vehicleStatus is OUT_OF_SERVICE.
+          description: Required when vehicleStatus is OUT_OF_SERVICE; surrounding whitespace is trimmed before validation and persistence.
 
     UserRole:
       type: string
