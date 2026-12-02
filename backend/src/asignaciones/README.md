@@ -38,7 +38,7 @@ El cuerpo de creación usa los nombres y fechas ISO 8601 del contrato v1:
    Los conflictos responden `409` con `details` en los nombres públicos del
    contrato. Los errores siguen el envelope común y llevan `requestId`.
 6. Una asignación completada o cancelada libera la franja. La migración
-   `037_allow_reassignment_after_release.sql` reemplaza la restricción única
+   `038_allow_reassignment_after_release.sql` reemplaza la restricción única
    global por un índice único parcial limitado a estados activos.
 
 La disponibilidad de personal se calcula con el estado del conductor/cuadrilla,
