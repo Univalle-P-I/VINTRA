@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomBytes } from 'node:crypto';
 import { UUID } from 'crypto';
 import { Repository } from 'typeorm';
 import { userStatus } from '../common/enums/user-status.enum';
@@ -9,7 +8,7 @@ import {
   ApiConflictException,
   ApiNotFoundException,
 } from '../common/exceptions/api-http.exceptions';
-import { PasswordHasherService } from '../common/security/password-hasher.service';
+import { CredentialHasherService } from '../common/security/credential-hasher.service';
 import { Profile } from '../profiles/entities/profile.entity';
 import { ChangePwdDto } from './dto/change-pwd.dto';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -23,7 +22,7 @@ export class UserService {
     private readonly userAccountRepo: Repository<UserAccount>,
     @InjectRepository(Profile)
     private readonly profileRepo: Repository<Profile>,
-    private readonly passwordHasher: PasswordHasherService,
+    private readonly credentialHasher: CredentialHasherService,
   ) {}
 
   async findUserAccount(email: string): Promise<UserAccount> {
@@ -50,6 +49,16 @@ export class UserService {
     return new UserInfoDto(user);
   }
 
+  async markEmailVerified(email: string, verifiedAt: Date): Promise<void> {
+    const user = await this.findUserAccount(email);
+    if (user.emailVerifiedAt) return;
+
+    user.emailVerifiedAt = verifiedAt;
+    user.isActive = true;
+    user.userStatus = userStatus.ACTIVE;
+    await this.userAccountRepo.save(user);
+  }
+
   async createNewUser(createUserDto: CreateUserDto): Promise<UserInfoDto> {
     const email = createUserDto.email.trim().toLowerCase();
     const documentId = createUserDto.documentId.trim().toUpperCase();
@@ -69,8 +78,8 @@ export class UserService {
 
     // La cuenta aún no puede autenticarse: el usuario establece su clave mediante
     // el flujo de recuperación/verificación una vez esté disponible.
-    const initialPasswordHash = await this.passwordHasher.hash(
-      randomBytes(32).toString('hex'),
+    const initialPasswordHash = await this.credentialHasher.hashPassword(
+      this.credentialHasher.generateToken(),
     );
     const user = this.userAccountRepo.create({
       ...createUserDto,
@@ -99,7 +108,7 @@ export class UserService {
       throw new ApiNotFoundException();
     }
 
-    const currentPasswordIsValid = await this.passwordHasher.verify(
+    const currentPasswordIsValid = await this.credentialHasher.verifyPassword(
       user.pwdHash,
       changePwdDto.currentPassword,
     );
@@ -107,7 +116,7 @@ export class UserService {
       throw new ApiAuthenticationException();
     }
 
-    user.pwdHash = await this.passwordHasher.hash(changePwdDto.newPassword);
+    user.pwdHash = await this.credentialHasher.hashPassword(changePwdDto.newPassword);
     user.passwordChangedAt = new Date();
     await this.userAccountRepo.save(user);
   }

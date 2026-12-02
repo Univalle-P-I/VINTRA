@@ -4,7 +4,7 @@ import { UsersController } from './users.controller';
 import { UserService } from './users.service';
 import { SessionService } from './services/session.service';
 import { PwdRecoveryService } from './services/pwd-recovery.service';
-import { PasswordHasherService } from '../common/security/password-hasher.service';
+import { CredentialHasherService } from '../common/security/credential-hasher.service';
 import { UserAccount } from './entities/user-account.entity';
 import { Session } from './entities/session.entity';
 import { PasswordResetToken } from './entities/pwd-reset.entity';
@@ -23,7 +23,13 @@ import { EmailValidationService } from './services/email-validation.service';
 ]),
   ],
   controllers: [UsersController],
-  providers: [UserService, SessionService, PwdRecoveryService, PasswordHasherService, EmailValidationService],
-  exports: [UserService, SessionService, PwdRecoveryService],
+  providers: [
+    UserService,
+    SessionService,
+    PwdRecoveryService,
+    CredentialHasherService,
+    EmailValidationService,
+  ],
+  exports: [UserService, SessionService, PwdRecoveryService, EmailValidationService],
 })
 export class UsersModule {}

@@ -1,29 +1,83 @@
-import { Injectable } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
-import { randomBytes } from "crypto";
-import { EmailValidationToken } from "../entities/email-validation-token.entity";
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { CredentialHasherService } from '../../common/security/credential-hasher.service';
+import { UserService } from '../users.service';
+import { EmailValidationToken } from '../entities/email-validation-token.entity';
+
+const EMAIL_TOKEN_TTL_MS = 168 * 60 * 60 * 1000;
 
 @Injectable()
 export class EmailValidationService {
-    constructor(
-      @InjectRepository(EmailValidationToken)
-      private readonly emailValidationToken: Repository<EmailValidationToken>,
-    ) {}
+  constructor(
+    @InjectRepository(EmailValidationToken)
+    private readonly emailValidationTokenRepo: Repository<EmailValidationToken>,
+    private readonly userService: UserService,
+    private readonly credentialHasher: CredentialHasherService,
+  ) {}
 
-    async validateEmailToken(hashEmailToken: string): Promise<Boolean>{
-        return true;
+  generateEmailToken(): Promise<string> {
+    return Promise.resolve(this.credentialHasher.generateToken());
+  }
+
+  /** Creates a single-use validation token and returns its raw value for delivery. */
+  async saveHashEmailToken(email: string, requestIp?: string): Promise<string | null> {
+    const user = await this.userService.findUserAccount(email);
+    if (user.emailVerifiedAt) {
+      return null;
     }
 
-    async generateEmailToken(): Promise<String>{
-      return randomBytes(32).toString("hex");
+    await this.emailValidationTokenRepo.update(
+      { userAccountId: user.id, isActive: true },
+      { isActive: false },
+    );
+
+    const token = await this.generateEmailToken();
+    const expiresAt = new Date(Date.now() + EMAIL_TOKEN_TTL_MS);
+    const tokenRecord = this.emailValidationTokenRepo.create({
+      userAccountId: user.id,
+      userAccount: user,
+      tokenHash: this.credentialHasher.hashToken(token),
+      requestIp: requestIp ?? null,
+      isActive: true,
+      usedAt: null,
+      expiresAt,
+    });
+
+    await this.emailValidationTokenRepo.save(tokenRecord);
+    return token;
+  }
+
+  /** Validates and consumes a token, activating the account's verified email. */
+  async validateEmailToken(email: string, token: string): Promise<boolean> {
+    const user = await this.userService.findUserAccount(email);
+    const tokenHash = this.credentialHasher.hashToken(token);
+    const tokenRecord = await this.emailValidationTokenRepo.findOne({
+      where: {
+        userAccountId: user.id,
+        tokenHash,
+        isActive: true,
+      },
+    });
+
+    if (!tokenRecord || tokenRecord.expiresAt.getTime() <= Date.now()) {
+      if (tokenRecord) {
+        tokenRecord.isActive = false;
+        await this.emailValidationTokenRepo.save(tokenRecord);
+      }
+      return false;
     }
 
-    async hashEmailToken(emailToken: string): Promise<String>{
-        return "";
-    }
+    tokenRecord.isActive = false;
+    tokenRecord.usedAt = new Date();
+    await this.emailValidationTokenRepo.save(tokenRecord);
 
-    async saveHashEmailToken(){
-    }
+    await this.userService.markEmailVerified(email, tokenRecord.usedAt);
 
+    return true;
+  }
+
+  async hashEmailToken(emailToken: string): Promise<string> {
+    return this.credentialHasher.hashToken(emailToken);
+  }
 }
