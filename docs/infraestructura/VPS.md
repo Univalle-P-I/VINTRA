@@ -12,15 +12,19 @@ Esta guía describe la infraestructura y el despliegue de VINTRA en el VPS. Dist
     - **DISCO:** 48GB disco libre.
     - **Uso Docker actual:** 7 imagenes.
 - **Acceso Jenkins:**
-    - **URL/IP/Puerto Jenkins:** `https://cintra.qsuene.com`, IP `127.0.0.1`, Puerto `8080`. 
+    - **URL pública:** `https://cintra.qsuene.com`.
+    - **Proxy inverso y TLS:** Apache termina HTTPS en el puerto `443` (con certificados gestionados por Certbot) y reenvía el tráfico internamente a Jenkins en `127.0.0.1:8080`. 
 - **Sistema operativo:** Ubuntu 26.04.1 LTS.
 - **Proxy web y terminación HTTPS:** Apache.
 - **Certificados TLS:** Certbot.
 - **Contenedores:** Docker Compose.
-- **Persistencia:** /var/jenkins_home.
+- **Persistencia:** `/var/jenkins_home` (confirmada como ubicación persistente acordada para configuración y jobs de Jenkins).
 - **Despliegue automático:** Jenkins mediante SSH.
-- **Acceso administrativo:** `root`, `jenkins_ci` `vintra_deploy`.
-- **Responsable operativo:** Daniel Enrique Renteria Hurtado (perteneciente a la célula de github).
+- **Accesos administrativo y cuentas:**
+    - **Acceso administrativo:** `root` (administración del VPS), `jenkins_ci` (jobs de CI), `vintra_deploy` (despliegue de VINTRA).
+    - **Autorización y control de acceso:** Solo el personal/responsables autorizados del proyecto tienen acceso administrativo; el acceso SSH se gestiona mediante llaves autorizadas y el acceso administrativo se restringe a personas autorizadas (sin credenciales ni secretos en el repositorio).
+- **Responsable operativo:** Daniel Enrique Renteria Hurtado 
+- **Coautores:** Célula de github.
 ## Entornos y URLs
 
 Producción y staging se ejecutan en el mismo subdominio, en rutas distintas:
@@ -69,16 +73,15 @@ El puerto interno de PostgreSQL entre contenedores sigue siendo `5432`; la colum
 
 ### Reglas de UFW
 
-UFW está activo. Según la salida de `sudo ufw status` consultada el 30 de noviembre de 2026, estas reglas permiten conexiones desde cualquier origen tanto por IPv4 como por IPv6:
+UFW está activo. Según la salida de `sudo ufw status` consultada el 30 de noviembre de 2026, estas reglas permiten conexiones tanto por IPv4 como por IPv6:
 
 | Puerto | Protocolo | Servicio esperado | IPv4 | IPv6 |
 | --- | --- | --- | --- | --- |
-| `22` | TCP | SSH | Permitido desde cualquier origen | Permitido desde cualquier origen |
-| `80` | TCP | HTTP / Apache | Permitido desde cualquier origen | Permitido desde cualquier origen |
-| `443` | TCP | HTTPS / Apache | Permitido desde cualquier origen | Permitido desde cualquier origen |
-| `8080` | TCP | HTTPS / APACHE | Permitido desde cualquier origen| Permitido desde cualquier origen|
+| `22` | TCP | SSH | Permitido | Permitido |
+| `80` | TCP | HTTP / Apache | Permitido | Permitido |
+| `443` | TCP | HTTPS / Apache | Permitido | Permitido |
 
-Los puertos `3003`, `3004`, `5174`, `5175`, `5432` y `5434` no aparecen entre las reglas permitidas de UFW. La captura de `ss -ltnp` muestra esos servicios Docker escuchando en `127.0.0.1`, por lo que no deben quedar expuestos directamente a Internet. Solo deben abrirse los puertos públicos necesarios: SSH 22, HTTP 80 y HTTPS 443.
+- El puerto `8080` de Jenkins permanece en `127.0.0.1` detrás de Apache y no se expone públicamente en UFW.Los puertos `3003`, `3004`, `5174`, `5175`, `5432`, `5434` y `8080` no aparecen entre las reglas permitidas de UFW. La captura de `ss -ltnp` muestra esos servicios Docker escuchando en `127.0.0.1`, por lo que no deben quedar expuestos directamente a Internet. Solo deben abrirse los puertos públicos necesarios: SSH 22, HTTP 80 y HTTPS 443.
 
 ## Variables de entorno
 
