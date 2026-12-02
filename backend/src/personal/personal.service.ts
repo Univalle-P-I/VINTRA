@@ -224,7 +224,7 @@ export class PersonalService {
   ): Promise<void> {
     const uniqueCrewIds = [
       ...new Set(crewIds.filter((crewId): crewId is string => crewId !== null)),
-    ].sort();
+    ].sort((a, b) => a.localeCompare(b));
     for (const crewId of uniqueCrewIds) {
       await manager.query('SELECT id FROM crew WHERE id = $1 FOR UPDATE', [
         crewId,
