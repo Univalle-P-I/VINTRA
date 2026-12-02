@@ -19,8 +19,20 @@ export class UserService {
       private readonly passwordHasher: PasswordHasherService
     ) {}
 
-    async findUserAccount(Email: String): Promise<UserAccount> {
-        throw new Error("Method not implemented.");
+    async findUserAccount(email: string): Promise<UserAccount | null> {
+        return this.userAccountRepo
+            .createQueryBuilder('user')
+            .addSelect('user.pwdHash')
+            .leftJoinAndSelect('user.profiles', 'profile', 'profile.isActive = true')
+            .where('LOWER(user.email) = :email', { email: email.toLowerCase() })
+            .getOne();
+    }
+
+    async updateLoginState(
+        id: string,
+        state: Partial<Pick<UserAccount, 'failedAttempts' | 'lockedUntil' | 'lastLoginAt'>>,
+    ): Promise<void> {
+        await this.userAccountRepo.update(id, state);
     }
 
     async findUserInfo(idUserAccount: UUID): Promise<UserInfoDto> {
