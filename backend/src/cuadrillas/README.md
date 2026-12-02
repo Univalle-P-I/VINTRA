@@ -65,7 +65,7 @@ y `/personal/drivers?crewId=`.
 | Listados | Solo cuadrillas activas por defecto; `?isActive=false` devuelve las inactivas. Orden estable por `created_at` e `id`. Las colecciones v1 no tienen paginación. |
 | Validación | Se rechazan propiedades desconocidas en el cuerpo y en los filtros. `name` es obligatorio, admite hasta 100 caracteres y se recortan los espacios. En la actualización, `null` se rechaza. |
 | Errores | Id inexistente: `404`. Datos inválidos: `400`. El filtro global devuelve el envelope v1 definido en `docs/openapi.yaml` e incluye `X-Request-Id`. |
-| Seguridad | El guard global requiere Bearer JWT. Los roles por operación están definidos en `docs/openapi.yaml`; este módulo aún no aplica guards específicos por rol y debe alinearse en su PR de implementación. |
+| Seguridad | El guard global requiere Bearer JWT. Los roles por operación están definidos en `docs/openapi.yaml`; este módulo aún no aplica guards específicos por rol y requiere una corrección de autorización posterior a su integración. |
 
 ## Contrato de entrada
 
