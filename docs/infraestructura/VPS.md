@@ -22,7 +22,7 @@ Esta guía describe la infraestructura y el despliegue de VINTRA en el VPS. Dist
 - **Persistencia:** `/var/jenkins_home` (confirmada como ubicación persistente acordada para configuración y jobs de Jenkins).
 - **Despliegue automático:** Jenkins mediante SSH.
 - **Accesos administrativo y cuentas:**
-  - **Acceso administrativo:** 
+  - **Acceso administrativo:**
     - `root`: Administración general del VPS y servicios del sistema (`ufw`, `apache2`, `docker`). Personas autorizadas: Daniel Enrique Renteria Hurtado [y completar otros administradores autorizados si aplica]. Método: acceso SSH restringido a claves autorizadas.
     - `jenkins_ci`: Cuenta de operación/ejecución de jobs de CI/CD de Jenkins. Personas/procesos autorizados: responsable operativo (Daniel Enrique Renteria Hurtado) y ejecución automatizada de pipelines configurados. Permisos: limitados a las tareas de CI requeridas.
     - `vintra_deploy`: Cuenta de despliegue para los entornos de VINTRA. Personas/procesos autorizados: responsable operativo (Daniel Enrique Renteria Hurtado) y despliegue automatizado desde Jenkins vía SSH. Permisos: restringidos a los directorios/operaciones de despliegue de VINTRA.
