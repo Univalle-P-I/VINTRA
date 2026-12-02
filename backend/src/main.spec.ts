@@ -50,6 +50,7 @@ describe('inicio de la aplicación', () => {
   });
 
   it('configura el prefijo global, CORS y usa el puerto 3002 por defecto', async () => {
+    delete process.env.CORS_ORIGIN;
     delete process.env.PORT;
 
     await bootstrap();
