@@ -1,91 +1,110 @@
-# Documentación de Configuración VPS - Proyecto Vintra
+# Configuración del VPS de VINTRA
 
-Este documento detalla la infraestructura, servicios, entornos y seguridad configurados en el servidor privado virtual (VPS) para el despliegue del proyecto **Vintra** a través del subdominio dedicado.
+Esta guía describe la infraestructura y el despliegue de VINTRA en el VPS. Distingue la configuración confirmada de los aspectos que todavía requieren verificación.
 
----
+## Infraestructura + Entorno Jenkins
 
-## Subdominio de Servicios
+- **Servidor elegido:** VPS `srv2063683` (acordado para alojamiento de Jenkins).
+- **Proveedor:** Hostinger.
+- **Costos:** No aplica.
+- **Recursos:**
+  - **CPU:** 1 vCPU.
+  - **RAM:** 3.8GB Total.
+  - **DISCO:** 48GB disco libre.
+  - **Uso Docker actual:** 7 imagenes.
+- **Acceso Jenkins:**
+  - **URL pública:** `https://cintra.qsuene.com`.
+  - **Proxy inverso y TLS:** Apache termina HTTPS en el puerto `443` (con certificados gestionados por Certbot) y reenvía el tráfico internamente a Jenkins en `127.0.0.1:8080`.
+- **Sistema operativo:** Ubuntu 26.04.1 LTS.
+- **Proxy web y terminación HTTPS:** Apache.
+- **Certificados TLS:** Certbot.
+- **Contenedores:** Docker Compose.
+- **Persistencia:** `/var/jenkins_home` (confirmada como ubicación persistente acordada para configuración y jobs de Jenkins).
+- **Despliegue automático:** Jenkins mediante SSH.
+- **Accesos administrativo y cuentas:**
+  - **Acceso administrativo:**
+    - `root`: Administración general del VPS y servicios del sistema (`ufw`, `apache2`, `docker`, gestión de usuarios y sistema). Personas autorizadas: Daniel Enrique Renteria Hurtado. Método: acceso SSH por clave autorizada.
+    - `jenkins_ci`: Ejecución de jobs de CI/CD de Jenkins. Operaciones previstas por convenio: descargar/actualizar código en el workspace de build, compilar y construir imágenes Docker de VINTRA, ejecutar validaciones/pruebas de CI y disparar el despliegue hacia `vintra_deploy` vía SSH. Pertenece al grupo `docker` y no administra `ufw` ni Apache; el alcance a VINTRA se aplica por convención en los pipelines (no mediante restricción técnica del grupo `docker`).
+    - `vintra_deploy`: Despliegue de los entornos de VINTRA en el VPS. Operaciones previstas por convenio: actualizar los archivos/proyectos de despliegue de VINTRA, ejecutar `docker compose` (`up -d`, `pull`/`build`, `restart`, `ps`/`logs`) sobre los proyectos de VINTRA y comprobar su estado. Pertenece al grupo `docker` y no modifica reglas de firewall ni configuración global de Apache; la limitación a servicios de VINTRA se rige por convención operativa de los scripts/comandos de despliegue (sin control técnico adicional de restricción sobre el daemon Docker).
+  - **Autorización y control de acceso:** Solo el personal/responsables autorizados del proyecto tienen acceso administrativo; el acceso SSH se gestiona mediante llaves autorizadas y el acceso administrativo se restringe a personas autorizadas (sin credenciales ni secretos en el repositorio).
+- **Responsable operativo:** Daniel Enrique Renteria Hurtado
+- **Coautores:** Célula de github.
 
-El proyecto Vintra se encuentra expuesto en la web mediante la siguiente URL:
+## Entornos y URLs
 
-* **Subdominio principal:** `vintra.qsuene.com`
+Producción y staging se ejecutan en el mismo subdominio, en rutas distintas:
 
----
+| Entorno | Rama | URL del frontend | Directorio en el VPS | Proyecto Compose |
+| --- | --- | --- | --- | --- |
+| Producción | `main` | `https://vintra.qsuene.com` | `/var/www/vintra.qsuene.com/html-main/VINTRA` | `vintra-main` |
+| Staging | `develop` | `https://vintra.qsuene.com/dev` | `/var/www/vintra.qsuene.com/html-dev/VINTRA` | `vintra-dev` |
 
-## Stack Tecnológico y Requisitos Previos
+La URL pública de la API para cada entorno se establece por HTTPS:
 
-Las tecnologías e infraestructura instaladas en el servidor para el correcto funcionamiento de la aplicación son:
+| Entorno | VITE_API_URL | CORS_ORIGIN |
+| --- | --- | --- |
+| Producción | `https://vintra.qsuene.com/api` | `https://vintra.qsuene.com` |
+| Staging | `https://vintra.qsuene.com/dev/api` | `https://vintra.qsuene.com` |
 
-* **Entorno de ejecución:** Node.js
-* **Framework Backend:** Nest.js
-* **Base de datos:** PostgreSQL
-* **Servidor Web / Reverse Proxy:** Apache
+Apache recibe las solicitudes públicas por los puertos 80 y 443 y las dirige a los contenedores publicados en `127.0.0.1`. El cliente también debe usar HTTPS para evitar mezclar configuración segura e insegura.
 
----
+## Despliegue
 
-## Entornos de Despliegue
+Los workflows [`production-deploy.yml`](../../.github/workflows/production-deploy.yml) y [`staging-deploy.yml`](../../.github/workflows/staging-deploy.yml) ejecutan el despliegue por SSH cuando hay un push a `main` y `develop`, respectivamente. Ambos despliegan en el mismo VPS, pero usan directorios y proyectos Compose separados. El despliegue se encuentra en funcionamiento.
 
-La aplicación cuenta con dos entornos independientes para diferenciar la versión estable de las fases de desarrollo e integración:
+Los workflows requieren los secretos de GitHub `HOST`, `USERNAME` y `SSH_KEY`. Configúrados en la sección de secretos del repositorio.
 
-| Entorno | Rama en Git | Descripción |
-| :--- | :--- | :--- |
-| **Producción** | `main` | Despliegue funcional visible para usuarios finales. |
-| **Pruebas (Staging)** | `develop` | Despliegue para verificación y validación de nuevas características. |
+Cada directorio de despliegue tiene su propio archivo `.env`, con valores distintos donde corresponda. En particular, configurados con la IP `127.0.0.1` y los puertos de cada entorno indicados abajo. Las variables `VITE_API_URL` y `VITE_BASE_PATH` se incorporan durante la compilación del frontend; el valor local de `.env.example` no debe copiarse sin revisar en el VPS.
 
----
+## Puertos y exposición de red
 
-## Configuración de Seguridad y Servidor
+Los puertos publicados por Docker escuchan únicamente en `127.0.0.1`; no son accesibles directamente desde Internet. Apache debe ser el punto de entrada público y dirigir las solicitudes a los servicios locales.
 
-### 1. Usuario de Despliegue
+| Entorno | Frontend | API | PostgreSQL |
+| --- | ---: | ---: | ---: |
+| Producción | `127.0.0.1:5174` | `127.0.0.1:3004` | `127.0.0.1:5432` |
+| Staging | `127.0.0.1:5175` | `127.0.0.1:3003` | `127.0.0.1:5434` |
 
-Se configuró un usuario exclusivo sin privilegios elevados en el sistema operativo para gestionar la construcción y actualización de las ramas `main` y `develop`:
+Los puertos son los valores comprobados en el VPS mediante `sudo ss -ltnp` el 30 de noviembre de 2026. Cada puerto Docker escucha únicamente en loopback:
 
-* **Usuario:** `vintra_deploy`
+- Puerto 5174: frontend de producción.
+- Puerto 5175: frontend de staging.
+- Puerto 3004: API de producción.
+- Puerto 3003: API de staging.
+- Puerto 5432: PostgreSQL de producción.
+- Puerto 5434: PostgreSQL de staging.
 
-### 2. Firewall (UFW / IPTables)
+El puerto interno de PostgreSQL entre contenedores sigue siendo `5432`; la columna muestra el puerto publicado en el host.
 
-El cortafuegos se mantiene activo constantemente para limitar las conexiones externas únicamente a las zonas y puertos expresamente permitidos, protegiendo el sistema contra accesos no autorizados.
+### Reglas de UFW
 
-### 3. Configuración HTTPS / TLS
+UFW está activo. Según la salida de `sudo ufw status` consultada el 30 de noviembre de 2026, estas reglas permiten conexiones tanto por IPv4 como por IPv6:
 
-* Implementación de certificados **SSL/TLS** para garantizar comunicaciones cifradas mediante HTTPS entre los navegadores y el servidor Apache.
+| Puerto | Protocolo | Servicio esperado | IPv4 | IPv6 |
+| --- | --- | --- | --- | --- |
+| `22` | TCP | SSH | Permitido | Permitido |
+| `80` | TCP | HTTP / Apache | Permitido | Permitido |
+| `443` | TCP | HTTPS / Apache | Permitido | Permitido |
 
-### 4. Mapeo y Apertura de Puertos
+- El puerto `8080` de Jenkins permanece en `127.0.0.1` detrás de Apache y no se expone públicamente en UFW. Los puertos `3003`, `3004`, `5174`, `5175`, `5432`, `5434` y `8080` no aparecen entre las reglas permitidas de UFW. La captura de `ss -ltnp` muestra esos servicios Docker escuchando en `127.0.0.1`, por lo que no deben quedar expuestos directamente a Internet. Solo deben abrirse los puertos públicos necesarios: SSH 22, HTTP 80 y HTTPS 443.
 
-| Puerto | Protocolo / Servicio | Descripción / Uso |
-| :---: | :--- | :--- |
-| `22` | SSH | Administración remota del servidor |
-| `80` | HTTP | Redirección estándar web |
-| `443` | HTTPS | Tráfico web cifrado seguro |
-| `3000` | Interno | Puerto local de la aplicación Nest.js |
-| `5433` | PostgreSQL | Servicio de base de datos |
+## Variables de entorno
 
-### 5. Variables de Entorno
+El `docker-compose.yml` de la raíz necesita credenciales de PostgreSQL y `JWT_SECRET`, además de los puertos y las variables de frontend que deben ajustarse por entorno. Cada archivo `.env` del VPS debe incluir, como mínimo:
 
-(En espera de variables de entorno de las demás celulas)
+- `POSTGRES_DB`, `POSTGRES_USER` y `POSTGRES_PASSWORD`.
+- `JWT_SECRET`, generado como un valor aleatorio y mantenido en privado.
+- `IP`, `POSTGRES_PORT`, `BACKEND_PORT` y `FRONTEND_PORT`, con `IP=127.0.0.1`.
+- `CORS_ORIGIN`, correspondiente al origen público del frontend.
+- `VITE_API_URL`, la URL pública correcta de la API una vez confirmada.
+- `VITE_BASE_PATH`, cuando se requiera para servir el frontend bajo una ruta como `/dev`.
 
-### 6. Backups
+No se deben de usar las credenciales de ejemplo como credenciales reales. El archivo `.env.example` solo funciona para desarrollo local.
 
-**Hora del Backup:** 3am cada 2 días
+## Respaldos
 
-(En proceso)
+La configuración de respaldos de PostgreSQL sigue en proceso. La frecuencia mencionada previamente —cada dos días a las 3:00 a. m.— no está confirmada como una tarea operativa. Aún se deben documentar el destino, la retención y el procedimiento, y probar una restauración.
 
----
+## Pendientes de verificación
 
-## Arquitectura de Directorios en Servidor
-
-Estructura organizativa de archivos dentro de `/var/www/` para alojar los entornos de producción y pruebas:
-
-```text
-/var/www/
-└── vintra.qsuene.com/
-    ├── html-main/     <-- Proyecto en Producción (rama main)
-    └── html-dev/      <-- Proyecto de Pruebas (rama develop)
-```
-
----
-
-## Proximos Pasos
-
-* Desarrollo de las variables de entorno
-* Terminación del backup para la base de datos
+- Completar y probar respaldos y restauración de PostgreSQL.

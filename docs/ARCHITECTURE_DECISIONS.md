@@ -38,24 +38,24 @@ Una decisión marcada `Aceptada` debe estar respaldada por aprobación del equip
 
 ## ADR-005 — REST y contrato OpenAPI
 
-- **Estado:** Propuesta pendiente de contrato #66.
-- **Contexto:** React/Vite necesita contrato de integración estable; issues piden API REST y documentación de request/response.
-- **Decisión propuesta:** REST/JSON versionada y OpenAPI, errores comunes y validaciones publicadas desde backend.
-- **Consecuencias:** Contratos probables se validan con frontend antes de implementar. Las rutas de recursos no se consideran finales hasta que modelo/HUs se aprueben.
+- **Estado:** Contrato v1.0.0 definido en `docs/openapi.yaml` y `docs/API_SPECIFICATION.md`; su criterio de consumo por Frontend sigue pendiente de evidencia en #66.
+- **Contexto:** React/Vite y Backend necesitan rutas, payloads, errores, validaciones y permisos estables para trabajar en paralelo.
+- **Decisión:** REST/JSON versionada. OpenAPI v1.0.0 es la fuente normativa de rutas, request/response, formatos de error, autenticación Bearer, roles por operación y ejemplos. `/health` y `/health/db` son públicos y permanecen fuera de `/api/v1`.
+- **Consecuencias:** Las PR/tickets posteriores adaptan handlers y pantallas al contrato integrado. `x-vintra-implementation-status` indica disponibilidad runtime, no carácter provisional. Un cambio incompatible requiere actualizar/versionar primero la API y planear migración de cliente.
 
 ## ADR-006 — Autenticación y permisos
 
-- **Estado:** Parcialmente informado por el diccionario de BD; protocolo/flujo y permisos pendientes #54/#70/#71.
-- **Contexto:** HU1 y Trello mencionan usuarios/roles. El diccionario propone `user_account`, perfiles/roles, hash Argon2id, sesiones con token hash SHA-256, bloqueo temporal y tokens de restablecimiento de un solo uso. No confirma transporte del token, expiraciones, canales de recuperación, identidad local/institucional ni permisos por operación.
-- **Decisión:** No seleccionar JWT, OAuth, proveedor externo, cookie o flujo de recuperación por inferencia. Resolver mecanismo y amenaza/entorno antes de codificar.
-- **Consecuencias:** Mantener endpoints de negocio protegidos; el frontend no define autoridad. La matriz de roles/acciones es requisito para B-13.
+- **Estado:** Contrato HTTP definido por OpenAPI v1.0.0; handlers y guards por operación aún requieren implementación.
+- **Contexto:** Las operaciones de negocio requieren identidad autenticada, y el rol de la UI no es una fuente de autoridad. El enum del esquema contiene `ADMIN`, `OP` y `DRIVER`.
+- **Decisión:** Usar Bearer JWT. Login recibe email y contraseña; la identidad y sus roles provienen del perfil persistido. Refresh rota tokens de un solo uso. Cada operación protegida declara allowlist `x-vintra-roles`; las públicas declaran `security: []`. `CITIZEN` no es un rol de v1.
+- **Consecuencias:** B-13 implementa la política por operación y pruebas de autorización. Los algoritmos de hash, secretos, vencimientos no fijados por OpenAPI, rate limits y parámetros de despliegue se resuelven con seguridad/infraestructura sin cambiar el contrato de la API.
 
 ## ADR-007 — Geografía y rastreo
 
-- **Estado:** Pendiente #54/#58/#91.
-- **Contexto:** Recolección tiene contexto geográfico, pero “mapa de ruta”, “GPS en vivo”, “ETA” y “mapa ciudadano” implican capacidades y datos distintos. Trello #7 menciona PostGIS; aún falta aprobación de requisito.
-- **Decisión:** No agregar PostGIS, proveedor de mapas, GPS, geocodificación ni ETA hasta completar un spike y decisión de alcance.
-- **Consecuencias:** Modelo inicial admite sector/ruta y deja geometría opcional. Si se aprueba GIS, documentar SRID, datos, consulta, privacidad, frecuencia, precisión y costo.
+- **Estado:** El esquema y OpenAPI v1 fijan geometrías PostGIS en SRID 4326 y su representación de intercambio GeoJSON; handlers e integración de mapa siguen pendientes.
+- **Contexto:** Las migraciones espaciales existen. La API v1 cubre geometrías de rutas/barrios y posiciones vinculadas a asignaciones; esto no equivale a ETA ni a una plataforma GPS en vivo.
+- **Decisión:** Los handlers v1 reciben/devuelven las formas GeoJSON y WGS84 descritas en `docs/openapi.yaml`, y mapean a las columnas espaciales existentes. Cualquier proveedor cartográfico, frecuencia de dispositivos, retención o ETA queda fuera del contrato publicado.
+- **Consecuencias:** Las PR de rutas y seguimiento implementan el formato publicado y sus permisos; cualquier cambio incompatible de forma o coordenadas exige versionar API primero.
 
 ## ADR-008 — Configuración y secretos externos al código
 
@@ -87,9 +87,17 @@ Una decisión marcada `Aceptada` debe estar respaldada por aprobación del equip
 
 ## Insumo recibido del equipo de Base de Datos
 
-El diccionario compartido propone tablas concretas para cuentas, perfiles, sesiones, restablecimiento, auditoría, vehículos, cuadrillas, rutas, barrios, horarios, asignaciones y posiciones GPS. Se usa como referencia para diseñar la integración del backend; el equipo de BD conserva la responsabilidad del modelo físico.
+El diccionario compartido es referencia para el modelo físico; no define el
+contrato HTTP. Para API v1, `docs/openapi.yaml` es normativo y las PR/tickets de
+implementación se ajustan a sus rutas, roles y payloads. Cuando el DDL no
+persista una relación requerida por una operación publicada, la PR incorpora
+la migración necesaria sin sustituir los campos del contrato.
 
-Antes de tratarlo como contrato definitivo, coordinar estas diferencias con BD/producto: el catálogo de perfiles incluye conductor frente al alcance administrativo de #70; la restricción microruta-fecha puede impedir el segundo viaje; asignación no enlaza la programación semanal y complica verificar conflictos de horario; el seguimiento GPS requiere decisión de alcance; y la relación obligatoria cuenta-datos personales debe quedar garantizada transaccionalmente o ajustarse en el diseño.
+La política v1 fija roles `ADMIN`, `OP` y `DRIVER`, usa `driverId`,
+`microrouteScheduleId` y `vehicleId` para asignaciones y representa rutas con
+GeoJSON WGS84. No se deben reabrir esas decisiones con base en una propuesta de
+diccionario anterior. Privacidad, retención/dispositivo GPS y reglas de negocio
+no expresadas por el contrato siguen en sus issues de dominio.
 
 La decisión de ORM (`TypeORM` vs `pg`) sigue abierta en #54: el diccionario especifica tablas y tipos de PostgreSQL, no selecciona la herramienta de persistencia de NestJS.
 
@@ -99,9 +107,9 @@ La decisión de ORM (`TypeORM` vs `pg`) sigue abierta en #54: el diccionario esp
 | --- | --- | --- |
 | Alcance, actores y vocabulario | Validar HUs y quién opera | #53, #55 |
 | TypeORM vs `pg` | Decisión razonada y aprobación | #54 |
-| Proveedor/mecanismo auth | Identidad, sesión, ciclo de vida | #54, #71 |
+| Endurecimiento de autenticación | Parámetros de credenciales/sesión, rate limits y despliegue seguros conforme a OpenAPI v1 | #54, #71 |
 | Modelo y reglas de dominio | ERD, unidades, estados, capacidades y solapamientos | #58, #63–#64 |
-| GIS/PostGIS/seguimiento | Evidencia de requerimiento y decisión de datos/infra | #54, #91 |
+| Seguimiento operativo | Privacidad, frecuencia, retención y entorno de captura, manteniendo rutas y GeoJSON de OpenAPI v1 | #91 |
 | CI backend y Sonar | Pipeline con cobertura, quality gate y secretos | #69 |
 | Backend en VPS | Validar estado real y ruta de despliegue | #90 |
 

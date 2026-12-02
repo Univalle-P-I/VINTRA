@@ -27,7 +27,11 @@ type MemberBody = {
   crewId: string | null;
   isActive: boolean;
 };
-type ErrorBody = { statusCode: number; message: string | string[] };
+type ErrorBody = {
+  statusCode: number;
+  message: string | string[];
+  details?: { field: string; reason: string }[];
+};
 
 describe('PersonalController (HTTP)', () => {
   let app: INestApplication;
@@ -182,6 +186,12 @@ describe('PersonalController (HTTP)', () => {
       );
 
       expect(res.status).toBe(400);
+      expect(res.body.details).toEqual([
+        {
+          field: 'endedAt',
+          reason: 'La fecha de fin no puede ser anterior a la de inicio.',
+        },
+      ]);
       expect(drivers.rows[0].endedAt ?? null).toBeNull();
     });
 
@@ -230,7 +240,9 @@ describe('PersonalController (HTTP)', () => {
       });
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('La cuadrilla indicada no existe.');
+      expect(res.body.details).toEqual([
+        { field: 'crewId', reason: 'La cuadrilla indicada no existe.' },
+      ]);
     });
 
     it('no oculta los errores inesperados de la base de datos', async () => {

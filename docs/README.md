@@ -19,7 +19,7 @@ La documentación está separada por tema para que cada equipo encuentre y actua
 ## Documentos de referencia
 
 - [Especificación de la API](API_SPECIFICATION.md)
-- [Arquitectura técnica del backend](BACKEND_ARCHITECTURE.md)
+- [Arquitectura técnica del backend](backend/BACKEND_ARCHITECTURE.md)
 - [Tareas del backend](BACKEND_TASKS.md)
 - [Diseño de base de datos](DATABASE_DESIGN.md)
 - [Diseño de seguridad](SECURITY_DESIGN.md)

@@ -4,7 +4,7 @@
 
 Este documento resume el diccionario de datos remitido por el equipo de Base de Datos. Describe una propuesta de esquema PostgreSQL para cuentas, flota, cuadrillas, rutas y asignaciones. No reemplaza el archivo del equipo ni convierte automáticamente sus propuestas en decisiones aprobadas.
 
-El diseño físico, sus migraciones y cambios de tablas corresponden al equipo de BD. Backend debe consumir el esquema que ese equipo apruebe y coordinar con él los contratos y las reglas que la API necesita. El ORM de NestJS sigue pendiente de la decisión técnica #54.
+El diseño físico, sus migraciones y cambios de tablas corresponden al equipo de BD. Para HTTP, `docs/openapi.yaml` v1 es el contrato normativo: Backend implementa sus campos y coordina migraciones con BD cuando el DDL no persista una relación requerida. La propuesta del diccionario no sustituye ni cambia rutas/payloads. El ORM de NestJS sigue pendiente de la decisión técnica #54.
 
 El libro describe 23 entidades. Los campos siguientes reflejan lo especificado en las hojas; `N/A` significa que el diccionario no asigna longitud. Los ejemplos de roles, estados y catálogos no son una lista definitiva de valores.
 
@@ -12,7 +12,7 @@ El libro describe 23 entidades. Los campos siguientes reflejan lo especificado e
 
 | Entidad | Campos y tipos descritos | Relaciones y notas |
 | --- | --- | --- |
-| `user_role` | `id UUID`, `code VARCHAR(30)`, `name VARCHAR(100)`, `is_active BOOLEAN`, `created_at TIMESTAMPTZ` | Catálogo de roles. `code` es único. La descripción menciona administración, jefe de operaciones y conductor; confirmar alcance. |
+| `user_role` | `id UUID`, `code VARCHAR(30)`, `name VARCHAR(100)`, `is_active BOOLEAN`, `created_at TIMESTAMPTZ` | Catálogo de roles. `code` es único. OpenAPI v1 fija `ADMIN`, `OP` y `DRIVER`; no se expone `CITIZEN`. |
 | `user_status` | `id UUID`, `code VARCHAR(30)`, `name VARCHAR(100)`, `is_active BOOLEAN`, `created_at TIMESTAMPTZ` | Catálogo de estados de cuenta; `code` único. |
 | `document_type` | `id UUID`, `code VARCHAR(30)`, `name VARCHAR(50)`, `is_active BOOLEAN`, `created_at TIMESTAMPTZ` | Catálogo de tipos de documento. El diccionario marca `code` y `name` únicos. |
 | `user_account` | `id UUID`, `user_status_id UUID`, `document_type_id UUID`, `document_id CHAR(20)`, `pwd_hash TEXT`, `failed_attempts SMALLINT`, `locked_until TIMESTAMPTZ`, `last_login_at TIMESTAMPTZ`, `password_changed_at TIMESTAMPTZ`, `updated_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ` | FKs a estado y tipo de documento. Unicidad compuesta indicada para tipo + documento. Contiene datos personales sensibles y hash de contraseña Argon2id. |
@@ -25,9 +25,9 @@ El libro describe 23 entidades. Los campos siguientes reflejan lo especificado e
 | `crew_member` | `id UUID`, `crew_id UUID`, `full_name VARCHAR(120)`, `is_active BOOLEAN`, `created_at TIMESTAMPTZ` | FK a cuadrilla. La hoja guarda el nombre del integrante, no una FK a `user_data`. |
 | `vehicle_status` | `id UUID`, `code VARCHAR(30)`, `name VARCHAR(100)`, `is_active BOOLEAN`, `created_at TIMESTAMPTZ` | Catálogo; `code` único. |
 | `vehicle_type` | `id UUID`, `code VARCHAR(30)`, `name VARCHAR(100)`, `is_active BOOLEAN`, `created_at TIMESTAMPTZ` | Catálogo; `code` único. |
-| `vehicle` | `id UUID`, `vehicle_status_id UUID`, `vehicle_type_id UUID`, `plate CHAR(6)`, `capacity_kg FLOAT`, `capacity_yd3 FLOAT`, `is_active BOOLEAN`, `updated_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ` | FKs a estado y tipo; placa única. Unidades kg y yd³ especificadas en campos separados. |
+| `vehicle` | `id UUID`, `vehicle_status_id UUID`, `vehicle_type_id UUID`, `plate CHAR(6)`, `capacity_kg FLOAT`, `capacity_yd3 FLOAT`, `out_of_service_reason VARCHAR(500) NULL`, `is_active BOOLEAN`, `updated_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ` | FKs a estado y tipo; placa única; `out_of_service_reason` se agrega en la migración 037. Unidades kg y yd³ especificadas en campos separados. |
 | `assignment_status` | `id UUID`, `code VARCHAR(30)`, `name VARCHAR(100)`, `is_active BOOLEAN`, `created_at TIMESTAMPTZ` | Catálogo; `code` único. Los códigos citados son ejemplos, no estados aprobados por esta revisión. |
-| `assignment` | `id UUID`, `crew_id UUID`, `microroute_id UUID`, `vehicle_id UUID`, `assignment_status_id UUID`, `scheduled_date DATE`, `started_at TIMESTAMPTZ`, `ended_at TIMESTAMPTZ`, `updated_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ` | FKs a cuadrilla, microruta, vehículo y estado. La hoja propone unicidad de microruta + fecha. |
+| `assignment` | `id UUID`, `crew_id UUID`, `microroute_id UUID`, `vehicle_id UUID`, `assignment_status_id UUID`, `scheduled_date DATE`, `started_at TIMESTAMPTZ`, `ended_at TIMESTAMPTZ`, `updated_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ` | Esta es la estructura propuesta en el diccionario; OpenAPI v1 requiere `driverId`, `microrouteScheduleId`, `vehicleId` y rango de fechas. Las implementaciones se alinean con el contrato y migran el DDL si hace falta. |
 | `vehicle_position` | `id UUID`, `assignment_id UUID`, `geom POINT`, `recorded_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ` | FK a asignación; geometría PostGIS. La hoja permite registrar posición solo durante asignaciones en curso mediante regla de aplicación. |
 | `macroroute` | `id UUID`, `name VARCHAR(100)`, `geom MULTIPOLYGON`, `is_active BOOLEAN`, `updated_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ` | Área que agrupa microrutas; geometría PostGIS. |
 | `microroute` | `id UUID`, `macroroute_id UUID`, `name VARCHAR(100)`, `geom MULTILINESTRING`, `is_active BOOLEAN`, `updated_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ` | FK a macroruta; geometría PostGIS. |
@@ -80,11 +80,11 @@ erDiagram
 
 | Punto | Por qué necesita decisión |
 | --- | --- |
-| Roles y perfiles | El diccionario nombra administrador, jefe de operaciones y conductor; confirmar frente al alcance actual de roles administrativos (#70). |
-| Segundo viaje | `UNIQUE(microroute_id, scheduled_date)` permitiría solo una ejecución por microruta al día; revisar contra HU11/RN-05 y la regla aprobada (#58/#83). |
-| Conflictos de horario | `assignment` no referencia `microroute_schedule` ni un horario concreto. Acordar cómo backend valida disponibilidad y conflictos temporales (#93). |
-| Geografía y GPS | Hay geometrías para macro/microrutas, barrios y posiciones. Aprobar alcance, SRID, formato, permisos, frecuencia y retención antes de activar PostGIS/seguimiento (#54/#58/#91). |
-| Integrantes de cuadrilla | `crew_member` guarda nombre, sin identificador de persona/cuenta; decidir si se requiere vínculo para disponibilidad y auditoría (#76). |
+| Roles y perfiles | OpenAPI v1 fija `ADMIN`, `OP` y `DRIVER` con allowlist por operación; seeds/esquema y guards deben adaptarse (#70/#71). |
+| Segundo viaje | OpenAPI v1 no expone `tripNumber`; representa cada recorrido como una asignación con horario propio. El DDL debe permitir las asignaciones válidas de HU11 (#58/#83). |
+| Conflictos de horario | OpenAPI v1 requiere `microrouteScheduleId`; la implementación debe validar disponibilidad/conflictos y responder `409` (#93). |
+| Geografía y GPS | OpenAPI v1 fija GeoJSON/WGS84 y roles de acceso. #91 define alcance operativo adicional, frecuencia, privacidad y retención; no cambia el formato publicado. |
+| Integrantes de cuadrilla | `crew_member` actual no vincula cuenta; `PUT /cuadrillas/{id}/members` ya fija `memberAccountIds`, por lo que la implementación agrega la relación/migración (#76). |
 | Unicidad de barrios/orden | La hoja marca unicidad compuesta en `microroute_neighborhood` pero no especifica claramente la composición. BD debe precisar las restricciones antes del DDL. |
 | Datos personales | Documento, nombre, correo, teléfono e IP requieren finalidad, acceso, conservación y enmascaramiento acordados. |
 | Auditoría | `actor` textual y `entity_id` polimórfico no tienen FK. Definir formato estable, integridad, retención y quién puede consultar. |

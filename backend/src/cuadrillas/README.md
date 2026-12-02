@@ -62,10 +62,10 @@ y `/personal/drivers?crewId=`.
 | --- | --- |
 | Baja | `DELETE` pone `is_active` en `false` y devuelve el registro. No hay borrado físico, porque las claves foráneas de `driver` y `crew_member` usan `ON DELETE CASCADE`. |
 | Restaurar | `PATCH` con `{ "isActive": true }`. |
-| Listados | Solo cuadrillas activas por defecto; `?isActive=false` devuelve las inactivas. Orden estable por `created_at` e `id`. Sin paginación hasta que #66 la defina. |
+| Listados | Solo cuadrillas activas por defecto; `?isActive=false` devuelve las inactivas. Orden estable por `created_at` e `id`. Las colecciones v1 no tienen paginación. |
 | Validación | Se rechazan propiedades desconocidas en el cuerpo y en los filtros. `name` es obligatorio, admite hasta 100 caracteres y se recortan los espacios. En la actualización, `null` se rechaza. |
-| Errores | Id inexistente: `404`. Datos inválidos: `400`. El formato común de errores queda pendiente de #66, así que se usan las respuestas por defecto de NestJS. |
-| Seguridad | Sin autenticación ni permisos hasta que se aprueben #54, #70 y #71. |
+| Errores | Id inexistente: `404`. Datos inválidos: `400`. El filtro global devuelve el envelope v1 definido en `docs/openapi.yaml` e incluye `X-Request-Id`. |
+| Seguridad | El guard global requiere Bearer JWT. Los roles por operación están definidos en `docs/openapi.yaml`; este módulo aún no aplica guards específicos por rol y requiere una corrección de autorización posterior a su integración. |
 
 ## Contrato de entrada
 
