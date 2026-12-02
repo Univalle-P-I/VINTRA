@@ -18,8 +18,8 @@ import { parseIsoDateTime } from './validators/is-iso-date-time-with-zone';
  * CRUD de conductores y miembros de cuadrilla (VIN-024, #76).
  *
  * La baja es lógica (`is_active = false`) y se revierte con `isActive: true`.
- * La composición de cuadrillas, los turnos y la disponibilidad se implementan
- * en otro PR.
+ * La disponibilidad laboral del conductor se administra en
+ * `DriverAvailabilityService`.
  */
 @Injectable()
 export class PersonalService {

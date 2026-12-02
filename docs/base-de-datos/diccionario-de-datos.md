@@ -330,6 +330,23 @@ conductor asignado a una cuadrilla
 - user_account_id referencia user_account(id): una cuenta de usuario puede corresponder a varios registros de conductor; cada registro de conductor pertenece a una cuenta de usuario.
 - crew_id referencia crew(id): una cuadrilla puede tener varios conductores; cada registro de conductor pertenece a una sola cuadrilla.
 
+## driver_availability
+
+ventanas laborales persistidas del conductor
+
+| Atributo | Descripción | Tipo | Longitud | Mandatorio | Único | Clave | Restricciones | Índice |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | Identificador único de la ventana. | UUID | N/A | SI | SI | PK | DEFAULT gen_random_uuid() | driver_availability_pkey (id) |
+| driver_id | Conductor al que pertenece la ventana. | UUID | N/A | SI | NO | FK | FK driver(id); ON DELETE CASCADE | idx_driver_availability_driver_start (driver_id, start_at) |
+| start_at | Inicio inclusivo del intervalo. | TIMESTAMPTZ | N/A | SI | NO | N/A | Parte de tstzrange(start_at, end_at, '[)') | idx_driver_availability_driver_start (driver_id, start_at) |
+| end_at | Fin exclusivo del intervalo. | TIMESTAMPTZ | N/A | SI | NO | N/A | CHECK (end_at > start_at); no se solapa con otras ventanas del conductor | EXCLUDE ex_driver_availability_no_overlap |
+| is_available | Indica si el conductor está disponible en el intervalo. | BOOLEAN | N/A | SI | NO | N/A | — | — |
+| updated_at | Fecha y hora de última modificación. | TIMESTAMPTZ | N/A | SI | NO | N/A | DEFAULT now() | — |
+| created_at | Fecha y hora de creación. | TIMESTAMPTZ | N/A | SI | NO | N/A | DEFAULT now() | — |
+
+- driver_id referencia driver(id); borrar el conductor elimina sus ventanas.
+- La exclusión usa intervalos `[inicio, fin)`, por lo que dos ventanas adyacentes son válidas.
+
 ## assignment
 
 ejecución concreta de una programación de microrruta con conductor y vehículo

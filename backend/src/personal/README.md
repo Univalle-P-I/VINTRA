@@ -3,14 +3,15 @@
 Módulo del personal operativo de VINTRA: conductores y miembros de cuadrilla.
 Estructura inicial en la tarjeta #127 y CRUD en la tarjeta #76 (VIN-024).
 
-**Estado:** CRUD de conductores y de miembros de cuadrilla. La composición de
-cuadrillas, los turnos y la disponibilidad se implementan en PR posteriores.
+**Estado:** CRUD de conductores y miembros de cuadrilla, más consulta y
+reemplazo por rango de la disponibilidad laboral de conductores.
 
 ## Estructura
 
 ```text
 personal/
 ├── dto/
+│   ├── driver-availability.dto.ts
 │   ├── create-crew-member.dto.ts
 │   ├── create-driver.dto.ts
 │   ├── list-crew-members-query.dto.ts
@@ -19,8 +20,11 @@ personal/
 │   └── update-driver.dto.ts
 ├── entities/
 │   ├── crew-member.entity.ts
+│   ├── driver-availability.entity.ts
 │   └── driver.entity.ts
 ├── database-errors.ts
+├── driver-availability.controller.ts
+├── driver-availability.service.ts
 ├── personal.controller.spec.ts
 ├── personal.controller.ts
 ├── personal.module.spec.ts
@@ -47,8 +51,9 @@ flowchart LR
 
 ## Endpoints
 
-Rutas bajo el prefijo `/personal`. Las respuestas devuelven la entidad con sus
-campos en `camelCase` (`id`, `crewId`, `isActive`, `createdAt`, etc.).
+Las rutas CRUD usan el prefijo `/personal`; las de disponibilidad usan
+`/api/v1/drivers/:driverId/availability`. Las respuestas devuelven campos en
+`camelCase`.
 
 | Método | Ruta | Descripción | Respuestas |
 | --- | --- | --- | --- |
@@ -62,6 +67,8 @@ campos en `camelCase` (`id`, `crewId`, `isActive`, `createdAt`, etc.).
 | `GET` | `/personal/crew-members/:id` | Consulta un miembro | `200`, `400`, `404` |
 | `PATCH` | `/personal/crew-members/:id` | Actualiza nombre, cuadrilla o estado | `200`, `400`, `404` |
 | `DELETE` | `/personal/crew-members/:id` | Baja lógica del miembro | `200`, `400`, `404` |
+| `GET` | `/api/v1/drivers/:driverId/availability` | Consulta ventanas que se cruzan con el rango solicitado | `200`, `400`, `404` |
+| `PUT` | `/api/v1/drivers/:driverId/availability` | Reemplaza ventanas dentro del rango y conserva los tramos externos | `200`, `400`, `404`, `409` |
 
 ## Reglas del CRUD
 
@@ -73,7 +80,7 @@ campos en `camelCase` (`id`, `crewId`, `isActive`, `createdAt`, etc.).
 | Validación | Se rechazan propiedades desconocidas en el cuerpo y en los filtros. Los identificadores deben ser UUID y las fechas ISO 8601 con zona horaria. Solo `crewId` y `endedAt` admiten `null`; en el resto de campos se rechaza. `fullName` admite hasta 120 caracteres y se recortan los espacios. |
 | Fechas del conductor | `endedAt` no puede ser anterior a `startedAt`. |
 | Errores | Id inexistente: `404`. Cuadrilla o cuenta de usuario inexistente (clave foránea) y fechas inválidas: `400`. El filtro global devuelve el envelope v1 definido en `docs/openapi.yaml` e incluye `X-Request-Id`. |
-| Seguridad | El guard global requiere Bearer JWT. Los roles por operación están definidos en `docs/openapi.yaml`; este módulo aún no aplica guards específicos por rol y requiere una corrección de autorización posterior a su integración. |
+| Seguridad | El guard global requiere Bearer JWT. La disponibilidad requiere rol `ADMIN` u `OP`; el estado de autorización de las rutas CRUD se mantiene como se describe en OpenAPI. |
 
 ## Contrato de entrada
 

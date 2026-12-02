@@ -43,13 +43,13 @@ El cuerpo de creación usa los nombres y fechas ISO 8601 del contrato v1:
    `038_allow_reassignment_after_release.sql` reemplaza la restricción única
    global por un índice único parcial limitado a estados activos.
 
-La API comprueba el estado activo del conductor y su cuadrilla, que la ventana
-solicitada esté dentro del horario de la microruta y que no haya asignaciones
-solapadas. Para el MVP, el operador selecciona la combinación compatible; el
-backend no calcula una matriz de tipo/capacidad/licencias. La disponibilidad
-debe validarse con la ventana del conductor definida en OpenAPI v1; su
-persistencia aún debe integrarse y la validación de ventanas no corre en este
-runtime. Consulta el [alcance definitivo de VIN-30](../../../docs/gestion-github/REGLAS-VIN-30-MVP.md).
+La API comprueba también que una ventana `isAvailable=true` del conductor
+cubra por completo la asignación; una ventana ausente, no disponible o parcial
+se rechaza con `409`. Operaciones administra esas ventanas mediante
+`GET/PUT /api/v1/drivers/{driverId}/availability`. Para el MVP, el operador
+selecciona la combinación compatible; el backend no calcula una matriz de
+tipo/capacidad/licencias. Consulta el
+[alcance definitivo de VIN-30](../../../docs/gestion-github/REGLAS-VIN-30-MVP.md).
 
 ## Validación integrada
 

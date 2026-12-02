@@ -64,12 +64,11 @@ contrato ni las reglas del backend.
 
 - En el MVP, la selección compatible de conductor, cuadrilla, vehículo y
   microruta es responsabilidad del operador.
-- El backend valida estado y conflictos. Debe validar también la ventana del
-  conductor cuando se integre la persistencia de `Availability`; hoy esa
-  validación todavía no existe en runtime. No calcula compatibilidad automática
-  por tipo/capacidad del vehículo ni por licencia o cualificación: el modelo de
-  microruta no registra requisitos y el modelo de conductor no registra esas
-  credenciales.
+- El backend valida estado y conflictos, incluida la ventana del conductor
+  contra las ventanas `Availability` persistidas por los endpoints
+  contractuales. No calcula compatibilidad automática por tipo/capacidad del
+  vehículo ni por licencia o cualificación: el modelo de microruta no registra
+  requisitos y el modelo de conductor no registra esas credenciales.
 - El prototipo frontend tampoco tiene una matriz de requisitos; que permita
   seleccionar una combinación no significa que el sistema la haya certificado.
 - No se introducen umbrales de capacidad ni licencias implícitas en este MVP.
@@ -88,10 +87,11 @@ estado `AVAILABLE`. El backend debe rechazar microrrutas, programaciones y
 horarios inactivos para asignaciones nuevas. Una transición de estado no cancela
 automáticamente asignaciones existentes.
 
-La persistencia del contrato `Availability` para conductores aún debe integrarse
-antes de afirmar que la disponibilidad por turno está validada en runtime. La
-compatibilidad automática no forma parte de este MVP; requeriría una decisión de
-alcance y datos de requisitos por microruta y cualificaciones de conductores.
+La migración 039 y los endpoints contractuales
+`GET/PUT /api/v1/drivers/{driverId}/availability` persisten las ventanas que usa
+la validación de asignaciones. La compatibilidad automática no forma parte de
+este MVP; requeriría una decisión de alcance y datos de requisitos por
+microruta y cualificaciones de conductores.
 
 El segundo recorrido de un vehículo de 7 yd³ pertenece a HU11/#83. Estas reglas
 no lo habilitan ni definen sus condiciones de jornada.
@@ -113,8 +113,9 @@ no lo habilitan ni definen sus condiciones de jornada.
   separadas de cada integrante de cuadrilla en la API v1 de asignaciones.
 - La compatibilidad es selección manual del operador; la API no afirma validarla
   automáticamente.
-- Disponibilidad del conductor requiere persistencia según OpenAPI antes de
-  considerarse completa en runtime.
+- La migración `039_create_driver_availability.sql` y los endpoints contractuales
+  `GET/PUT /api/v1/drivers/{driverId}/availability` persisten las ventanas que
+  valida la API de asignaciones.
 - Antes de cerrar #93, sus criterios deben reflejar la disponibilidad por ventana
   del conductor y la selección manual de compatibilidad definida aquí.
 - HU11/#83 sigue separado y no cambia las reglas de VIN-30.

@@ -96,6 +96,11 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
         'INSERT INTO driver (user_account_id, crew_id) VALUES ($1, $2) RETURNING id',
         [usuario, cuadrilla],
       );
+      await db.query(
+        `INSERT INTO driver_availability (driver_id, start_at, end_at, is_available)
+         VALUES ($1, '2027-03-01T05:00:00-05:00', '2027-03-01T11:00:00-05:00', TRUE)`,
+        [conductor],
+      );
       conductores.push(conductor);
       creados.conductores.push(conductor);
     }
@@ -234,6 +239,98 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     expect(filas).toEqual([
       { estado: 'SCHEDULED', inicio: '2027-03-01T11:00' },
     ]);
+  });
+
+  it('rechaza la asignación si el conductor no tiene disponibilidad registrada', async () => {
+    const e = await prepararEscenario();
+    await db.query('DELETE FROM driver_availability WHERE driver_id = $1', [
+      e.conductorA,
+    ]);
+
+    const respuesta = await crear({
+      driverId: e.conductorA,
+      microrouteScheduleId: e.progA,
+      vehicleId: e.vehiculoA,
+      scheduledStartAt: '2027-03-01T06:00:00-05:00',
+      scheduledEndAt: '2027-03-01T10:00:00-05:00',
+    }).expect(409);
+
+    expect(respuesta.body.details).toContainEqual({
+      field: 'driverId',
+      reason:
+        'El conductor debe tener una ventana disponible que cubra toda la asignación.',
+    });
+    expect(await contarPorVehiculo(e.vehiculoA)).toBe(0);
+  });
+
+  it('reemplaza ventanas dentro del rango y conserva los tramos externos', async () => {
+    const e = await prepararEscenario();
+
+    const respuesta = await request(app.getHttpServer())
+      .put(`/api/v1/drivers/${e.conductorA}/availability`)
+      .set('Authorization', `Bearer ${token}`)
+      .query({
+        from: '2027-03-01T06:00:00-05:00',
+        to: '2027-03-01T10:00:00-05:00',
+      })
+      .send({
+        driverId: e.conductorA,
+        windows: [
+          {
+            startAt: '2027-03-01T06:00:00-05:00',
+            endAt: '2027-03-01T09:00:00-05:00',
+            isAvailable: true,
+          },
+        ],
+      })
+      .expect(200);
+
+    expect(respuesta.body).toEqual({
+      driverId: e.conductorA,
+      windows: [
+        {
+          startAt: '2027-03-01T10:00:00.000Z',
+          endAt: '2027-03-01T11:00:00.000Z',
+          isAvailable: true,
+        },
+        {
+          startAt: '2027-03-01T11:00:00.000Z',
+          endAt: '2027-03-01T14:00:00.000Z',
+          isAvailable: true,
+        },
+        {
+          startAt: '2027-03-01T15:00:00.000Z',
+          endAt: '2027-03-01T16:00:00.000Z',
+          isAvailable: true,
+        },
+      ],
+    });
+
+    const consulta = await request(app.getHttpServer())
+      .get(`/api/v1/drivers/${e.conductorA}/availability`)
+      .set('Authorization', `Bearer ${token}`)
+      .query({
+        from: '2027-03-01T05:00:00-05:00',
+        to: '2027-03-01T11:00:00-05:00',
+      })
+      .expect(200);
+    expect(consulta.body).toEqual(respuesta.body);
+  });
+
+  it('restringe las ventanas de disponibilidad a ADMIN y OP', async () => {
+    const e = await prepararEscenario();
+    const driverToken = app
+      .get(JwtService, { strict: false })
+      .sign({ sub: randomUUID(), roles: ['DRIVER'] });
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/drivers/${e.conductorA}/availability`)
+      .set('Authorization', `Bearer ${driverToken}`)
+      .query({
+        from: '2027-03-01T05:00:00-05:00',
+        to: '2027-03-01T11:00:00-05:00',
+      })
+      .expect(403);
   });
 
   it('filtra la colección y devuelve solo el contrato público', async () => {

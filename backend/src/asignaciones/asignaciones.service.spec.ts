@@ -7,6 +7,7 @@ import { DataSource, EntityManager, FindOperator, Repository } from 'typeorm';
 import { Crew } from '../cuadrillas/entities/crew.entity';
 import { roles } from '../common/enums/roles.enum';
 import { Driver } from '../personal/entities/driver.entity';
+import { DriverAvailability } from '../personal/entities/driver-availability.entity';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
 import { EstadoVehiculo } from '../vehiculos/entidades/vehiculo.entity';
 import { EstadoAsignacion } from './asignaciones.constants';
@@ -33,6 +34,7 @@ interface Datos {
   microruta: Fila | null;
   horario: Fila | null;
   conductor: Fila | null;
+  disponibilidad: Fila | null;
   cuadrilla: Fila | null;
   vehiculo: Fila | null;
   guardadas: Fila[];
@@ -61,6 +63,13 @@ function datosValidos(): Datos {
       isActive: true,
       endedAt: null,
     },
+    disponibilidad: {
+      id: 'availability-1',
+      driverId: 'drv-1',
+      startAt: new Date('2026-12-15T11:00:00.000Z'),
+      endAt: new Date('2026-12-15T15:00:00.000Z'),
+      isAvailable: true,
+    },
     cuadrilla: { id: 'crew-1', name: 'Crew 1', isActive: true },
     vehiculo: {
       id: 'veh-1',
@@ -77,7 +86,10 @@ function crearManager(datos: Datos) {
   const bloqueos: string[] = [];
   const manager = {
     findOne: jest.fn(
-      (entidad: unknown, opciones: { lock?: { mode: string } }) => {
+      (
+        entidad: unknown,
+        opciones: { lock?: { mode: string }; where?: Fila },
+      ) => {
         if (opciones.lock) {
           bloqueos.push(
             `${(entidad as { name: string }).name}:${opciones.lock.mode}`,
@@ -88,10 +100,27 @@ function crearManager(datos: Datos) {
           [Microruta, datos.microruta],
           [Horario, datos.horario],
           [Driver, datos.conductor],
+          [DriverAvailability, datos.disponibilidad],
           [Crew, datos.cuadrilla],
           [Vehiculo, datos.vehiculo],
         ]);
-        return Promise.resolve(mapa.get(entidad) ?? null);
+        const fila = mapa.get(entidad) ?? null;
+        if (entidad === DriverAvailability && fila) {
+          const ventana = fila as Fila;
+          const where = opciones.where ?? {};
+          const inicioSolicitado = (where.startAt as FindOperator<Date>)
+            .value as Date;
+          const finSolicitado = (where.endAt as FindOperator<Date>)
+            .value as Date;
+          return Promise.resolve(
+            ventana.isAvailable === true &&
+              (ventana.startAt as Date) <= inicioSolicitado &&
+              (ventana.endAt as Date) >= finSolicitado
+              ? ventana
+              : null,
+          );
+        }
+        return Promise.resolve(fila);
       },
     ),
     // Devuelve las asignaciones que se solapan con la ventana pedida.
@@ -184,6 +213,7 @@ describe('AsignacionesService.crear', () => {
       'Microruta:pessimistic_write',
       'Horario:pessimistic_write',
       'Driver:pessimistic_write',
+      'DriverAvailability:pessimistic_write',
       'Crew:pessimistic_write',
       'Vehiculo:pessimistic_write',
     ]);
@@ -261,22 +291,57 @@ describe('AsignacionesService.crear', () => {
   });
 
   it.each([
+    ['sin ventana', null],
+    [
+      'ventana marcada como no disponible',
+      {
+        id: 'availability-1',
+        driverId: 'drv-1',
+        startAt: new Date('2026-12-15T11:00:00.000Z'),
+        endAt: new Date('2026-12-15T15:00:00.000Z'),
+        isAvailable: false,
+      },
+    ],
+    [
+      'cobertura parcial',
+      {
+        id: 'availability-1',
+        driverId: 'drv-1',
+        startAt: new Date('2026-12-15T11:01:00.000Z'),
+        endAt: new Date('2026-12-15T15:00:00.000Z'),
+        isAvailable: true,
+      },
+    ],
+  ])('rechaza al conductor con disponibilidad %s', async (_caso, ventana) => {
+    const datos = datosValidos();
+    datos.disponibilidad = ventana;
+    const { servicio } = crearServicio(datos);
+
+    const { error, details } = await detalles(servicio.crear(dto));
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(details).toContainEqual({
+      field: 'driverId',
+      reason:
+        'El conductor debe tener una ventana disponible que cubra toda la asignación.',
+    });
+    expect(datos.guardadas).toHaveLength(0);
+  });
+
+  it.each([
     EstadoVehiculo.MANTENIMIENTO,
     EstadoVehiculo.FUERA_DE_SERVICIO,
     EstadoVehiculo.EN_SERVICIO,
-  ])(
-    'rechaza un vehículo en estado %s',
-    async (estado) => {
-      const datos = datosValidos();
-      datos.vehiculo = Object.assign({}, datos.vehiculo, { estado });
-      const { servicio } = crearServicio(datos);
+  ])('rechaza un vehículo en estado %s', async (estado) => {
+    const datos = datosValidos();
+    datos.vehiculo = Object.assign({}, datos.vehiculo, { estado });
+    const { servicio } = crearServicio(datos);
 
-      const { details } = await detalles(servicio.crear(dto));
+    const { details } = await detalles(servicio.crear(dto));
 
-      expect(details[0]).toMatchObject({ field: 'vehicleId' });
-      expect(datos.guardadas).toHaveLength(0);
-    },
-  );
+    expect(details[0]).toMatchObject({ field: 'vehicleId' });
+    expect(datos.guardadas).toHaveLength(0);
+  });
 
   it('rechaza conductor inhabilitado o desvinculado y cuadrilla inactiva', async () => {
     const datos = datosValidos();
@@ -463,9 +528,7 @@ describe('AsignacionesService consultas', () => {
     ).resolves.toMatchObject({ id: 'x', driverId: 'drv-1' });
     await expect(
       servicio.obtener('y', { id: 'admin', roles: [roles.ADMIN] }),
-    ).rejects.toThrow(
-      new NotFoundException('Asignación no encontrada.'),
-    );
+    ).rejects.toThrow(new NotFoundException('Asignación no encontrada.'));
   });
 
   it('oculta a DRIVER una asignación de otro usuario', async () => {

@@ -21,6 +21,7 @@ import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.in
 import { roles } from '../common/enums/roles.enum';
 import { Crew } from '../cuadrillas/entities/crew.entity';
 import { Driver } from '../personal/entities/driver.entity';
+import { DriverAvailability } from '../personal/entities/driver-availability.entity';
 import { parseIsoDateTime } from '../personal/validators/is-iso-date-time-with-zone';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
 import { isVehicleAssignable } from '../vehiculos/domain/estado-vehiculo.rules';
@@ -143,7 +144,7 @@ export class AsignacionesService {
    *
    * Para que dos solicitudes simultáneas no creen una doble asignación, la
    * transacción bloquea (FOR UPDATE) programación, microruta, horario,
-   * conductor, cuadrilla y vehículo siempre en ese orden (evita interbloqueos):
+   * conductor, disponibilidad, cuadrilla y vehículo siempre en ese orden:
    * la segunda solicitud espera, ve la asignación de la primera y responde 409.
    * Si la BD rechaza igualmente por restricción única (23505), también se
    * responde 409.
@@ -304,6 +305,16 @@ export class AsignacionesService {
       throw new NotFoundException('Conductor no encontrado.');
     }
 
+    const ventanaConductor = await manager.findOne(DriverAvailability, {
+      where: {
+        driverId: conductor.id,
+        startAt: LessThanOrEqual(inicio),
+        endAt: MoreThanOrEqual(fin),
+        isAvailable: true,
+      },
+      lock,
+    });
+
     const cuadrilla = conductor.crewId
       ? await manager.findOne(Crew, { where: { id: conductor.crewId }, lock })
       : null;
@@ -364,6 +375,13 @@ export class AsignacionesService {
       cuadrilla,
       vehiculo,
     );
+    if (!ventanaConductor) {
+      noDisponibles.push({
+        field: 'driverId',
+        reason:
+          'El conductor debe tener una ventana disponible que cubra toda la asignación.',
+      });
+    }
     if (noDisponibles.length > 0) {
       throw conflicto(
         'Recursos no disponibles para la asignación.',

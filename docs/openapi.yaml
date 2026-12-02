@@ -1762,20 +1762,21 @@ paths:
       x-vintra-roles: [ADMIN, OP]
       summary: Get driver availability (contracted)
       description: |
-        Returns the availability windows defined by the Availability schema.
-        The implementation PR must add persistence for staff availability;
-        route schedules are not reused for this purpose.
-      x-vintra-implementation-status: pending
+        Returns persisted availability windows defined by the Availability
+        schema. Route schedules are not reused for this purpose.
+      x-vintra-implementation-status: implemented
       parameters:
         - name: from
           in: query
           required: true
+          description: Inclusive lower bound of the queried range.
           schema:
             type: string
             format: date-time
         - name: to
           in: query
           required: true
+          description: Exclusive upper bound of the queried range; must be later than from.
           schema:
             type: string
             format: date-time
@@ -1801,18 +1802,20 @@ paths:
       operationId: replaceDriverAvailability
       x-vintra-roles: [ADMIN, OP]
       summary: Replace driver availability (contracted)
-      description: Replaces all availability windows in the requested range. The implementation PR adds the required persistence migration.
-      x-vintra-implementation-status: pending
+      description: Replaces availability in the half-open range [from, to). Each supplied window must be within that range; existing windows outside it are preserved, including portions split at its boundaries. The body driverId must match the path.
+      x-vintra-implementation-status: implemented
       parameters:
         - name: from
           in: query
           required: true
+          description: Inclusive lower bound of the replacement range.
           schema:
             type: string
             format: date-time
         - name: to
           in: query
           required: true
+          description: Exclusive upper bound of the replacement range; must be later than from.
           schema:
             type: string
             format: date-time
@@ -1824,7 +1827,7 @@ paths:
               $ref: '#/components/schemas/Availability'
       responses:
         '200':
-          description: Availability windows replaced for the requested range.
+          description: Availability windows after replacing the requested range.
           content:
             application/json:
               schema:
@@ -1836,6 +1839,8 @@ paths:
         '403':
           $ref: '#/components/responses/ApiError'
         '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
           $ref: '#/components/responses/ApiError'
 
         '500':
@@ -3190,7 +3195,7 @@ components:
 
     Availability:
       type: object
-      description: Normative v1 staff-availability representation. The implementation must add storage because current DDL has no staff-availability table.
+      description: Persisted driver availability representation. Windows use inclusive starts, exclusive ends, and may not overlap for one driver.
       required: [driverId, windows]
       properties:
         driverId:
@@ -3205,7 +3210,7 @@ components:
               startAt:
                 type: string
                 format: date-time
-                description: Inclusive instant; must be earlier than endAt.
+                description: Inclusive instant; must be earlier than endAt and within the request range on replacement.
               endAt:
                 type: string
                 format: date-time

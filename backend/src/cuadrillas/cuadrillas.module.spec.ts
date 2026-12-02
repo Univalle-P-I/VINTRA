@@ -1,8 +1,10 @@
 import 'reflect-metadata';
+import { Global, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { getMetadataArgsStorage } from 'typeorm';
+import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { CrewMember } from '../personal/entities/crew-member.entity';
+import { DriverAvailability } from '../personal/entities/driver-availability.entity';
 import { Driver } from '../personal/entities/driver.entity';
 import { PersonalModule } from '../personal/personal.module';
 import { PersonalService } from '../personal/personal.service';
@@ -11,16 +13,25 @@ import { CuadrillasModule } from './cuadrillas.module';
 import { CuadrillasService } from './cuadrillas.service';
 import { Crew } from './entities/crew.entity';
 
+@Global()
+@Module({
+  providers: [{ provide: DataSource, useValue: {} }],
+  exports: [DataSource],
+})
+class TestDatabaseModule {}
+
 describe('CuadrillasModule', () => {
   it('carga el módulo y resuelve su dependencia con Personal', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [CuadrillasModule],
+      imports: [TestDatabaseModule, CuadrillasModule],
     })
       .overrideProvider(getRepositoryToken(Crew))
       .useValue({})
       .overrideProvider(getRepositoryToken(Driver))
       .useValue({})
       .overrideProvider(getRepositoryToken(CrewMember))
+      .useValue({})
+      .overrideProvider(getRepositoryToken(DriverAvailability))
       .useValue({})
       .compile();
 

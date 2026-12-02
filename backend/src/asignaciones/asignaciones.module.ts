@@ -6,6 +6,7 @@ import { Asignacion } from './entities/asignacion.entity';
 import { Horario } from './entities/horario.entity';
 import { ProgramacionMicroruta } from './entities/programacion-microruta.entity';
 import { Vehiculo } from '../vehiculos/entidades/vehiculo.entity';
+import { DriverAvailability } from '../personal/entities/driver-availability.entity';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { Vehiculo } from '../vehiculos/entidades/vehiculo.entity';
       Horario,
       ProgramacionMicroruta,
       Vehiculo,
+      DriverAvailability,
     ]),
   ],
   controllers: [AsignacionesController],
