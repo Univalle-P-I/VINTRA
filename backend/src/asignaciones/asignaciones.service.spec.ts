@@ -129,6 +129,7 @@ function createHarness() {
   };
   const vehicleRepository = {
     findOne: jest.fn().mockResolvedValue(fixture.vehicle),
+    save: jest.fn(),
   };
   const logRepository = {
     find: jest.fn().mockResolvedValue([]),
@@ -258,6 +259,63 @@ describe('AsignacionesService', () => {
       [ROUTE_ID],
     );
   });
+
+  it.each([
+    ['7 yd³ truck', '7YD', 'Camión de 7 yardas cúbicas'],
+    ['12 yd³ truck', '12YD', 'Camión de 12 yardas cúbicas'],
+  ])(
+    'assigns a %s to an active microroute without territorial filtering',
+    async (_, code, name) => {
+      const harness = createHarness();
+      harness.fixture.driver.crewId = harness.fixture.crew.id;
+      harness.fixture.driver.crew = harness.fixture.crew;
+      Object.assign(harness.fixture.vehicle, {
+        tipoVehiculo: {
+          id: `vehicle-type-${code.toLowerCase()}`,
+          codigo: code,
+          nombre: name,
+          activo: true,
+          creadoEn: START,
+        },
+      });
+
+      await expect(
+        harness.service.crear(
+          {
+            driverId: DRIVER_ID,
+            microrouteScheduleId: LINK_ID,
+            vehicleId: VEHICLE_ID,
+            scheduledStartAt: START.toISOString(),
+            scheduledEndAt: END.toISOString(),
+          },
+          ACTOR_ID,
+          '127.0.0.1',
+        ),
+      ).resolves.toMatchObject({
+        vehicleId: VEHICLE_ID,
+        microrouteScheduleId: LINK_ID,
+        assignmentStatus: AssignmentStatus.SCHEDULED,
+      });
+
+      expect(
+        harness.staffAvailabilityService.assertAssignmentAvailable,
+      ).toHaveBeenCalledWith(
+        expect.anything(),
+        DRIVER_ID,
+        harness.fixture.crew.id,
+        START,
+        END,
+      );
+      expect(harness.conflictsBuilder.getMany).toHaveBeenCalled();
+      expect(harness.vehicleRepository.save).not.toHaveBeenCalled();
+      expect(harness.managerAssignmentRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          vehicle: { id: VEHICLE_ID },
+          assignmentStatus: AssignmentStatus.SCHEDULED,
+        }),
+      );
+    },
+  );
 
   it('rejects invalid initial status and non-positive date intervals', async () => {
     const harness = createHarness();
