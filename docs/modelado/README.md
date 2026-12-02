@@ -225,14 +225,14 @@ Las siguientes reglas deben orientar el diseño funcional y la implementación.
 | --- | --- | --- |
 | **RN-01** | Acceso por rol | Las funcionalidades disponibles deben corresponder al rol y los permisos del usuario autenticado. |
 | **RN-02** | Disponibilidad de vehículos | Para una asignación nueva, el vehículo debe estar activo y en estado `AVAILABLE`; `IN_USE`, `MAINTENANCE`, `OUT_OF_SERVICE` e inactivo no son asignables. Cambiar el estado no cancela asignaciones existentes: Operaciones debe cancelarlas o reasignarlas explícitamente. |
-| **RN-03** | Disponibilidad del personal | En VIN-30 v1, una ventana `isAvailable=true` del conductor debe cubrir por completo la asignación; una ventana ausente, no disponible o parcial se rechaza. La cuadrilla derivada debe estar activa y sin conflictos; no se consultan ventanas individuales de integrantes en el contrato de asignaciones v1. |
+| **RN-03** | Disponibilidad del personal | En VIN-30 v1, una ventana `isAvailable=true` del conductor debe cubrir por completo la asignación; una ventana ausente, no disponible o parcial se rechaza. La cuadrilla derivada debe estar activa y sin conflictos; no se consultan ventanas individuales de integrantes en el contrato de asignaciones v1. HU5/HU6 requieren disponibilidad de recolectores/cuadrilla, pero no se valida en VIN-30 v1; no afirmar que esa disponibilidad está cubierta hasta resolverla en VIN-006. |
 | **RN-04** | Prevención de conflictos | Rechazar con `409` la reutilización solapada del conductor, su cuadrilla, vehículo o microruta en asignaciones `SCHEDULED` o `IN_PROGRESS`. Usar intervalos `[inicio, fin)`. En el MVP, la compatibilidad por tipo/capacidad/licencia es una comprobación manual del operador; no hay matriz automática. |
-| **RN-05** | Segundo recorrido | El sistema debe contemplar la posibilidad de asignar un segundo recorrido a los vehículos cuando las condiciones operativas lo permitan. Esta posibilidad se contempla para vehículos de 7 yardas cúbicas y puede aplicarse ocasionalmente a vehículos de otras capacidades, según las necesidades operativas y las condiciones autorizadas por el equipo funcional. La asignación no debe ser automática ni asumirse como permitida para todos los vehículos en todas las jornadas. |
+| **RN-05** | Segundo recorrido | HU11 sitúa el segundo recorrido de 7 yardas cúbicas dentro del alcance previsto del MVP. La capacidad, el cuándo aplicarlo, la relación con jornada, traslados y conflictos siguen sin decisión aprobada en #83 y no deben inferirse ni implementarse como regla definitiva. |
 | **RN-06** | Límite operativo conocido | La cantidad máxima de recorridos por vehículo en una jornada está pendiente de validación. Deben definirse el origen del límite, el significado de «recorrido», el periodo que constituye una «jornada» y las excepciones aplicables. No debe implementarse un máximo definitivo hasta confirmar estos aspectos. |
 | **RN-07** | Trazabilidad | El sistema debe conservar información consultable sobre los cambios relevantes de las asignaciones, incluyendo qué cambió, cuándo ocurrió y qué usuario realizó la operación, cuando corresponda. Deben definirse los eventos que se registrarán, los datos que se conservarán y quién podrá consultarlos. |
 | **RN-08** | Integridad de datos | El sistema debe impedir que se registren relaciones inválidas entre zonas, rutas, recursos y asignaciones. Las operaciones deben respetar las relaciones, las restricciones y las referencias definidas en el modelo de datos. Deben precisarse las reglas de eliminación, modificación y tratamiento de registros relacionados. |
 
-> **Regla operativa importante:** el segundo recorrido se contempla para vehículos de 7 yardas cúbicas y para los otros vehículos cuando corresponda. Las condiciones exactas para permitirlo y las excepciones deben validarse con el equipo funcional.
+La matriz de fuentes, validadores y ejemplos está en [VIN-006 — Reglas de operación](../gestion-github/VIN-006-reglas-operacion.md). No añadas límites operativos que las fuentes no definan.
 
 El detalle definitivo de asignaciones para HU10/VIN-30 está en las
 [reglas del MVP](../gestion-github/REGLAS-VIN-30-MVP.md). Las reglas de segundo
@@ -280,7 +280,7 @@ La siguiente tabla representa la planificación de referencia del alcance inicia
 | HU8 | Crear microrrutas | Sprint 2 |
 | HU9 | Asociar barrios a una microrruta | Sprint 2 |
 | HU10 | Asignar recursos a una microrruta | Sprint 2 |
-| HU11 | Gestionar segundo recorrido de vehículo de 7 yd³ | Sprint 2 |
+| HU11 | Gestionar segundo recorrido de vehículo de 7 yd³ (condiciones operativas pendientes) | Sprint 2, según HU suministrada |
 | HU12 | Trazabilidad de asignaciones | Sprint 2 |
 
 La distribución es una referencia y no implica que todas las historias estén aprobadas o completadas. Los criterios de aceptación, las dependencias y el alcance definitivo deberán mantenerse en la ubicación oficial acordada por el equipo.

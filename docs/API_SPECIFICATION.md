@@ -128,6 +128,8 @@ La respuesta `201` incluye esos campos junto con `id`, `createdAt` y
   "capacityKg": 1250,
   "capacityYd3": 7,
   "isActive": true,
+  "isAssignable": true,
+  "outOfServiceReason": null,
   "createdAt": "2026-11-29T15:00:00.000Z",
   "updatedAt": "2026-11-29T15:00:00.000Z"
 }
@@ -140,9 +142,39 @@ estados permitidos son `AVAILABLE`, `IN_USE`, `MAINTENANCE` y
 caracteres alfanuméricos o guiones, en mayúscula y sin espacios; el Backend
 valida ese formato y su unicidad. El listado devuelve un arreglo y admite
 paginación opcional mediante `page` y `limit` según los límites indicados arriba.
+Cuando `vehicleStatus` sea `OUT_OF_SERVICE`, el cuerpo también debe incluir
+`reason`, con entre 5 y 500 caracteres después de recortar espacios. La
+respuesta incluye `isAssignable` y `outOfServiceReason`; este último es `null`
+cuando el vehículo no está inhabilitado. `isAssignable` solo es `true` para
+vehículos activos cuyo estado sea `AVAILABLE`.
 
-Estos endpoints son parte del contrato v1 aunque todavía no tengan handlers;
-las historias de vehículos deben implementarlos sin inventar otro payload.
+### Estado operativo y disponibilidad (VIN-023 / #75)
+
+`GET /api/v1/vehicles/statuses` devuelve los estados del enum SQL y sus
+transiciones permitidas. La matriz aceptada es:
+
+| Estado actual | Siguientes estados permitidos |
+| --- | --- |
+| `AVAILABLE` | `IN_USE`, `MAINTENANCE`, `OUT_OF_SERVICE` |
+| `IN_USE` | `AVAILABLE`, `MAINTENANCE`, `OUT_OF_SERVICE` |
+| `MAINTENANCE` | `AVAILABLE`, `OUT_OF_SERVICE` |
+| `OUT_OF_SERVICE` | `MAINTENANCE` |
+
+`PATCH /api/v1/vehicles/{vehicleId}/status` recibe `vehicleStatus` y, al
+inhabilitar por falla, `reason`. Repetir el estado actual o solicitar una
+transición fuera de la matriz responde `409`. Inhabilitar sin un motivo
+descriptivo de 5 a 500 caracteres responde `400`. El cambio y el motivo se
+persisten juntos; el motivo se devuelve en consultas/listados y se limpia al
+salir de `OUT_OF_SERVICE`. Un vehículo `OUT_OF_SERVICE`, en mantenimiento o
+inactivo nunca es asignable; `onlyAssignable=true` devuelve únicamente
+vehículos activos en `AVAILABLE`.
+
+Este contrato es normativo aunque la operación no tenga handler. El estado de
+runtime se indica por operación en `openapi.yaml`; un handler existente que no
+cumple su esquema, autorización o respuesta no se considera conforme. Las rutas
+de estado operativo VIN-023 exponen los códigos y campos públicos definidos en
+OpenAPI; las diferencias pendientes del catálogo de tipos se documentan en
+`docs/backend/endpoints/API_VEHICULOS.md`.
 
 ### Health
 

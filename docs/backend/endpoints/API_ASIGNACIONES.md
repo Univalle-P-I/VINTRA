@@ -1,0 +1,57 @@
+# Asignaciones
+
+## Estado
+
+El contrato v1 de asignaciones está aprobado en
+[OpenAPI](../../openapi.yaml), pero no hay un módulo de asignaciones con handlers
+en `develop`; estas operaciones están **pendientes de runtime**. La PR #144 no
+reemplaza el contrato normativo: cualquier implementación debe ajustarse a los
+campos, roles y respuestas de OpenAPI.
+
+## Endpoints contractuales
+
+| Método | Ruta | Propósito | Roles | Runtime |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/assignments` | Listar y filtrar asignaciones. | ADMIN, OP | Pendiente |
+| POST | `/api/v1/assignments` | Crear una asignación. | ADMIN, OP | Pendiente |
+| GET | `/api/v1/assignments/me` | Listar asignaciones del conductor autenticado. | DRIVER | Pendiente |
+| GET | `/api/v1/assignments/{assignmentId}` | Consultar una asignación. | ADMIN, OP, DRIVER | Pendiente |
+| PATCH | `/api/v1/assignments/{assignmentId}` | Actualizar estado o tiempos reales. | ADMIN, OP | Pendiente |
+| GET | `/api/v1/assignments/{assignmentId}/history` | Consultar historial de cambios. | ADMIN, OP | Pendiente |
+| GET | `/api/v1/assignments/{assignmentId}/positions` | Consultar posiciones registradas. | ADMIN, OP, DRIVER | Pendiente |
+| POST | `/api/v1/assignments/{assignmentId}/positions` | Registrar posición del vehículo. | ADMIN, OP, DRIVER | Pendiente |
+
+Los conductores solo pueden consultar asignaciones propias; el backend debe
+resolver la identidad autenticada y no confiar en un UUID enviado por el
+cliente. La autorización de posiciones sigue la misma comprobación de
+propiedad. Las rutas con `assignmentId` requieren UUID.
+
+`GET /assignments/me` acepta `date` opcional (`YYYY-MM-DD`), interpretada como
+día de servicio en `America/Bogota`. El historial no admite filtros. La consulta
+de posiciones admite `from` y `to` opcionales como date-time.
+
+## Datos y reglas de negocio
+
+Para crear una asignación se requieren `driverId`, `microrouteScheduleId`,
+`vehicleId`, `scheduledStartAt` y `scheduledEndAt`; el fin debe ser posterior al
+inicio. El estado inicial es `SCHEDULED` salvo que el contrato disponga lo
+contrario. La respuesta deriva los datos de cuadrilla, microruta y vehículo de
+sus relaciones; `crewId` y `microrouteId` no sustituyen los IDs requeridos por
+la solicitud.
+
+`GET /assignments` filtra opcionalmente por `from`, `to`, `crewId`, `vehicleId`
+y `microrouteId`. Las escrituras deben detectar conflictos de recursos de
+forma transaccional y responder `409` cuando corresponda.
+La respuesta puede reportar `CREW_OVERLAP` y `VEHICLE_OVERLAP`; esos datos se
+derivan del estado actual y no se aceptan como verdad enviada por el cliente.
+
+`PATCH` admite los campos contractuales de `UpdateAssignment`; requiere al
+menos un campo. El historial usa `assignment_log`. Para posiciones, `lat` debe
+estar entre -90 y 90, `lng` entre -180 y 180 y `recordedAt` debe ser ISO 8601
+con zona horaria.
+
+La estructura completa de requests/responses y los errores por operación están
+en [OpenAPI](../../openapi.yaml). Los errores de negocio siguen
+[API_SPECIFICATION.md](../../API_SPECIFICATION.md). El modelo y las claves
+foráneas se documentan en el
+[diccionario de datos](../../base-de-datos/diccionario-de-datos.md).

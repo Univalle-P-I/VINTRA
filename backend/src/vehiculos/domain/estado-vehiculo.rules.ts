@@ -99,7 +99,7 @@ export function assertValidStatusTransition(params: {
       throw new BadRequestException({
         code: 'FAILURE_REASON_REQUIRED',
         message:
-          'Para inhabilitar un vehÃ­culo (out_of_service) por falla mecÃ¡nica o condiciÃ³n operativa debe indicar un motivo descriptivo (mÃ­nimo 5 caracteres).',
+          'Para inhabilitar un vehículo (OUT_OF_SERVICE) por falla mecánica o condición operativa debe indicar un motivo descriptivo (mínimo 5 caracteres).',
       });
     }
   }

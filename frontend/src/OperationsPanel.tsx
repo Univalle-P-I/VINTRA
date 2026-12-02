@@ -1,7 +1,7 @@
 import { FormEvent, useMemo, useState } from "react"
 import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField } from "./ui"
 import type { Column } from "./ui"
-import { localDateKey } from "./domain"
+import { isVehicleAssignable, localDateKey } from "./domain"
 import type { Assignment } from "./domain"
 import { useData } from "./store-context"
 import { useToast } from "./useToast"
@@ -20,7 +20,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
   const { show, toast } = useToast()
 
   const conflicts = useMemo(() => findConflicts(assignments), [assignments])
-  const usable = vehicles.filter((v) => v.isActive && v.status === "Disponible")
+  const usable = vehicles.filter(isVehicleAssignable)
   const activeMicroroutes = microroutes.filter((m) => m.isActive)
   const rows = useMemo(() => assignments.filter((a) =>
     (!filters.date || a.startAt.slice(0, 10) === filters.date) &&
@@ -108,7 +108,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
           <Field label="Fin" required type="datetime-local" value={draft.endAt} onChange={(v) => setDraft((d) => ({ ...d, endAt: v }))} error={errors.endAt} />
           </div>
         {errors.conflict && <p className="form-alert" role="alert" style={{ marginTop: 12 }}>{errors.conflict}</p>}
-          <p className="muted" style={{ marginTop: 12 }}>Solo se listan vehículos activos con estado Disponible.</p>
+          <p className="muted" style={{ marginTop: 12 }}>Solo se listan vehículos activos y disponibles.</p>
           <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit">Guardar asignación</Button><Button onClick={close}>Cancelar</Button></div>
         </form>
       </Modal>)}

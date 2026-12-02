@@ -13,10 +13,10 @@ import {
 import { TipoVehiculo } from './tipo-vehiculo.entity';
 
 export enum EstadoVehiculo {
-  DISPONIBLE = 'available',
-  EN_SERVICIO = 'in_service',
-  MANTENIMIENTO = 'maintenance',
-  FUERA_DE_SERVICIO = 'out_of_service',
+  DISPONIBLE = 'AVAILABLE',
+  EN_SERVICIO = 'IN_USE',
+  MANTENIMIENTO = 'MAINTENANCE',
+  FUERA_DE_SERVICIO = 'OUT_OF_SERVICE',
 }
 
 export const ESTADO_VEHICULO_DATABASE_VALUES: Record<EstadoVehiculo, string> = {
@@ -63,6 +63,14 @@ export class Vehiculo {
     transformer: estadoVehiculoTransformer,
   })
   estado!: EstadoVehiculo;
+
+  @Column({
+    name: 'out_of_service_reason',
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+  })
+  motivoInhabilitacion!: string | null;
 
   @Column({
     name: 'plate',

@@ -179,6 +179,7 @@ vehículos de la flota
 | plate | Placa del vehículo. No puede repetirse. | CHAR | 6 | SI | SI | N/A | UNIQUE (plate) via uq_vehicle_plate | uq_vehicle_plate (plate) |
 | capacity_kg | Capacidad de carga en kilogramos. | NUMERIC | N/A | SI | NO | N/A | CHECK (capacity_kg >= 0) | — |
 | capacity_yd3 | Capacidad volumétrica en yardas cúbicas. | NUMERIC | N/A | SI | NO | N/A | CHECK (capacity_yd3 >= 0) | — |
+| out_of_service_reason | Motivo de falla o condición operativa que inhabilita el vehículo. | VARCHAR | 500 | NO | NO | N/A | Nullable; requerido por la API en estado OUT_OF_SERVICE; migration 037 | — |
 | is_active | Indica si el vehículo está vigente (TRUE) o inactivo (FALSE). Por defecto TRUE. | BOOLEAN | N/A | SI | NO | N/A | DEFAULT TRUE | — |
 | updated_at | Fecha y hora de la última modificación del registro (UTC). | TIMESTAMPTZ | N/A | SI | NO | N/A | DEFAULT now() | — |
 | created_at | Fecha y hora de creación del registro (UTC). Por defecto now(). | TIMESTAMPTZ | N/A | SI | NO | N/A | DEFAULT now() | — |
