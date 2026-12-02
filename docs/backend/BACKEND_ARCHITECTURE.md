@@ -4,9 +4,9 @@
 
 Este documento describe la arquitectura y configuración del backend de VINTRA a partir de la estructura y los archivos de código revisados en la rama actual.
 
-El backend utiliza NestJS con TypeScript, PostgreSQL y TypeORM. La aplicación cuenta con una estructura inicial, controladores de salud y un módulo de rutas organizado en macrorutas, microrutas y barrios.
+El backend utiliza NestJS con TypeScript, PostgreSQL y TypeORM. La aplicación integra varios módulos funcionales y un módulo de rutas con operaciones de creación y consulta de macrorutas, microrutas y barrios, además de la asociación ordenada de barrios.
 
-**Importante:** la existencia de controladores, servicios y entidades no significa que todas las operaciones funcionales estén implementadas. El módulo de rutas constituye actualmente un andamiaje estructural y sus entidades siguen siendo provisionales.
+**Importante:** la presencia de handlers funcionales en rutas no significa que todos los dominios estén implementados. Los módulos de asignaciones, horarios, auditoría avanzada y otros siguen sujetos a sus respectivos issues y estados de implementación.
 
 La documentación distingue entre:
 
@@ -26,7 +26,7 @@ El estado descrito corresponde a la rama revisada y no constituye una confirmaci
 | Base de datos | PostgreSQL | Configurada |
 | ORM | TypeORM | Implementado |
 | Controlador PostgreSQL | `pg` | Configurado como dependencia |
-| API | REST sobre HTTP | Estructura inicial |
+| API | REST sobre HTTP | Operaciones implementadas por módulo según el código y el contrato OpenAPI v1 |
 | Contenedores | Docker y Docker Compose | Configurados |
 
 La utilización de TypeORM y PostgreSQL está presente en el código. Su aprobación formal debe contrastarse con las decisiones del equipo y las dependencias de la tarjeta.
@@ -112,7 +112,7 @@ También exporta los tres servicios para permitir su utilización desde otros m�
 
 La estructura de carpetas incluye DTO y entidades para cada componente.
 
-**Límite funcional:** según el README interno del módulo, este desarrollo corresponde a un andamiaje. No implementa todavía operaciones funcionales de creación, consulta ni asociación geográfica. Estas actividades se relacionan con el issue #79.
+**Alcance implementado:** los controladores y servicios de rutas implementan creación y consulta de macrorutas y microrutas, consulta de barrios y consulta/reemplazo de las asociaciones ordenadas de barrios. El detalle de rutas y roles está en `backend/src/rutas/README.md` y `docs/openapi.yaml`. Las decisiones adicionales de mapa o seguimiento operativo deben tratarse por separado.
 
 ### 4.4. Módulos ya registrados en `AppModule`
 
@@ -170,12 +170,10 @@ La PR #115 permanece como referencia de una propuesta pendiente de aprobación y
 
 También permanecen pendientes:
 
-- Confirmar nombres y tipos definitivos de columnas.
-- Revisar restricciones e índices.
-- Definir migraciones versionadas.
-- Decidir la adopción de PostGIS.
-- Confirmar el mapeo de geometrías.
-- Definir el modelo de horarios.
+- Confirmar que el mapeo TypeORM y las restricciones declaradas coincidan con las migraciones vigentes.
+- Verificar el procedimiento autorizado para aplicar, revertir y comprobar las migraciones versionadas.
+- PostGIS ya está configurado en la imagen de base de datos y las entidades de rutas declaran geometrías con SRID 4326; decisiones adicionales de mapa, proveedor o seguimiento se mantienen fuera de ese hecho técnico y se revisan en #91.
+- Implementar y validar las operaciones de horarios según OpenAPI; las migraciones ya incluyen `microroute_schedule`. El esquema de turnos laborales del personal debe tratarse como una decisión distinta.
 
 ## 6. Configuración y variables de entorno
 
@@ -239,13 +237,13 @@ Antes de un despliegue productivo se deben validar las variables de entorno, mig
 | PostgreSQL | Configurado |
 | TypeORM | Utilizado en la implementación revisada |
 | Estructura modular | Implementada inicialmente |
-| Módulo de rutas | Andamiaje estructural |
-| Operaciones funcionales de rutas | Pendientes |
+| Módulo de rutas | Controladores y servicios de rutas implementados; ver endpoints y estado runtime en OpenAPI |
+| Operaciones de rutas | Creación/consulta de rutas y asociaciones de barrios implementadas; capacidades de mapa y otros dominios tienen estado propio |
 | Autenticación y autorización | Módulos básicos registrados; credenciales, sesiones y endurecimiento pendientes |
 | Modelo físico definitivo | Pendiente |
-| Migración inicial | Pendiente de validar |
-| Contrato API común | Pendiente de cierre |
-| Geometrías PostGIS | Pendientes de decisión |
+| Migraciones SQL | Hay 37 archivos versionados; verificar su aplicación y procedimiento por entorno |
+| Contrato API común | Aprobado como v1.0.0 en `docs/openapi.yaml` y `docs/API_SPECIFICATION.md` mediante PR #151; handlers pendientes se identifican por operación |
+| Geometrías PostGIS | Usadas en el esquema y mapeadas en rutas con SRID 4326; alcance adicional de mapa/seguimiento sigue sujeto a #91 |
 | Pruebas ejecutadas | Requieren evidencia de ejecución |
 | Despliegue operativo | Requiere validación |
 
@@ -255,7 +253,7 @@ Las decisiones deben mantenerse alineadas con `ARCHITECTURE_DECISIONS.md` y `SEC
 
 - `../../README.md`: descripción general del proyecto.
 - `../../backend/README.md`: preparación y ejecución básica del backend.
-- `../API_SPECIFICATION.md`: propuesta del contrato común de API.
+- `../API_SPECIFICATION.md`: contrato común canónico de API v1, junto con `../openapi.yaml`.
 - `../ARCHITECTURE_DECISIONS.md`: registro de decisiones arquitectónicas.
 - `../SECURITY_DESIGN.md`: diseño de seguridad.
 - `DATABASE_MAPPING.md`: correspondencia de entidades y tablas identificadas.

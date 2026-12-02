@@ -37,14 +37,17 @@ Por tanto, las entidades registradas no implican que TypeORM cree o actualice au
 
 **Tabla asociada:** `btura_neighborhood`
 
-| Campo en PostgreSQL | Propiedad en TypeScript | Tipo |
+| Campo en PostgreSQL | Propiedad en TypeScript | Tipo y restricciones DDL |
 |---|---|---|
-| `id` | `id` | UUID |
-| `commune` | `comuna` | VARCHAR(100) |
-| `name` | `nombre` | VARCHAR(150) |
-| `created_at` | `creadoEn` | TIMESTAMPTZ |
+| `id` | `id` | UUID, PK |
+| `commune` | `comuna` | VARCHAR(80), nullable |
+| `name` | `nombre` | VARCHAR(120), NOT NULL |
+| `geom` | `geom` | GEOMETRY(MULTIPOLYGON, 4326), NOT NULL |
+| `is_active` | `isActive` | BOOLEAN, NOT NULL, DEFAULT TRUE |
+| `updated_at` | — | TIMESTAMPTZ, NOT NULL, DEFAULT now(); no está mapeado en la entidad |
+| `created_at` | `creadoEn` | TIMESTAMPTZ, NOT NULL, DEFAULT now() |
 
-La entidad representa los barrios mediante un identificador UUID, comuna, nombre y fecha de creación.
+La entidad declara la geometría PostGIS con tipo `MultiPolygon` y SRID 4326. El DDL también contiene `updated_at`, que falta en la entidad.
 
 ### 3.2. Macroruta
 
@@ -52,15 +55,17 @@ La entidad representa los barrios mediante un identificador UUID, comuna, nombre
 
 **Tabla asociada:** `macroroute`
 
-| Campo en PostgreSQL | Propiedad en TypeScript | Tipo |
+| Campo en PostgreSQL | Propiedad en TypeScript | Tipo y restricciones DDL |
 |---|---|---|
-| `id` | `id` | UUID |
-| `name` | `nombre` | VARCHAR(100) |
-| `is_active` | `activo` | BOOLEAN |
-| `updated_at` | `actualizadoEn` | TIMESTAMPTZ |
-| `created_at` | `creadoEn` | TIMESTAMPTZ |
+| `id` | `id` | UUID, PK |
+| `code` | `codigo` | VARCHAR(30), NOT NULL, UNIQUE |
+| `name` | `nombre` | VARCHAR(120), NOT NULL |
+| `geom` | `geom` | GEOMETRY(MULTILINESTRING, 4326), NOT NULL |
+| `is_active` | `activo` | BOOLEAN, NOT NULL, DEFAULT TRUE |
+| `updated_at` | `actualizadoEn` | TIMESTAMPTZ, NOT NULL, DEFAULT now() |
+| `created_at` | `creadoEn` | TIMESTAMPTZ, NOT NULL, DEFAULT now() |
 
-La entidad representa una macroruta e incluye su nombre, estado de actividad y fechas de creación y actualización.
+La entidad declara código único, geometría PostGIS `MultiLineString` con SRID 4326, estado y fechas. Los valores por defecto están definidos en el DDL, no en los decoradores TypeORM.
 
 ### 3.3. Microruta
 
@@ -68,16 +73,18 @@ La entidad representa una macroruta e incluye su nombre, estado de actividad y f
 
 **Tabla asociada:** `microroute`
 
-| Campo en PostgreSQL | Propiedad en TypeScript | Tipo |
+| Campo en PostgreSQL | Propiedad en TypeScript | Tipo y restricciones DDL |
 |---|---|---|
-| `id` | `id` | UUID |
-| `macroroute_id` | `macroruta` | Relación con Macroruta |
-| `name` | `nombre` | VARCHAR(100) |
-| `is_active` | `activo` | BOOLEAN |
-| `updated_at` | `actualizadoEn` | TIMESTAMPTZ |
-| `created_at` | `creadoEn` | TIMESTAMPTZ |
+| `id` | `id` | UUID, PK |
+| `macroroute_id` | `macroruta` | UUID, NOT NULL, FK a `macroroute.id` |
+| `code` | `codigo` | VARCHAR(30), NOT NULL, UNIQUE |
+| `name` | `nombre` | VARCHAR(120), NOT NULL |
+| `geom` | `geom` | GEOMETRY(MULTILINESTRING, 4326), NOT NULL |
+| `is_active` | `activo` | BOOLEAN, NOT NULL, DEFAULT TRUE |
+| `updated_at` | `actualizadoEn` | TIMESTAMPTZ, NOT NULL, DEFAULT now() |
+| `created_at` | `creadoEn` | TIMESTAMPTZ, NOT NULL, DEFAULT now() |
 
-La entidad establece una relación `ManyToOne` con `Macroruta`, mediante la columna `macroroute_id`. La relación está declarada como obligatoria (`nullable: false`).
+La entidad establece una relación `ManyToOne` obligatoria con `Macroruta`, mediante `macroroute_id`, y declara la geometría como `MultiLineString` con SRID 4326. Los valores por defecto están en el DDL, no en los decoradores TypeORM.
 
 ### 3.4. MicrorutaBarrio
 
@@ -85,14 +92,15 @@ La entidad establece una relación `ManyToOne` con `Macroruta`, mediante la colu
 
 **Tabla asociada:** `microroute_neighborhood`
 
-| Campo en PostgreSQL | Propiedad en TypeScript | Tipo |
+| Campo en PostgreSQL | Propiedad en TypeScript | Tipo y restricciones DDL |
 |---|---|---|
-| `id` | `id` | UUID |
-| `neighborhood_id` | `barrio` | Relación con Barrio |
-| `microroute_id` | `microruta` | Relación con Microruta |
-| `order_visit` | `ordenVisita` | INT |
+| `id` | `id` | UUID, PK |
+| `neighborhood_id` | `barrio` | UUID, NOT NULL, FK a `btura_neighborhood.id` |
+| `microroute_id` | `microruta` | UUID, NOT NULL, FK a `microroute.id` |
+| `order_visit` | `ordenVisita` | INTEGER, NOT NULL, CHECK > 0 |
+| `is_active` | — | BOOLEAN, NOT NULL, DEFAULT TRUE; no está mapeado en la entidad |
 
-Esta entidad representa la relación entre microrutas y barrios. Utiliza dos relaciones `ManyToOne`, ambas obligatorias, y registra el orden de visita mediante `order_visit`.
+Esta entidad representa la relación entre microrutas y barrios. Utiliza dos relaciones `ManyToOne`, ambas obligatorias, y registra el orden de visita. El DDL impone unicidad para el par microruta/barrio y para el orden dentro de una microruta; la entidad solo declara la primera restricción. `is_active` también falta en el mapeo TypeORM.
 
 ## 4. Relaciones identificadas
 
@@ -115,17 +123,16 @@ En la revisión del código del backend se identificaron cuatro entidades TypeOR
 - `microroute`
 - `microroute_neighborhood`
 
-Las demás entidades del diccionario no fueron identificadas en la búsqueda realizada sobre `backend/src`.
-
-Esto no significa que estén descartadas del diseño; significa que no se encontró su implementación como entidades en el código revisado.
+Este documento analiza únicamente esas cuatro entidades del módulo de rutas; no afirma que las demás entidades del diccionario estén ausentes del backend. Otros módulos contienen, por ejemplo, entidades para conductores y vehículos. No se presenta aquí un inventario completo de todas las entidades del proyecto.
 
 ## 6. Diferencias y elementos pendientes de verificar
 
 Al comparar las entidades del backend con el diccionario de datos, se identifican los siguientes puntos:
 
-- Las geometrías PostGIS descritas para barrios, macrorutas y microrutas no aparecen declaradas en las entidades revisadas.
-- No se observaron restricciones de unicidad explícitas en estas cuatro entidades.
-- No se declararon explícitamente valores por defecto para las columnas revisadas.
+- Las geometrías PostGIS sí están declaradas en el DDL y en las entidades de barrio, macroruta y microruta, con SRID 4326.
+- El DDL y TypeORM declaran algunas restricciones de unicidad, pero no coinciden completamente: falta en entidades la unicidad SQL del orden de visita; el DDL también hace único el nombre del barrio.
+- La entidad `MicrorutaBarrio` no mapea `is_active`; la entidad `Barrio` no mapea `updated_at`.
+- Los defaults SQL (`TRUE` y `now()`) no se reflejan como defaults en los decoradores TypeORM.
 - La carpeta `database/migrations/` contiene 37 migraciones versionadas, desde
   `000_create_extensions.sql` hasta `036_create_vehicle_position_log.sql`.
 - Las tablas físicas deben crearse mediante esas migraciones y los triggers;
@@ -147,8 +154,8 @@ Estos puntos se registran como diferencias entre el código revisado y la propue
 | Entidad MicrorutaBarrio | Declarada y registrada |
 | Relaciones entre las cuatro entidades | Declaradas en TypeORM |
 | Migraciones en `database/migrations/` | 37 archivos presentes |
-| Esquema físico aprobado | Pendiente de verificar |
-| Resto de entidades del diccionario | Sin implementación identificada en la búsqueda realizada |
+| Esquema físico aprobado | Debe verificarse contra las migraciones vigentes y las decisiones del equipo |
+| Otras entidades de dominio | Existen en otros módulos; no se inventarían en este mapeo limitado a rutas |
 
 ## 8. Fuentes consultadas
 
