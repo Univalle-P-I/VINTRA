@@ -16,7 +16,7 @@ Las prioridades P0/P1/P2 reflejan el orden de dependencia del MVP y las tarjetas
 | B-01 | Confirmar alcance, actores y glosario MVP (#53) | HUs 1–12 | P0 | — | Responsable aprueba actores, términos, HUs incluidas/pospuestas y fuente de cada regla. | M | Producto/Scrum |
 | B-02 | Depurar HUs, prioridades y dependencias (#55) | HUs 1–12 | P0 | B-01 | Cada HU tiene criterios verificables, prioridad, dependencias y relación única con issue/tarjeta; se retiran duplicados o alcance implícito. | M | Producto/Scrum |
 | B-03 | Aprobar stack, persistencia y geografía (#54) | Transversal | P0 | B-01 | ADR aprobada; NestJS confirmado; decisión TypeORM vs `pg`; PostgreSQL/extensiones y versiones soportadas. El contrato HTTP y la matriz de roles se rigen por OpenAPI v1. | M | Arquitectura |
-| B-04 | Validar reglas operativas (#58) | HUs de flota, personal, rutas y asignación | P0 | B-01 | Cada regla (estado, disponibilidad, compatibilidad, horarios, capacidad, segundo viaje) tiene definición, fuente, aprobador y ejemplo válido/inválido. | L | Dominio/Operaciones |
+| B-04 | Validar reglas operativas (#58) | HUs de flota, personal, rutas y asignación | P0 | B-01 | Cada regla (estado, disponibilidad, compatibilidad, horarios, capacidad, segundo viaje) tiene definición, fuente, aprobador y ejemplo válido/inválido; la evidencia y los pendientes se registran en [VIN-006](gestion-github/VIN-006-reglas-operacion.md). | L | Dominio/Operaciones |
 
 ## Fase 1 — Contratos y modelo
 
