@@ -249,13 +249,13 @@ export class VehiculosService {
     actorId: string,
     requestIp: string,
   ): Promise<VehiculoConDisponibilidad> {
+    const trimmedReason = dto.reason?.trim() ?? '';
     if (dto.vehicleStatus === EstadoVehiculo.FUERA_DE_SERVICIO) {
-      const trimmedReason = dto.reason?.trim() ?? '';
       if (trimmedReason.length < 5) {
         throw new BadRequestException({
           code: 'FAILURE_REASON_REQUIRED',
           message:
-            'Para registrar un vehículo inhabilitado (out_of_service) debe indicar un motivo descriptivo (mínimo 5 caracteres).',
+            'Para registrar un vehículo inhabilitado (OUT_OF_SERVICE) debe indicar un motivo descriptivo (mínimo 5 caracteres).',
         });
       }
     }
@@ -277,9 +277,13 @@ export class VehiculosService {
           repository.create({
             tipoVehiculo: type,
             estado: dto.vehicleStatus,
+            motivoInhabilitacion:
+              dto.vehicleStatus === EstadoVehiculo.FUERA_DE_SERVICIO
+                ? trimmedReason
+                : null,
             placa: dto.plate,
-            capacidadKg: dto.capacityKg,
-            capacidadYd3: dto.capacityYd3,
+            capacidadKg: String(dto.capacityKg),
+            capacidadYd3: String(dto.capacityYd3),
             activo: dto.isActive ?? true,
           }),
         );
@@ -316,6 +320,10 @@ export class VehiculosService {
       });
 
       vehicle.estado = dto.vehicleStatus;
+      vehicle.motivoInhabilitacion =
+        dto.vehicleStatus === EstadoVehiculo.FUERA_DE_SERVICIO
+          ? dto.reason!.trim()
+          : null;
       vehicle.actualizadoEn = new Date();
 
       return repository.save(vehicle);
@@ -349,6 +357,10 @@ export class VehiculosService {
             reason: dto.reason,
           });
           vehicle.estado = dto.vehicleStatus;
+          vehicle.motivoInhabilitacion =
+            dto.vehicleStatus === EstadoVehiculo.FUERA_DE_SERVICIO
+              ? dto.reason!.trim()
+              : null;
         }
 
         if (dto.vehicleTypeId !== undefined) {
@@ -364,9 +376,11 @@ export class VehiculosService {
         }
 
         if (dto.plate !== undefined) vehicle.placa = dto.plate;
-        if (dto.capacityKg !== undefined) vehicle.capacidadKg = dto.capacityKg;
+        if (dto.capacityKg !== undefined) {
+          vehicle.capacidadKg = String(dto.capacityKg);
+        }
         if (dto.capacityYd3 !== undefined) {
-          vehicle.capacidadYd3 = dto.capacityYd3;
+          vehicle.capacidadYd3 = String(dto.capacityYd3);
         }
         if (dto.isActive !== undefined) vehicle.activo = dto.isActive;
         vehicle.actualizadoEn = new Date();

@@ -12,26 +12,24 @@ conformidad con el contrato.
 
 | Método | Ruta | Propósito | Estado del handler |
 | --- | --- | --- | --- |
-| GET | `/api/v1/vehicles` | Filtrar y listar vehículos. | Implementado |
-| POST | `/api/v1/vehicles` | Crear un vehículo. | Implementado; contrato no alineado |
-| GET | `/api/v1/vehicle-types` | Listar tipos. | Implementado; filtros/permisos difieren |
-| GET | `/api/v1/vehicles/{vehicleId}` | Consultar por UUID. | Implementado; permisos/respuesta difieren |
-| PATCH | `/api/v1/vehicles/{vehicleId}` | Actualizar campos mutables. | Implementado; permisos/contrato por verificar |
+| GET | `/api/v1/vehicles` | Filtrar y listar vehículos. | Implementado; respuesta y estados alineados |
+| POST | `/api/v1/vehicles` | Crear un vehículo. | Implementado; contrato alineado |
+| GET | `/api/v1/vehicle-types` | Listar tipos. | Implementado; query `isActive` y schema de respuesta pendientes |
+| GET | `/api/v1/vehicles/{vehicleId}` | Consultar por UUID. | Implementado; schema de respuesta alineado |
+| PATCH | `/api/v1/vehicles/{vehicleId}` | Actualizar campos mutables. | Implementado; respuesta alineada |
 
-### Rutas actuales adicionales no contratadas en OpenAPI
+### Rutas de estado operativo (VIN-023 / #75)
 
-| Método | Ruta runtime | Propósito |
+| Método | Ruta | Propósito |
 | --- | --- | --- |
-| POST | `/api/v1/vehicle-types` | Crear un tipo de vehículo. |
-| PATCH | `/api/v1/vehicle-types/{id}` | Actualizar un tipo de vehículo. |
-| GET | `/api/v1/vehicles/statuses` | Consultar el catálogo de estados. |
-| PATCH | `/api/v1/vehicles/{id}/status` | Cambiar el estado de un vehículo. |
+| GET | `/api/v1/vehicles/statuses` | Consultar estados, asignabilidad y transiciones permitidas. |
+| PATCH | `/api/v1/vehicles/{vehicleId}/status` | Cambiar el estado con validación de transición. |
 
-Estas cuatro rutas existen en el controlador, pero no son parte del contrato
-normativo publicado. No deben presentarse como rutas aprobadas hasta que se
-actualice OpenAPI conforme al proceso de versionado.
+Las dos rutas están incluidas en el contrato OpenAPI v1. El catálogo y la
+respuesta del cambio de estado exponen los códigos públicos del enum SQL; no
+exponen los nombres internos de la entidad TypeORM.
 
-## Datos de las rutas adicionales actuales
+## Detalle de rutas de tipos y estado operativo
 
 - `POST /vehicle-types` requiere `code` (1–30 caracteres, recortado y convertido
   a mayúsculas) y `name` (1–100 caracteres, recortado). `isActive` es opcional
@@ -39,14 +37,15 @@ actualice OpenAPI conforme al proceso de versionado.
 - `PATCH /vehicle-types/{id}` acepta parcialmente `code`, `name` e `isActive`
   con las mismas validaciones. `id` debe ser UUID; un tipo inexistente produce
   `404` y un código duplicado `409`.
-- `GET /vehicles/statuses` no recibe parámetros y devuelve el catálogo runtime
-  con valores internos, etiqueta, posibilidad de asignación y transiciones
-  permitidas.
-- `PATCH /vehicles/{id}/status` requiere `vehicleStatus` y acepta `reason`
-  opcional de hasta 500 caracteres. `id` debe ser UUID. La transición debe
+- `GET /vehicles/statuses` no recibe parámetros y devuelve `code`, `label`,
+  `allowsAssignment` y `allowedNextStatuses`.
+- `PATCH /vehicles/{vehicleId}/status` requiere `vehicleStatus` y acepta
+  `reason` opcional de hasta 500 caracteres. `vehicleId` debe ser UUID. La transición debe
   estar permitida; las transiciones inválidas o un estado sin cambio producen
-  `409`. Para pasar a `out_of_service`, `reason` debe tener al menos cinco
-  caracteres, de lo contrario se produce `400`.
+  `409`. Para pasar a `OUT_OF_SERVICE`, `reason` debe tener al menos cinco
+  caracteres después de recortar espacios, de lo contrario se produce `400`.
+  La respuesta utiliza el schema `Vehicle`, con `isAssignable` y
+  `outOfServiceReason`.
 
 ## Listado y paginación
 
@@ -68,19 +67,17 @@ actualice OpenAPI conforme al proceso de versionado.
 ## Diferencias de contrato que deben conservarse visibles
 
 - OpenAPI define capacidades como números no negativos y estados contractuales
-  `AVAILABLE`, `IN_USE`, `MAINTENANCE` y `OUT_OF_SERVICE`. El DTO actual recibe
-  las capacidades como cadenas numéricas y expone valores internos como
-  `available`, `in_service`, `maintenance` y `out_of_service`.
-- El contrato limita `POST /vehicles` a ADMIN; el controlador permite ADMIN y
-  OP. Para `GET /vehicle-types` el contrato limita ADMIN/OP, mientras el
-  controlador también permite DRIVER. El detalle de vehículo tiene una
-  diferencia similar de autorización.
+  `AVAILABLE`, `IN_USE`, `MAINTENANCE` y `OUT_OF_SERVICE`. Las respuestas de
+  vehículo exponen `vehicleStatus`, `isAssignable` y `outOfServiceReason`;
+  no exponen propiedades internas de TypeORM.
+- El contrato limita `POST /vehicles` a ADMIN; el controlador aplica ese rol.
+  Para `GET /vehicle-types` el contrato limita ADMIN/OP; el controlador ya
+  aplica esos roles, pero aún no recibe el query `isActive`.
 - El contrato de `GET /vehicle-types` contempla `isActive`; el handler actual
   no recibe ese query parameter.
-- El DTO actual normaliza la placa a mayúsculas y verifica seis caracteres,
-  pero no valida el patrón contractual de letras, números y guiones.
-- El formato de respuesta real de las entidades debe compararse con los
-  esquemas `Vehicle` y `VehicleType` antes de declarar los handlers conformes.
+- Los endpoints de tipos de vehículo y las diferencias de permisos descritas
+  arriba siguen pendientes de alineación con sus schemas y roles OpenAPI; no
+  son parte del cambio VIN-023.
 
 No se deben corregir estas diferencias cambiando silenciosamente el contrato:
 la implementación debe ajustarse a OpenAPI o tramitarse una actualización
@@ -89,13 +86,13 @@ compatible aprobada.
 ## Validaciones, errores y auditoría
 
 `POST /vehicles` requiere `vehicleTypeId`, `vehicleStatus`, `plate`,
-`capacityKg` y `capacityYd3`; las dos capacidades se reciben como cadenas
-numéricas no negativas y `isActive` es opcional. `reason` es opcional y debe
-tener al menos cinco caracteres al registrar un vehículo `out_of_service`.
+`capacityKg` y `capacityYd3`; las dos capacidades se reciben como números
+finitos no negativos y `isActive` es opcional. `reason` es opcional y debe
+tener entre cinco y 500 caracteres al registrar un vehículo `OUT_OF_SERVICE`.
 La placa se recorta, pasa a mayúsculas y debe tener seis caracteres; una placa
 duplicada produce `409`. El tipo referenciado debe existir y estar activo.
 
-`PATCH /vehicles/{id}` admite parcialmente `vehicleTypeId`, `vehicleStatus`,
+`PATCH /vehicles/{vehicleId}` admite parcialmente `vehicleTypeId`, `vehicleStatus`,
 `plate`, `capacityKg`, `capacityYd3`, `isActive` y `reason`; valida los campos
 con las mismas reglas y comprueba las transiciones de estado. Un ID o tipo
 inexistente produce `404`.

@@ -30,6 +30,13 @@ export type Vehicle = {
   capacityKg: number | null
   capacityYd3: number | null
   isActive: boolean
+  outOfServiceReason?: string | null
+}
+
+export function isVehicleAssignable(
+  vehicle: Pick<Vehicle, "isActive" | "status">,
+): boolean {
+  return vehicle.isActive && vehicle.status === "Disponible"
 }
 
 /** Tablas `macroroute` / `microroute` (geom en GeoJSON, EPSG:4326). */

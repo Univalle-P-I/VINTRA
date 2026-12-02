@@ -59,13 +59,33 @@ describe('DTOs de VehÃ­culos', () => {
       vehicleTypeId: '00000000-0000-4000-8000-000000000001',
       vehicleStatus: EstadoVehiculo.DISPONIBLE,
       plate: ' abc123 ',
-      capacityKg: '8500.5',
-      capacityYd3: '16',
+      capacityKg: 8500.5,
+      capacityYd3: 16,
       reason: '  Alta inicial  ',
     });
     expect(await validate(crear)).toHaveLength(0);
     expect(crear.plate).toBe('ABC123');
     expect(crear.reason).toBe('Alta inicial');
+
+    const invalidCapacity = plainToInstance(CrearVehiculoDto, {
+      vehicleTypeId: '00000000-0000-4000-8000-000000000001',
+      vehicleStatus: EstadoVehiculo.DISPONIBLE,
+      plate: 'ABC123',
+      capacityKg: -1,
+      capacityYd3: '16',
+    });
+    expect(
+      (await validate(invalidCapacity))
+        .map((error) => error.property)
+        .sort(),
+    ).toEqual(['capacityKg', 'capacityYd3']);
+
+    const nullCapacity = plainToInstance(ActualizarVehiculoDto, {
+      capacityKg: null,
+    });
+    expect(
+      (await validate(nullCapacity)).map((error) => error.property),
+    ).toContain('capacityKg');
 
     const actualizar = plainToInstance(ActualizarVehiculoDto, {
       plate: ' xyz789 ',
@@ -82,6 +102,14 @@ describe('DTOs de VehÃ­culos', () => {
     });
     expect(await validate(estadoDto)).toHaveLength(0);
     expect(estadoDto.reason).toBe('Falla de transmisiÃ³n');
+
+    const nullReason = plainToInstance(ActualizarEstadoVehiculoDto, {
+      vehicleStatus: EstadoVehiculo.DISPONIBLE,
+      reason: null,
+    });
+    expect(
+      (await validate(nullReason)).map((error) => error.property),
+    ).toContain('reason');
 
     const crearTipo = plainToInstance(CrearTipoVehiculoDto, {
       code: ' comp ',
