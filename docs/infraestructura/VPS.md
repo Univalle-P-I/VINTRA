@@ -6,14 +6,14 @@ Esta guía describe la infraestructura y el despliegue de VINTRA en el VPS. Dist
 
 - **Servidor elegido:** VPS `srv2063683`
 - **Proveedor:** Hostinger.
-- **Recursos:** 
-    - **CPU:** 1 vCPU.
-    - **RAM:** 3.8GB Total.
-    - **DISCO:** 48GB disco libre.
-    - **Uso Docker actual:** 7 imagenes.
+- **Recursos:**
+  - **CPU:** 1 vCPU.
+  - **RAM:** 3.8GB Total.
+  - **DISCO:** 48GB disco libre.
+  - **Uso Docker actual:** 7 imagenes.
 - **Acceso Jenkins:**
-    - **URL pública:** `https://cintra.qsuene.com`.
-    - **Proxy inverso y TLS:** Apache termina HTTPS en el puerto `443` (con certificados gestionados por Certbot) y reenvía el tráfico internamente a Jenkins en `127.0.0.1:8080`. 
+  - **URL pública:** `https://cintra.qsuene.com`.
+  - **Proxy inverso y TLS:** Apache termina HTTPS en el puerto `443` (con certificados gestionados por Certbot) y reenvía el tráfico internamente a Jenkins en `127.0.0.1:8080`.
 - **Sistema operativo:** Ubuntu 26.04.1 LTS.
 - **Proxy web y terminación HTTPS:** Apache.
 - **Certificados TLS:** Certbot.
@@ -21,10 +21,11 @@ Esta guía describe la infraestructura y el despliegue de VINTRA en el VPS. Dist
 - **Persistencia:** `/var/jenkins_home` (confirmada como ubicación persistente acordada para configuración y jobs de Jenkins).
 - **Despliegue automático:** Jenkins mediante SSH.
 - **Accesos administrativo y cuentas:**
-    - **Acceso administrativo:** `root` (administración del VPS), `jenkins_ci` (jobs de CI), `vintra_deploy` (despliegue de VINTRA).
-    - **Autorización y control de acceso:** Solo el personal/responsables autorizados del proyecto tienen acceso administrativo; el acceso SSH se gestiona mediante llaves autorizadas y el acceso administrativo se restringe a personas autorizadas (sin credenciales ni secretos en el repositorio).
-- **Responsable operativo:** Daniel Enrique Renteria Hurtado 
+  - **Acceso administrativo:** `root` (administración del VPS), `jenkins_ci` (jobs de CI), `vintra_deploy` (despliegue de VINTRA).
+  - **Autorización y control de acceso:** Solo el personal/responsables autorizados del proyecto tienen acceso administrativo; el acceso SSH se gestiona mediante llaves autorizadas y el acceso administrativo se restringe a personas autorizadas (sin credenciales ni secretos en el repositorio).
+- **Responsable operativo:** Daniel Enrique Renteria Hurtado
 - **Coautores:** Célula de github.
+
 ## Entornos y URLs
 
 Producción y staging se ejecutan en el mismo subdominio, en rutas distintas:
