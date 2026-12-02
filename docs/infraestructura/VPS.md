@@ -2,15 +2,25 @@
 
 Esta guía describe la infraestructura y el despliegue de VINTRA en el VPS. Distingue la configuración confirmada de los aspectos que todavía requieren verificación.
 
-## Infraestructura
+## Infraestructura + Entorno Jenkins
 
+- **Servidor elegido:** VPS `srv2063683`
 - **Proveedor:** Hostinger.
+- **Recursos:** 
+    - **CPU:** 1 vCPU.
+    - **RAM:** 3.8GB Total.
+    - **DISCO:** 48GB disco libre.
+    - **Uso Docker actual:** 7 imagenes.
+- **Acceso Jenkins:**
+    - **URL/IP/Puerto Jenkins:** `https://cintra.qsuene.com`, IP `127.0.0.1`, Puerto `8080`. 
 - **Sistema operativo:** Ubuntu 26.04.1 LTS.
 - **Proxy web y terminación HTTPS:** Apache.
 - **Certificados TLS:** Certbot.
 - **Contenedores:** Docker Compose.
-- **Despliegue automático:** GitHub Actions mediante SSH.
-
+- **Persistencia:** /var/jenkins_home.
+- **Despliegue automático:** Jenkins mediante SSH.
+- **Acceso administrativo:** `root`, `jenkins_ci` `vintra_deploy`.
+- **Responsable operativo:** Daniel Enrique Renteria Hurtado (perteneciente a la célula de github).
 ## Entornos y URLs
 
 Producción y staging se ejecutan en el mismo subdominio, en rutas distintas:
@@ -66,6 +76,7 @@ UFW está activo. Según la salida de `sudo ufw status` consultada el 30 de novi
 | `22` | TCP | SSH | Permitido desde cualquier origen | Permitido desde cualquier origen |
 | `80` | TCP | HTTP / Apache | Permitido desde cualquier origen | Permitido desde cualquier origen |
 | `443` | TCP | HTTPS / Apache | Permitido desde cualquier origen | Permitido desde cualquier origen |
+| `8080` | TCP | HTTPS / APACHE | Permitido desde cualquier origen| Permitido desde cualquier origen|
 
 Los puertos `3003`, `3004`, `5174`, `5175`, `5432` y `5434` no aparecen entre las reglas permitidas de UFW. La captura de `ss -ltnp` muestra esos servicios Docker escuchando en `127.0.0.1`, por lo que no deben quedar expuestos directamente a Internet. Solo deben abrirse los puertos públicos necesarios: SSH 22, HTTP 80 y HTTPS 443.
 
