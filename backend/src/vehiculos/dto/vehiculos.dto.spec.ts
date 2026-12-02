@@ -86,6 +86,7 @@ describe('DTOs de VehÃ­culos', () => {
       plate: ' abc123 ',
       capacityKg: 8500.5,
       capacityYd3: 16,
+      isActive: true,
       reason: '  Alta inicial  ',
     });
     expect(await validate(crear)).toHaveLength(0);
@@ -108,18 +109,52 @@ describe('DTOs de VehÃ­culos', () => {
         .sort(),
     ).toEqual(['capacityKg', 'capacityYd3']);
 
+    const stringCapacityKg = plainToInstance(CrearVehiculoDto, {
+      vehicleTypeId: '00000000-0000-4000-8000-000000000001',
+      vehicleStatus: 'AVAILABLE',
+      plate: 'ABC123',
+      capacityKg: '8500',
+      capacityYd3: 16,
+    });
+    expect(
+      (await validate(stringCapacityKg)).map((error) => error.property),
+    ).toContain('capacityKg');
+
+    const missingCapacities = plainToInstance(CrearVehiculoDto, {
+      vehicleTypeId: '00000000-0000-4000-8000-000000000001',
+      vehicleStatus: 'AVAILABLE',
+      plate: 'ABC123',
+      capacityKg: undefined,
+      capacityYd3: undefined,
+      isActive: undefined,
+      reason: undefined,
+    });
+    expect(
+      (await validate(missingCapacities)).map((error) => error.property).sort(),
+    ).toEqual(['capacityKg', 'capacityYd3']);
+
     const nullCapacity = plainToInstance(ActualizarVehiculoDto, {
       capacityKg: null,
+      capacityYd3: undefined,
     });
     expect(
       (await validate(nullCapacity)).map((error) => error.property),
     ).toContain('capacityKg');
 
+    const stringCapacityYd3 = plainToInstance(ActualizarVehiculoDto, {
+      capacityYd3: '2.25',
+    });
+    expect(
+      (await validate(stringCapacityYd3)).map((error) => error.property),
+    ).toContain('capacityYd3');
+
     const actualizar = plainToInstance(ActualizarVehiculoDto, {
+      vehicleTypeId: '00000000-0000-4000-8000-000000000001',
       plate: ' xyz789 ',
       vehicleStatus: 'OUT_OF_SERVICE',
       capacityKg: 0,
       capacityYd3: 2.25,
+      isActive: false,
       reason: '  Cambio de placa  ',
     });
     expect(await validate(actualizar)).toHaveLength(0);
@@ -127,6 +162,17 @@ describe('DTOs de VehÃ­culos', () => {
     expect(actualizar.vehicleStatus).toBe(EstadoVehiculo.FUERA_DE_SERVICIO);
     expect(actualizar.capacityKg).toBe('0');
     expect(actualizar.capacityYd3).toBe('2.25');
+
+    const emptyUpdate = plainToInstance(ActualizarVehiculoDto, {
+      vehicleTypeId: undefined,
+      vehicleStatus: undefined,
+      plate: undefined,
+      capacityKg: undefined,
+      capacityYd3: undefined,
+      isActive: undefined,
+      reason: undefined,
+    });
+    expect(await validate(emptyUpdate)).toHaveLength(0);
   });
 
   it('convierte estados entre el contrato HTTP y el dominio', () => {
@@ -143,6 +189,11 @@ describe('DTOs de VehÃ­culos', () => {
       reason: '  Falla de transmisiÃ³n  ',
     });
     expect(await validate(estadoDto)).toHaveLength(0);
+    const estadoSinMotivo = plainToInstance(ActualizarEstadoVehiculoDto, {
+      vehicleStatus: EstadoVehiculo.DISPONIBLE,
+      reason: undefined,
+    });
+    expect(await validate(estadoSinMotivo)).toHaveLength(0);
     expect(estadoDto.reason).toBe('Falla de transmisiÃ³n');
 
     const nullReason = plainToInstance(ActualizarEstadoVehiculoDto, {
