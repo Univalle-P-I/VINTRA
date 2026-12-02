@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
@@ -41,12 +42,34 @@ describe('VehiculosController', () => {
     serviceMock.listarTipos.mockResolvedValue([]);
     serviceMock.crearTipo.mockResolvedValue({ id: 't1' });
     serviceMock.actualizarTipo.mockResolvedValue({ id: 't1' });
-    serviceMock.listarEstados.mockReturnValue([]);
+    serviceMock.listarEstados.mockReturnValue([
+      {
+        code: EstadoVehiculo.DISPONIBLE,
+        dbCode: 'AVAILABLE',
+        label: 'Disponible',
+        allowsAssignment: true,
+        allowedNextStatuses: [EstadoVehiculo.EN_SERVICIO],
+      },
+    ]);
     serviceMock.listar.mockResolvedValue([]);
-    serviceMock.obtener.mockResolvedValue({ id: 'v1' });
-    serviceMock.crear.mockResolvedValue({ id: 'v1' });
-    serviceMock.actualizarEstado.mockResolvedValue({ id: 'v1' });
-    serviceMock.actualizar.mockResolvedValue({ id: 'v1' });
+    const vehicle = {
+      id: 'v1',
+      tipoVehiculo: { id: 't1' },
+      estado: EstadoVehiculo.DISPONIBLE,
+      placa: 'ABC123',
+      capacidadKg: '0',
+      capacidadYd3: '0',
+      activo: true,
+      creadoEn: new Date('2026-11-21T00:00:00.000Z'),
+      actualizadoEn: new Date('2026-11-21T00:00:00.000Z'),
+      esAsignable: true,
+      motivoInhabilitacion: null,
+    };
+    serviceMock.obtener.mockResolvedValue(vehicle);
+    serviceMock.crear.mockResolvedValue(vehicle);
+    serviceMock.actualizarEstado.mockResolvedValue(vehicle);
+    serviceMock.actualizar.mockResolvedValue(vehicle);
+    serviceMock.listar.mockResolvedValue([vehicle]);
 
     await expect(controller.listarTipos()).resolves.toEqual([]);
     await expect(
@@ -55,11 +78,45 @@ describe('VehiculosController', () => {
     await expect(
       controller.actualizarTipo('t1', { name: 'Nuevo' }, actor, '127.0.0.1'),
     ).resolves.toEqual({ id: 't1' });
-    expect(controller.listarEstados()).toEqual([]);
+    expect(controller.listarEstados()).toEqual([
+      {
+        code: 'AVAILABLE',
+        label: 'Disponible',
+        allowsAssignment: true,
+        allowedNextStatuses: ['IN_USE'],
+      },
+    ]);
     await expect(
       controller.listar({ status: EstadoVehiculo.DISPONIBLE }, actor),
-    ).resolves.toEqual([]);
-    await expect(controller.obtener('v1', actor)).resolves.toEqual({ id: 'v1' });
+    ).resolves.toEqual([
+      {
+        id: 'v1',
+        vehicleTypeId: 't1',
+        vehicleStatus: 'AVAILABLE',
+        plate: 'ABC123',
+        capacityKg: 0,
+        capacityYd3: 0,
+        isActive: true,
+        isAssignable: true,
+        outOfServiceReason: null,
+        createdAt: '2026-11-21T00:00:00.000Z',
+        updatedAt: '2026-11-21T00:00:00.000Z',
+      },
+    ]);
+    const expectedVehicle = {
+      id: 'v1',
+      vehicleTypeId: 't1',
+      vehicleStatus: 'AVAILABLE',
+      plate: 'ABC123',
+      capacityKg: 0,
+      capacityYd3: 0,
+      isActive: true,
+      isAssignable: true,
+      outOfServiceReason: null,
+      createdAt: '2026-11-21T00:00:00.000Z',
+      updatedAt: '2026-11-21T00:00:00.000Z',
+    };
+    await expect(controller.obtener('v1', actor)).resolves.toEqual(expectedVehicle);
     await expect(
       controller.crear(
         {
@@ -72,7 +129,7 @@ describe('VehiculosController', () => {
         actor,
         '127.0.0.1',
       ),
-    ).resolves.toEqual({ id: 'v1' });
+    ).resolves.toEqual(expectedVehicle);
     await expect(
       controller.actualizarEstado(
         'v1',
@@ -80,9 +137,21 @@ describe('VehiculosController', () => {
         actor,
         '127.0.0.1',
       ),
-    ).resolves.toEqual({ id: 'v1' });
+    ).resolves.toEqual(expectedVehicle);
     await expect(
       controller.actualizar('v1', { plate: 'XYZ999' }, actor, '127.0.0.1'),
-    ).resolves.toEqual({ id: 'v1' });
+    ).resolves.toEqual(expectedVehicle);
+  });
+
+  it('rechaza actualizaciones vacías antes de llamar al servicio', async () => {
+    await expect(
+      controller.actualizarTipo('t1', {}, actor, '127.0.0.1'),
+    ).rejects.toThrow(BadRequestException);
+    expect(serviceMock.actualizarTipo).not.toHaveBeenCalled();
+
+    await expect(
+      controller.actualizar('v1', {}, actor, '127.0.0.1'),
+    ).rejects.toThrow(BadRequestException);
+    expect(serviceMock.actualizar).not.toHaveBeenCalled();
   });
 });

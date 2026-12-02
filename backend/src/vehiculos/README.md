@@ -15,15 +15,21 @@ Gestión de estado operativo, disponibilidad (`esAsignable`) e inhabilitación p
 - `out_of_service` -> `maintenance` (prohibido pasar directo a `available` o `in_service` sin mantenimiento previo; retorna `409 Conflict`).
 
 ## Endpoints (`/api/v1`)
-- `GET /api/v1/vehicle-types`: Lista tipos de vehículo activos.
+- `GET /api/v1/vehicle-types`: Lista tipos de vehículo activos (`isActive=true` por defecto); ADMIN y OP pueden pedir inactivos con `isActive=false`.
 - `POST /api/v1/vehicle-types`: Registra un tipo de vehículo.
 - `PATCH /api/v1/vehicle-types/:id`: Actualiza un tipo de vehículo.
 - `GET /api/v1/vehicles/statuses`: Lista estados operativos y matriz de transiciones permitidas.
-- `GET /api/v1/vehicles`: Lista vehículos con `esAsignable` (filtros: `status`, `vehicleTypeId`, `plate`, `isActive`, `onlyAssignable`).
+- `GET /api/v1/vehicles`: Lista vehículos con `isAssignable` (filtros: `status` como alias de `vehicleStatus`, `vehicleTypeId`, `plate`, `isActive`, `onlyAssignable`, `page` y `limit`). Sin paginación devuelve un arreglo completo; al enviar `page` o `limit` se conserva el arreglo y se aplica el rango solicitado. DRIVER solo consulta vehículos activos.
 - `GET /api/v1/vehicles/:id`: Consulta un vehículo por UUID con su disponibilidad actual.
 - `POST /api/v1/vehicles`: Registra un vehículo en la flota.
 - `PATCH /api/v1/vehicles/:id/status`: Ejecuta transición de estado operativo e inhabilitación por falla mecánica (`ActualizarEstadoVehiculoDto`).
 - `PATCH /api/v1/vehicles/:id`: Actualiza atributos del vehículo (validando máquina de estados si cambia `vehicleStatus`).
+
+Las respuestas de vehículo usan los nombres del contrato API (`vehicleTypeId`,
+`vehicleStatus`, `capacityKg`, `capacityYd3`, `isActive`, `isAssignable` y
+`outOfServiceReason`). Para registrar un vehículo `OUT_OF_SERVICE` o cambiarlo
+a ese estado, el `reason` debe tener al menos cinco caracteres y se conserva en
+`out_of_service_reason`.
 
 ### Listado y paginación (VIN-020 / #72)
 
