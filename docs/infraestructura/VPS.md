@@ -23,9 +23,9 @@ Esta guía describe la infraestructura y el despliegue de VINTRA en el VPS. Dist
 - **Despliegue automático:** Jenkins mediante SSH.
 - **Accesos administrativo y cuentas:**
   - **Acceso administrativo:**
-    - `root`: Administración general del VPS y servicios del sistema (`ufw`, `apache2`, `docker`). Persona autorizada: Daniel Enrique Renteria Hurtado. Método: acceso SSH restringido a claves autorizadas.
-    - `jenkins_ci`: Cuenta de operación/ejecución de jobs de CI/CD de Jenkins. Persona/procesos autorizados: responsable operativo (Daniel Enrique Renteria Hurtado) y ejecución automatizada de pipelines configurados. Permisos: limitados a las tareas de CI requeridas.
-    - `vintra_deploy`: Cuenta de despliegue para los entornos de VINTRA. Persona/procesos autorizados: responsable operativo (Daniel Enrique Renteria Hurtado) y despliegue automatizado desde Jenkins vía SSH. Permisos: restringidos a los directorios/operaciones de despliegue de VINTRA.
+    - `root`: Administración general del VPS y servicios del sistema (`ufw`, `apache2`, `docker`, gestión de usuarios y sistema). Personas autorizadas: Daniel Enrique Renteria Hurtado [añadir otros administradores autorizados si aplica]. Método: acceso SSH por clave autorizada.
+    - `jenkins_ci`: Ejecución de jobs de CI/CD de Jenkins. Operaciones permitidas: descargar/actualizar código en el workspace de build, compilar y construir imágenes Docker de VINTRA, ejecutar validaciones/pruebas de CI y disparar el despliegue hacia `vintra_deploy` vía SSH. No administra `ufw`, Apache ni otros servicios del host.
+    - `vintra_deploy`: Despliegue de los entornos de VINTRA en el VPS. Operaciones permitidas: actualizar los archivos/proyectos de despliegue de VINTRA (por ejemplo, en los directorios de producción y staging configurados), ejecutar `docker compose` (`up -d`, `pull`/`build`, `restart`, `ps`/`logs`) únicamente sobre los servicios/proyectos de VINTRA y comprobar su estado. No modifica reglas de firewall, configuración global de Apache ni servicios de otros proyectos.
   - **Autorización y control de acceso:** Solo el personal/responsables autorizados del proyecto tienen acceso administrativo; el acceso SSH se gestiona mediante llaves autorizadas y el acceso administrativo se restringe a personas autorizadas (sin credenciales ni secretos en el repositorio).
 - **Responsable operativo:** Daniel Enrique Renteria Hurtado
 - **Coautores:** Célula de github.
