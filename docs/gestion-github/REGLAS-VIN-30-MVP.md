@@ -10,10 +10,10 @@ backend.
 
 - [HU y reglas funcionales](../modelado/README.md): HU5/HU6/HU10 y RN-02–RN-04.
 - [OpenAPI v1](../openapi.yaml): payload de asignación y disponibilidad del
-  conductor; el contrato de disponibilidad por integrante sigue pendiente.
+  conductor y de integrantes de cuadrilla.
 - [Matriz de integración](../backend/matriz-integracion-frontend-backend.md):
-  distingue horarios de microruta de turnos laborales y registra que faltan
-  persistencia y disponibilidad por integrante.
+  distingue horarios de microruta de turnos laborales y registra las rutas de
+  disponibilidad implementadas para cada persona.
 - [Tareas de backend](../BACKEND_TASKS.md): B-04 requiere fuente, responsable y
   ejemplos válidos e inválidos para cada regla.
 
@@ -87,10 +87,10 @@ estado `AVAILABLE`. El backend debe rechazar microrrutas, programaciones y
 horarios inactivos para asignaciones nuevas. Una transición de estado no cancela
 automáticamente asignaciones existentes.
 
-La migración y los endpoints de disponibilidad deben persistir ventanas tanto
-para conductores como para integrantes de cuadrilla. La PR #144 actualmente
-comprueba solo al conductor, así que la disponibilidad de los integrantes sigue
-pendiente de integración antes de cerrar #93.
+La disponibilidad se persiste por separado para conductores e integrantes de
+cuadrilla. La API de asignaciones valida las ventanas de todas las personas
+activas de la cuadrilla, y solo exige la del conductor cuando no hay miembros
+activos.
 
 El segundo recorrido de un vehículo de 7 yd³ pertenece a HU11/#83. Estas reglas
 no lo habilitan ni definen sus condiciones de jornada.

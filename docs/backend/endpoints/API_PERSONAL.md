@@ -56,16 +56,19 @@ actualizado. Para reactivar, se usa `PATCH` con `isActive: true`.
 
 ## Operación de disponibilidad
 
-`GET` y `PUT /api/v1/drivers/{driverId}/availability` están contratados en
-OpenAPI, con roles ADMIN y OP, pero siguen pendientes: no hay handlers ni
-persistencia de disponibilidad en el módulo actual. No confundir disponibilidad
-del personal con los horarios operativos de microruta documentados en
-[API_TURNOS.md](API_TURNOS.md).
+`GET` y `PUT /api/v1/drivers/{driverId}/availability` y
+`GET` y `PUT /api/v1/crew-members/{crewMemberId}/availability` están
+implementados con roles ADMIN y OP. La persistencia se administra por persona;
+no confundir disponibilidad laboral con los horarios operativos de microruta
+documentados en [API_TURNOS.md](API_TURNOS.md).
 
 Ambas operaciones requieren los query parameters `from` y `to` en formato
 date-time. `GET` devuelve ventanas con `startAt`, `endAt` e `isAvailable`;
 `PUT` reemplaza las ventanas dentro del rango. Cada inicio debe preceder a su
-fin y las ventanas del mismo conductor no pueden solaparse.
+fin y las ventanas de una misma persona no pueden solaparse. Al crear una
+asignación, se requiere una ventana disponible que cubra todo el intervalo para
+el conductor y cada integrante activo de su cuadrilla; si no hay integrantes
+activos, basta la disponibilidad del conductor.
 
 Los esquemas, códigos HTTP y envelope de errores de estas operaciones están en
 [OpenAPI](../../openapi.yaml) y

@@ -154,8 +154,10 @@ Consiste en relacionar una microrruta con los recursos necesarios para su operac
 Para HU10/VIN-30 en el MVP, antes de confirmar una asignación se valida:
 
 - Vehículo activo en estado `AVAILABLE`.
-- Ventana `isAvailable=true` del conductor que cubra toda la asignación; la
-  cuadrilla derivada debe estar activa y libre de conflictos.
+- Ventana `isAvailable=true` del conductor y de cada integrante activo de su
+  cuadrilla que cubra toda la asignación; si no hay integrantes activos, solo
+  se valida al conductor. La cuadrilla derivada debe estar activa y libre de
+  conflictos.
 - Microruta, programación y horario activos; la ventana solicitada debe estar
   dentro del horario de ruta.
 - Ausencia de solapamientos para conductor, cuadrilla, vehículo y microruta.
@@ -163,9 +165,10 @@ Para HU10/VIN-30 en el MVP, antes de confirmar una asignación se valida:
   API v1 no calcula una matriz por capacidad, tipo de vehículo o licencia.
 - Si una asignación se rechaza, se informa el motivo.
 
-El contrato de asignaciones v1 solo representa disponibilidad del conductor;
-no exige una ventana independiente por cada integrante de la cuadrilla. Ver las
-[reglas definitivas de VIN-30](../gestion-github/REGLAS-VIN-30-MVP.md).
+La disponibilidad laboral es independiente de los horarios de las microrrutas.
+Se administra por persona mediante `/drivers/{driverId}/availability` y
+`/crew-members/{crewMemberId}/availability`. Ver las [reglas definitivas de
+VIN-30](../gestion-github/REGLAS-VIN-30-MVP.md).
 
 ### 5.6. Seguimiento y trazabilidad
 
@@ -225,7 +228,7 @@ Las siguientes reglas deben orientar el diseño funcional y la implementación.
 | --- | --- | --- |
 | **RN-01** | Acceso por rol | Las funcionalidades disponibles deben corresponder al rol y los permisos del usuario autenticado. |
 | **RN-02** | Disponibilidad de vehículos | Para una asignación nueva, el vehículo debe estar activo y en estado `AVAILABLE`; `IN_USE`, `MAINTENANCE`, `OUT_OF_SERVICE` e inactivo no son asignables. Cambiar el estado no cancela asignaciones existentes: Operaciones debe cancelarlas o reasignarlas explícitamente. |
-| **RN-03** | Disponibilidad del personal | En VIN-30 v1, una ventana `isAvailable=true` del conductor debe cubrir por completo la asignación; una ventana ausente, no disponible o parcial se rechaza. La cuadrilla derivada debe estar activa y sin conflictos; no se consultan ventanas individuales de integrantes en el contrato de asignaciones v1. HU5/HU6 requieren disponibilidad de recolectores/cuadrilla, pero no se valida en VIN-30 v1; no afirmar que esa disponibilidad está cubierta hasta resolverla en VIN-006. |
+| **RN-03** | Disponibilidad del personal | Una ventana `isAvailable=true` del conductor y de cada integrante activo de su cuadrilla debe cubrir por completo la asignación; una ventana ausente, no disponible o parcial se rechaza con `409`. Si no hay integrantes activos, solo se valida al conductor. La cuadrilla debe estar activa y sin conflictos. |
 | **RN-04** | Prevención de conflictos | Rechazar con `409` la reutilización solapada del conductor, su cuadrilla, vehículo o microruta en asignaciones `SCHEDULED` o `IN_PROGRESS`. Usar intervalos `[inicio, fin)`. En el MVP, la compatibilidad por tipo/capacidad/licencia es una comprobación manual del operador; no hay matriz automática. |
 | **RN-05** | Segundo recorrido | HU11 sitúa el segundo recorrido de 7 yardas cúbicas dentro del alcance previsto del MVP. La capacidad, el cuándo aplicarlo, la relación con jornada, traslados y conflictos siguen sin decisión aprobada en #83 y no deben inferirse ni implementarse como regla definitiva. |
 | **RN-06** | Límite operativo conocido | La cantidad máxima de recorridos por vehículo en una jornada está pendiente de validación. Deben definirse el origen del límite, el significado de «recorrido», el periodo que constituye una «jornada» y las excepciones aplicables. No debe implementarse un máximo definitivo hasta confirmar estos aspectos. |

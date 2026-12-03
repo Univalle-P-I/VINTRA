@@ -85,6 +85,7 @@ function datosValidos(): Datos {
 function crearManager(datos: Datos) {
   const bloqueos: string[] = [];
   const manager = {
+    query: jest.fn().mockResolvedValue([]),
     findOne: jest.fn(
       (
         entidad: unknown,

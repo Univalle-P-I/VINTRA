@@ -1845,6 +1845,101 @@ paths:
 
         '500':
           $ref: '#/components/responses/ApiError'
+  /api/v1/crew-members/{crewMemberId}/availability:
+    parameters:
+      - name: crewMemberId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Personal]
+      operationId: getCrewMemberAvailability
+      x-vintra-roles: [ADMIN, OP]
+      summary: Get crew-member availability
+      description: |
+        Returns full persisted windows that overlap [from, to). Route schedules
+        are not used for staff availability.
+      x-vintra-implementation-status: implemented
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Availability intervals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMemberAvailability'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+    put:
+      tags: [Personal]
+      operationId: replaceCrewMemberAvailability
+      x-vintra-roles: [ADMIN, OP]
+      summary: Replace crew-member availability
+      description: |
+        Replaces windows in [from, to). Every supplied window must be within
+        that range; existing windows crossing a boundary are preserved outside
+        it. The body crewMemberId must match the path.
+      x-vintra-implementation-status: implemented
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrewMemberAvailability'
+      responses:
+        '200':
+          description: Availability windows after replacing the requested range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewMemberAvailability'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
   /api/v1/assignments:
     get:
       tags: [Assignments]
@@ -1920,7 +2015,9 @@ paths:
         America/Bogota. The response derives crew display data from the
         selected driver's current crew. Validate resource conflicts
         transactionally and return 409 when the request conflicts with current
-        state.
+        state. An isAvailable=true window must cover the entire assignment for
+        the driver and every active member of the driver's crew. If the crew
+        has no active members, only the driver's availability is required.
       x-vintra-implementation-status: implemented
       requestBody:
         required: true
@@ -3215,6 +3312,31 @@ components:
                 type: string
                 format: date-time
                 description: Exclusive instant; intervals for one driver may not overlap.
+              isAvailable:
+                type: boolean
+
+    CrewMemberAvailability:
+      type: object
+      description: Availability windows for a crew member. Windows use inclusive starts, exclusive ends, and may not overlap for one member.
+      required: [crewMemberId, windows]
+      properties:
+        crewMemberId:
+          type: string
+          format: uuid
+        windows:
+          type: array
+          items:
+            type: object
+            required: [startAt, endAt, isAvailable]
+            properties:
+              startAt:
+                type: string
+                format: date-time
+                description: Inclusive interval start.
+              endAt:
+                type: string
+                format: date-time
+                description: Exclusive interval end, later than startAt.
               isAvailable:
                 type: boolean
 

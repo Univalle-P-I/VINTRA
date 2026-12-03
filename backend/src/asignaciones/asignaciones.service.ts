@@ -45,6 +45,11 @@ interface Motivo {
 
 type ConflictoAsignacion = 'CREW_OVERLAP' | 'VEHICLE_OVERLAP';
 
+interface IntegranteCuadrillaFila {
+  id: string;
+  full_name: string;
+}
+
 export interface AsignacionResponse {
   id: string;
   driverId: string;
@@ -144,7 +149,8 @@ export class AsignacionesService {
    *
    * Para que dos solicitudes simultáneas no creen una doble asignación, la
    * transacción bloquea (FOR UPDATE) programación, microruta, horario,
-   * conductor, disponibilidad, cuadrilla y vehículo siempre en ese orden:
+   * conductor, disponibilidad, cuadrilla, sus integrantes y vehículo siempre
+   * en ese orden:
    * la segunda solicitud espera, ve la asignación de la primera y responde 409.
    * Si la BD rechaza igualmente por restricción única (23505), también se
    * responde 409.
@@ -319,6 +325,37 @@ export class AsignacionesService {
       ? await manager.findOne(Crew, { where: { id: conductor.crewId }, lock })
       : null;
 
+    const integrantesActivos: IntegranteCuadrillaFila[] = cuadrilla
+      ? ((await manager.query(
+          `SELECT cm.id,
+                  cm.full_name
+           FROM crew_member cm
+           WHERE cm.crew_id = $1
+             AND cm.is_active = TRUE
+           ORDER BY cm.id
+           FOR UPDATE OF cm`,
+          [cuadrilla.id],
+        )) as IntegranteCuadrillaFila[])
+      : [];
+    const idsDisponibles = new Set<string>();
+    if (integrantesActivos.length > 0) {
+      const ventanasDisponibles = (await manager.query(
+        `SELECT crew_member_id
+         FROM crew_member_availability
+         WHERE crew_member_id = ANY($1::uuid[])
+           AND start_at <= $2
+           AND end_at >= $3
+           AND is_available = TRUE`,
+        [
+          integrantesActivos.map((integrante) => integrante.id),
+          inicio,
+          fin,
+        ],
+      )) as { crew_member_id: string }[];
+      for (const ventana of ventanasDisponibles) {
+        idsDisponibles.add(ventana.crew_member_id);
+      }
+    }
     const vehiculo = await manager.findOne(Vehiculo, {
       where: { id: dto.vehicleId },
       lock,
@@ -381,6 +418,14 @@ export class AsignacionesService {
         reason:
           'El conductor debe tener una ventana disponible que cubra toda la asignación.',
       });
+    }
+    for (const integrante of integrantesActivos) {
+      if (!idsDisponibles.has(integrante.id)) {
+        noDisponibles.push({
+          field: 'crewMemberAvailability',
+          reason: `El integrante ${integrante.full_name} (${integrante.id}) debe tener una ventana disponible que cubra toda la asignación.`,
+        });
+      }
     }
     if (noDisponibles.length > 0) {
       throw conflicto(

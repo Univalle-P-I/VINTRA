@@ -4,7 +4,7 @@ Módulo del personal operativo de VINTRA: conductores y miembros de cuadrilla.
 Estructura inicial en la tarjeta #127 y CRUD en la tarjeta #76 (VIN-024).
 
 **Estado:** CRUD de conductores y miembros de cuadrilla, más consulta y
-reemplazo por rango de la disponibilidad laboral de conductores.
+reemplazo por rango de la disponibilidad laboral de ambos perfiles.
 
 ## Estructura
 
@@ -12,6 +12,7 @@ reemplazo por rango de la disponibilidad laboral de conductores.
 personal/
 ├── dto/
 │   ├── driver-availability.dto.ts
+│   ├── crew-member-availability.dto.ts
 │   ├── create-crew-member.dto.ts
 │   ├── create-driver.dto.ts
 │   ├── list-crew-members-query.dto.ts
@@ -20,11 +21,14 @@ personal/
 │   └── update-driver.dto.ts
 ├── entities/
 │   ├── crew-member.entity.ts
+│   ├── crew-member-availability.entity.ts
 │   ├── driver-availability.entity.ts
 │   └── driver.entity.ts
 ├── database-errors.ts
 ├── driver-availability.controller.ts
 ├── driver-availability.service.ts
+├── crew-member-availability.controller.ts
+├── crew-member-availability.service.ts
 ├── personal.controller.spec.ts
 ├── personal.controller.ts
 ├── personal.module.spec.ts
@@ -52,8 +56,9 @@ flowchart LR
 ## Endpoints
 
 Las rutas CRUD usan el prefijo `/personal`; las de disponibilidad usan
-`/api/v1/drivers/:driverId/availability`. Las respuestas devuelven campos en
-`camelCase`.
+`/api/v1/drivers/:driverId/availability` y
+`/api/v1/crew-members/:crewMemberId/availability`. Las respuestas devuelven
+campos en `camelCase`.
 
 | Método | Ruta | Descripción | Respuestas |
 | --- | --- | --- | --- |
@@ -69,6 +74,8 @@ Las rutas CRUD usan el prefijo `/personal`; las de disponibilidad usan
 | `DELETE` | `/personal/crew-members/:id` | Baja lógica del miembro | `200`, `400`, `404` |
 | `GET` | `/api/v1/drivers/:driverId/availability` | Consulta ventanas que se cruzan con el rango solicitado | `200`, `400`, `404` |
 | `PUT` | `/api/v1/drivers/:driverId/availability` | Reemplaza ventanas dentro del rango y conserva los tramos externos | `200`, `400`, `404`, `409` |
+| `GET` | `/api/v1/crew-members/:crewMemberId/availability` | Consulta ventanas que se cruzan con el rango solicitado | `200`, `400`, `404` |
+| `PUT` | `/api/v1/crew-members/:crewMemberId/availability` | Reemplaza ventanas dentro del rango y conserva los tramos externos | `200`, `400`, `404`, `409` |
 
 ## Reglas del CRUD
 
@@ -226,6 +233,8 @@ Recurso inexistente (`404`):
 | --- | --- | --- |
 | `Driver` | `driver` | `016_create_driver.sql` |
 | `CrewMember` | `crew_member` | `015_create_crew_member.sql` |
+| `DriverAvailability` | `driver_availability` | `039_create_driver_availability.sql` |
+| `CrewMemberAvailability` | `crew_member_availability` | `040_create_crew_member_availability.sql` |
 
 Columnas de `driver`: `id`, `user_account_id`, `crew_id`, `started_at`,
 `ended_at`, `is_active`, `created_at` y `updated_at`.
@@ -233,9 +242,20 @@ Columnas de `driver`: `id`, `user_account_id`, `crew_id`, `started_at`,
 Columnas de `crew_member`: `id`, `crew_id`, `full_name`, `is_active`,
 `created_at` y `updated_at`.
 
+Columnas de `crew_member_availability`: `id`, `crew_member_id`, `start_at`,
+`end_at`, `is_available`, `created_at` y `updated_at`.
+
 `created_at` y `updated_at` los asigna la base de datos (valor por defecto
 `now()` y trigger de `updated_at`), por lo que las entidades los declaran con
 `insert: false` y `update: false`.
+
+Las entidades de disponibilidad registran `created_at` y `updated_at` con los
+decoradores de fecha de TypeORM; el trigger mantiene `updated_at` en cada
+actualización.
+
+Las ventanas de disponibilidad usan intervalos `[startAt, endAt)`, deben tener
+duración positiva y no pueden solaparse para una misma persona. Al reemplazar
+un rango se conservan las partes de ventanas que quedan fuera de él.
 
 ## Relaciones provisionales
 

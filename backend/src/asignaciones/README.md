@@ -43,10 +43,12 @@ El cuerpo de creación usa los nombres y fechas ISO 8601 del contrato v1:
    `038_allow_reassignment_after_release.sql` reemplaza la restricción única
    global por un índice único parcial limitado a estados activos.
 
-La API comprueba también que una ventana `isAvailable=true` del conductor
-cubra por completo la asignación; una ventana ausente, no disponible o parcial
-se rechaza con `409`. Operaciones administra esas ventanas mediante
-`GET/PUT /api/v1/drivers/{driverId}/availability`. Para el MVP, el operador
+La API comprueba que una ventana `isAvailable=true` cubra por completo la
+asignación para el conductor y cada integrante activo de su cuadrilla; una
+ventana ausente, no disponible o parcial se rechaza con `409`. Si no hay
+integrantes activos, solo se exige disponibilidad del conductor. Operaciones
+administra estas ventanas mediante `GET/PUT /api/v1/drivers/{driverId}/availability`
+y `GET/PUT /api/v1/crew-members/{crewMemberId}/availability`. Para el MVP, el operador
 selecciona la combinación compatible; el backend no calcula una matriz de
 tipo/capacidad/licencias. Consulta el
 [alcance definitivo de VIN-30](../../../docs/gestion-github/REGLAS-VIN-30-MVP.md).

@@ -224,6 +224,26 @@ erDiagram
         TIMESTAMPTZ created_at
     }
 
+    driver_availability {
+        UUID id
+        UUID driver_id
+        TIMESTAMPTZ start_at
+        TIMESTAMPTZ end_at
+        BOOLEAN is_available
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ created_at
+    }
+
+    crew_member_availability {
+        UUID id
+        UUID crew_member_id
+        TIMESTAMPTZ start_at
+        TIMESTAMPTZ end_at
+        BOOLEAN is_available
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ created_at
+    }
+
     driver {
         UUID id
         UUID user_account_id
@@ -296,6 +316,30 @@ erDiagram
     }
 
     crew_member_log {
+        UUID id
+        UUID entity_id
+        UUID actor_id
+        ENUM action
+        JSONB old
+        JSONB new
+        INET request_ip
+        BOOLEAN is_active
+        TIMESTAMPTZ created_at
+    }
+
+    crew_member_availability_log {
+        UUID id
+        UUID entity_id
+        UUID actor_id
+        ENUM action
+        JSONB old
+        JSONB new
+        INET request_ip
+        BOOLEAN is_active
+        TIMESTAMPTZ created_at
+    }
+
+    driver_availability_log {
         UUID id
         UUID entity_id
         UUID actor_id
@@ -482,6 +526,8 @@ erDiagram
     user_account ||--o{ driver : "pertenece"
     crew ||--o{ driver : "tiene"
     crew ||--o{ crew_member : "tiene"
+    driver ||--o{ driver_availability : "tiene ventanas"
+    crew_member ||--o{ crew_member_availability : "tiene ventanas"
     driver ||--o{ assignment : "realiza"
     microroute_schedule ||--o{ assignment : "hace"
     vehicle ||--o{ assignment : "utiliza"
@@ -507,6 +553,8 @@ erDiagram
     microroute_neighborhood ||--o{ microroute_neighborhood_log : "genera"
     crew ||--o{ crew_log : "genera"
     crew_member ||--o{ crew_member_log : "genera"
+    crew_member_availability ||--o{ crew_member_availability_log : "genera"
+    driver_availability ||--o{ driver_availability_log : "genera"
     driver ||--o{ driver_log : "genera"
     assignment ||--o{ assignment_log : "genera"
     vehicle_position ||--o{ vehicle_position_log : "genera"
@@ -520,6 +568,7 @@ erDiagram
 | Rol del perfil | `profile.user_role` | Se almacena como ENUM; una cuenta no puede repetir el mismo rol |
 | Cuadrilla de recolección | `crew`, `crew_member` | La cuadrilla agrupa integrantes y conductores |
 | Conductor | `driver` | Vincula los datos personales del conductor con su cuadrilla |
+| Disponibilidad laboral | `driver_availability`, `crew_member_availability` | Ventanas individuales; no se derivan de los horarios de microrruta |
 | Vehículo recolector | `vehicle`, `vehicle_type` | El estado se almacena como ENUM `vehicle_status` |
 | Macrorruta (zona general) | `macroroute` | Trazado geográfico (multilínea) |
 | Microrruta (zona específica) | `microroute` | Trazado (multilínea) dentro de una macrorruta |
@@ -541,6 +590,7 @@ La cardinalidad de todas las relaciones se lee directamente en el [DER](#21-diag
 | `user_account` → `password_reset_token` | 1 a N | Token de un solo uso |
 | `user_account` → `email_verification_token` | 1 a N | Token de validación del correo |
 | `user_account` → `driver` | 1 a N | Un conductor corresponde a unos datos personales |
+| `driver` → `driver_availability` y `crew_member` → `crew_member_availability` | 1 a N | Ventanas `[start_at, end_at)` individuales; no se solapan para una misma persona |
 | `microroute_schedule` → `assignment` | 1 a N | Una programación de microruta se asigna a varias ejecuciones |
 | `schedule` → `microroute_schedule` | 1 a N | Un horario se reutiliza en varias microrrutas |
 | `btura_neighborhood` ↔ `microroute` (vía `microroute_neighborhood`) | N a M | Un barrio puede ser atendido por varias microrrutas y una microrruta pasa por varios barrios; `order_visit` define el orden |
@@ -624,6 +674,8 @@ El orden respeta las dependencias entre tablas: primero las entidades base, desp
 | 035 | `035_create_microroute_neighborhood_log.sql` | `microroute_neighborhood`, `user_account` |
 | 036 | `036_create_vehicle_position_log.sql` | `vehicle_position`, `user_account` |
 | 038 | `038_allow_reassignment_after_release.sql` | `assignment` (libera la franja tras completar o cancelar) |
+| 039 | `039_create_driver_availability.sql` | `driver`, `user_account`, `btree_gist` |
+| 040 | `040_create_crew_member_availability.sql` | `crew_member`, `user_account`, `btree_gist` |
 
 #### 3.2.2. Seeders
 
@@ -662,6 +714,8 @@ Se ejecutan después de las migraciones y de los seeders. Como se instalan al fi
 | 016 | `016_trigger_driver.sql` | `driver` |
 | 017 | `017_trigger_assignment.sql` | `assignment` |
 | 018 | `018_trigger_vehicle_position.sql` | `vehicle_position` |
+| 019 | `019_trigger_driver_availability.sql` | `driver_availability` |
+| 020 | `020_trigger_crew_member_availability.sql` | `crew_member_availability` |
 | 100 | `100_function_updated_at.sql` | — (función `fn_set_updated_at()` y triggers `trg_<tabla>_updated_at`) |
 
 Los triggers `001` a `018` son de auditoría; el archivo `100` instala los triggers `BEFORE UPDATE` de `updated_at` ([sección 4.4](#44-trigger-de-updated_at)).
@@ -678,6 +732,7 @@ Los triggers `001` a `018` son de auditoría; el archivo `100` instala los trigg
 - `GIST (geom)` en `macroroute`, `microroute`, `btura_neighborhood` y `vehicle_position`.
 - `(assignment_id, recorded_at)` en `vehicle_position`.
 - `(scheduled_start_at)` en `assignment`.
+- `(driver_id, tstzrange(start_at, end_at, '[)'))` y `(crew_member_id, tstzrange(start_at, end_at, '[)'))` con exclusión GIST para evitar ventanas solapadas.
 - `(entity_id)`, `(actor_id)` y `(created_at)` en cada tabla `*_log`.
 
 ## 4. Auditoría y Trazabilidad
