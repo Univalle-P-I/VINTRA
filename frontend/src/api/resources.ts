@@ -5,17 +5,22 @@
  */
 import { apiRequest } from "./client"
 import type {
+  Assignment,
   CreateCrew,
   CreateCrewMember,
   CreateMacroroute,
   CreateMicroroute,
+  CreateSchedule,
   CreateVehicle,
   Crew,
   CrewMember,
+  DashboardSummary,
   Driver,
   Macroroute,
+  MapData,
   Microroute,
   Neighborhood,
+  Schedule,
   UpdateDriver,
   UpdateVehicleStatus,
   Vehicle,
@@ -71,4 +76,21 @@ export const routesApi = {
   listNeighborhoods: () => apiRequest<Neighborhood[]>("/barrios"),
   listMicrorouteNeighborhoods: (microrouteId: string) =>
     apiRequest<MicrorouteNeighborhood[]>(`/microrutas/${microrouteId}/barrios`),
+}
+
+// ── Horarios de ruta (HU5) ───────────────────────────────────────
+export const schedulesApi = {
+  listSchedules: () => apiRequest<Schedule[]>("/schedules"),
+  createSchedule: (body: CreateSchedule) => post<Schedule>("/schedules", body),
+}
+
+// ── Asignaciones, seguimiento y resumen (HU10–HU12) ──────────────
+export type AssignmentFilters = { from?: string; to?: string; crewId?: string; vehicleId?: string; microrouteId?: string }
+
+export const operationsApi = {
+  listAssignments: (filters: AssignmentFilters = {}) => apiRequest<Assignment[]>(`/assignments${query(filters)}`),
+  /** Asignaciones del conductor autenticado; `date` es YYYY-MM-DD en America/Bogota. */
+  myAssignments: (date: string) => apiRequest<Assignment[]>(`/assignments/me${query({ date })}`),
+  getMapData: () => apiRequest<MapData>("/map-data"),
+  getDashboardSummary: (date: string) => apiRequest<DashboardSummary>(`/dashboard/summary${query({ date })}`),
 }

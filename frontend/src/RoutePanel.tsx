@@ -1,19 +1,16 @@
 import { FormEvent, useMemo, useState } from "react"
-import type { Feature, FeatureCollection } from "geojson"
 import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField, TextAreaField } from "./ui"
 import type { Column } from "./ui"
-import { ApiError } from "./api/client"
-import { routesApi } from "./api/resources"
-import type { Macroroute, Microroute, Neighborhood } from "./api/types"
+import { ApiError, isPendingService } from "./api/client"
+import { routesApi, schedulesApi } from "./api/resources"
+import type { Macroroute } from "./api/types"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
-import { QueryView } from "./QueryFeedback"
+import { PendingService, QueryView } from "./QueryFeedback"
 import { parseRouteGeometry } from "./geometry"
-import { useData } from "./store-context"
+import { useRouteMapData } from "./routeMap"
 import { useToast } from "./useToast"
 import { ScheduleTable } from "./ScheduleTable"
 import { DAYS } from "./days"
-import { NO_MAP_DATA } from "./mapData"
-import type { MapData } from "./mapData"
 import MapView from "./MapView"
 
 type ModalKind = "macro" | "micro" | "schedule" | null
@@ -22,30 +19,23 @@ const FIELD_MESSAGES: Record<string, string> = {
   name: "Escribe un nombre de hasta 120 caracteres.",
   geom: "El trazado no es un MultiLineString válido.",
   macrorouteId: "Selecciona una macrorruta existente.",
+  microrouteId: "Selecciona una microrruta existente.",
+  startTime: "Indica la hora de inicio (HH:MM).",
+  endTime: "La hora de finalización debe ser posterior a la de inicio.",
+  daysOfWeek: "Selecciona al menos un día.",
 }
+/** `CreateSchedule.name` admite máximo 20 caracteres. */
+const SCHEDULE_NAME_MAX = 20
 const GEOM_HINT = "GeoJSON en EPSG:4326 ([longitud, latitud]). Acepta LineString, MultiLineString, Feature o FeatureCollection."
 const GEOM_EXAMPLE = '{"type":"LineString","coordinates":[[-77.03,3.88],[-77.02,3.89]]}'
 
-/** Convierte registros con `geom` del backend en una colección para el mapa. */
-function toCollection(items: { name: string; code?: string; geom: object }[]): FeatureCollection {
-  return {
-    type: "FeatureCollection",
-    features: items.map((item) => ({
-      type: "Feature",
-      geometry: item.geom,
-      properties: { name: item.name, detail: item.code ?? "" },
-    }) as Feature),
-  }
-}
-
 export default function RoutePanel({ canManage = true }: { canManage?: boolean }) {
-  const macrosQuery = useApiQuery(routesApi.listMacroroutes)
-  const microsQuery = useApiQuery(() => routesApi.listMicroroutes())
-  const barriosQuery = useApiQuery(routesApi.listNeighborhoods)
+  const { data: mapData, macros: macrosQuery, micros: microsQuery } = useRouteMapData()
+  const schedulesQuery = useApiQuery(schedulesApi.listSchedules)
   const macroroutes = useMemo(() => macrosQuery.data ?? [], [macrosQuery.data])
   const microroutes = useMemo(() => microsQuery.data ?? [], [microsQuery.data])
-  // Los horarios aún no tienen backend (GET/POST /schedules pendiente).
-  const { schedules, add } = useData()
+  const schedules = schedulesQuery.data ?? []
+  const schedulesPending = isPendingService(schedulesQuery.error)
 
   const [modal, setModal] = useState<ModalKind>(null)
   const [draft, setDraft] = useState({ code: "", name: "", geom: "", parent: "" })
@@ -57,13 +47,6 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
   const [saving, setSaving] = useState(false)
   const [selectedMicro, setSelectedMicro] = useState("")
   const { show, toast } = useToast()
-
-  const mapData = useMemo<MapData>(() => ({
-    ...NO_MAP_DATA,
-    macroroutes: toCollection(macroroutes),
-    microroutes: toCollection(microroutes),
-    neighborhoods: toCollection((barriosQuery.data ?? []) as Neighborhood[]),
-  }), [macroroutes, microroutes, barriosQuery.data])
 
   const set = (key: keyof typeof draft) => (value: string) => setDraft((d) => ({ ...d, [key]: value }))
   const close = () => { setModal(null); setDraft({ code: "", name: "", geom: "", parent: "" }); setMicro(""); setDays([]); setErrors({}) }
@@ -85,13 +68,14 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
     return Object.keys(next).length || !parsed.ok ? null : parsed.geometry
   }
 
-  async function submit(work: () => Promise<unknown>, done: () => void) {
+  /** Guarda y traduce los errores; `conflict` es el mensaje para un 409. */
+  async function submit(work: () => Promise<unknown>, done: () => void, conflict: Record<string, string> = { code: "Ya existe una ruta con ese código." }) {
     setSaving(true)
     try {
       await work()
       done()
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) setErrors({ code: "Ya existe una ruta con ese código." })
+      if (error instanceof ApiError && error.status === 409) setErrors(conflict)
       else setErrors({ ...fieldErrors(error, FIELD_MESSAGES), form: error instanceof Error ? error.message : "" })
     } finally {
       setSaving(false)
@@ -122,14 +106,20 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
 
   function saveSchedule(e: FormEvent) {
     e.preventDefault()
+    const name = draft.name.trim()
     const next: Record<string, string> = {}
-    if (!draft.name.trim()) next.name = "Escribe un nombre para el horario."
-    if (!micro) next.micro = "Selecciona una microrruta."
-    if (!start || !end || end <= start) next.time = "La hora de finalización debe ser posterior a la de inicio."
-    if (!days.length) next.days = "Selecciona al menos un día."
+    if (!name) next.name = "Escribe un nombre para el horario."
+    else if (name.length > SCHEDULE_NAME_MAX) next.name = `El nombre admite máximo ${SCHEDULE_NAME_MAX} caracteres.`
+    if (!micro) next.microrouteId = "Selecciona una microrruta."
+    if (!start || !end || end <= start) next.endTime = FIELD_MESSAGES.endTime
+    if (!days.length) next.daysOfWeek = FIELD_MESSAGES.daysOfWeek
     setErrors(next)
     if (Object.keys(next).length) return
-    add.schedule({ name: draft.name.trim(), start, end, microrouteId: micro, days: [...days].sort() }); show(`Horario ${draft.name.trim()} guardado.`); close()
+    void submit(
+      () => schedulesApi.createSchedule({ name, microrouteId: micro, startTime: start, endTime: end, daysOfWeek: [...days].sort((a, b) => a - b) }),
+      () => { close(); show(`Horario ${name} guardado.`); schedulesQuery.reload() },
+      { form: "Ese horario se cruza con otro de la misma microrruta." },
+    )
   }
 
   const macroColumns: Column<Macroroute>[] = [
@@ -150,7 +140,7 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
         <div className="actions">
           <Button icon="plus" primary onClick={() => open("macro")}>Nueva macrorruta</Button>
           <Button disabled={!macroroutes.length} onClick={() => open("micro")}>Nueva microrruta</Button>
-          <Button disabled={!microroutes.length} onClick={() => open("schedule")}>Programar horario</Button>
+          <Button disabled={!microroutes.length || schedulesPending} onClick={() => open("schedule")}>Programar horario</Button>
         </div>) : undefined}
     />
     <div className="figures">
@@ -184,7 +174,9 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
     </div>
 
     <Section title="Horarios de recolección" subtitle="Días y horas en que cada microrruta presta el servicio.">
-      <ScheduleTable schedules={schedules} microroutes={microroutes} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />
+      <QueryView query={schedulesQuery} what="los horarios" pending={<PendingService title="Los horarios aún no están disponibles" operations={["GET /schedules", "POST /schedules"]} />}>
+        {(items) => <ScheduleTable schedules={items} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />}
+      </QueryView>
     </Section>
 
     {modal === "macro" && (
@@ -224,10 +216,10 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
       <Modal title="Programar horario" onClose={close}>
         <form noValidate onSubmit={saveSchedule}>
           <div className="form-grid">
-            <Field label="Nombre del horario" value={draft.name} onChange={set("name")} error={errors.name} placeholder="Ej.: Recolección de mañana" required />
-            <SelectField error={errors.micro} label="Microrruta" required value={micro} onChange={setMicro}><option value="">Seleccionar</option>{microroutes.map((m: Microroute) => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField>
-            <Field label="Hora de inicio" required type="time" value={start} onChange={setStart} />
-            <Field label="Hora de finalización" required type="time" value={end} onChange={setEnd} error={errors.time} />
+            <Field label="Nombre del horario" value={draft.name} onChange={set("name")} error={errors.name} placeholder="Ej.: Turno mañana" hint={`Máximo ${SCHEDULE_NAME_MAX} caracteres.`} required />
+            <SelectField error={errors.microrouteId} label="Microrruta" required value={micro} onChange={setMicro}><option value="">Seleccionar</option>{microroutes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField>
+            <Field label="Hora de inicio" required type="time" value={start} onChange={setStart} error={errors.startTime} />
+            <Field label="Hora de finalización" required type="time" value={end} onChange={setEnd} error={errors.endTime} />
           </div>
           <fieldset style={{ border: 0, margin: "16px 0 0", padding: 0 }}>
             <legend style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>Días de la semana</legend>
@@ -237,9 +229,13 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
                   <input checked={days.includes(d.n)} onChange={(e) => setDays((c) => e.target.checked ? [...c, d.n] : c.filter((x) => x !== d.n))} type="checkbox" />{d.short}
                 </label>))}
             </div>
-            {errors.days && <span style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{errors.days}</span>}
+            {errors.daysOfWeek && <span style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{errors.daysOfWeek}</span>}
           </fieldset>
-          <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit">Guardar horario</Button><Button onClick={close}>Cancelar</Button></div>
+          {formAlert}
+          <div className="actions" style={{ marginTop: 16 }}>
+            <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar horario"}</Button>
+            <Button onClick={close}>Cancelar</Button>
+          </div>
         </form>
       </Modal>)}
     {toast}

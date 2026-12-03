@@ -1,60 +1,101 @@
 import { useState } from "react"
-import { Badge, Button, EmptyState, Figure, PageHeading, Section } from "./ui"
-import { useData } from "./store-context"
-import { findConflicts } from "./conflicts"
+import { Badge, Button, Figure, PageHeading, Section } from "./ui"
+import { isPendingService } from "./api/client"
+import { fleetApi, operationsApi, peopleApi, routesApi } from "./api/resources"
+import type { DashboardSummary } from "./api/types"
+import { useApiQuery } from "./api/useApiQuery"
+import { LoadError, LoadingBlock, PendingService } from "./QueryFeedback"
 import { localDateKey } from "./domain"
 import type { Role } from "./domain"
 import type { ScreenId } from "./navigation"
 import ConnectionStatus from "./ConnectionStatus"
 
+type AlertCode = DashboardSummary["alerts"][number]["code"]
+const ALERTS: Record<AlertCode, { text: (n: number) => string; go: ScreenId; cta: string }> = {
+  ASSIGNMENT_CONFLICT: { text: (n) => `${n} asignación(es) con conductor, cuadrilla o vehículo repetido`, go: "operations", cta: "Revisar asignaciones" },
+  VEHICLE_UNAVAILABLE: { text: (n) => `${n} vehículo(s) en mantenimiento o fuera de servicio`, go: "fleet", cta: "Ver flota" },
+  MICROROUTE_WITHOUT_SCHEDULE: { text: (n) => `${n} microrruta(s) sin horario programado`, go: "routes", cta: "Programar horarios" },
+}
+
 export default function OverviewPanel({ role, onNavigate }: { role: Role; onNavigate: (id: ScreenId) => void }) {
-  const { vehicles, people, crews, microroutes, schedules, assignments } = useData()
   const [today] = useState(() => localDateKey())
-  const conflicts = findConflicts(assignments).size
-  const down = vehicles.filter((v) => v.status === "Mantenimiento" || v.status === "Inhabilitado").length
-  const noSchedule = microroutes.filter((m) => !schedules.some((s) => s.microrouteId === m.id)).length
+  const summary = useApiQuery(() => operationsApi.getDashboardSummary(today), today)
 
-  const alerts = [
-    conflicts > 0 && { text: `${conflicts} asignación(es) con cuadrilla o vehículo repetido`, go: "operations" as ScreenId, cta: "Revisar asignaciones" },
-    down > 0 && { text: `${down} vehículo(s) en mantenimiento o inhabilitados`, go: "fleet" as ScreenId, cta: "Ver flota" },
-    noSchedule > 0 && { text: `${noSchedule} microrruta(s) sin horario programado`, go: "routes" as ScreenId, cta: "Programar horarios" },
-  ].filter(Boolean) as { text: string; go: ScreenId; cta: string }[]
-
-  const empty = !vehicles.length && !people.length && !microroutes.length && !assignments.length
-  const steps: { done: boolean; label: string; go: ScreenId; cta: string }[] = [
-    { done: vehicles.length > 0, label: "Registrar los vehículos", go: "fleet", cta: "Ir a flota" },
-    { done: people.length > 0, label: "Registrar personal y crear cuadrillas", go: "people", cta: "Ir a personal" },
-    { done: microroutes.length > 0, label: "Definir macrorrutas y microrrutas", go: "routes", cta: "Ir a rutas" },
-    { done: assignments.length > 0, label: "Crear la primera asignación", go: "operations", cta: "Ir a operación" },
-  ]
+  let body
+  if (summary.data) body = <SummaryView summary={summary.data} onNavigate={onNavigate} />
+  else if (summary.error && isPendingService(summary.error)) body = <ResourceOverview onNavigate={onNavigate} />
+  else if (summary.error) body = <LoadError error={summary.error} onRetry={summary.reload} what="el resumen" />
+  else body = <LoadingBlock label="Cargando el resumen" />
 
   return <>
     <PageHeading
       title="Resumen"
       description={role === "admin" ? "Qué está pasando en la operación y qué necesita tu atención." : "Estado de la operación del día y asignaciones por revisar."}
     />
-
-    <div className="figures">
-      <Figure lead label="Asignaciones de hoy" value={assignments.filter((a) => a.startAt.slice(0, 10) === today).length} />
-      <Figure label="Vehículos disponibles" value={vehicles.filter((v) => v.isActive && v.status === "Disponible").length} note={`de ${vehicles.length} registrados`} />
-      <Figure label="Cuadrillas" value={crews.length} />
-      <Figure label="Microrrutas" value={microroutes.length} />
-    </div>
-
-    {alerts.length > 0 ? (
-      <Section title="Requiere atención">
-        {alerts.map((a) => (
-          <div className="attention" key={a.text}>
-            <strong>{a.text}</strong>
-            <Button onClick={() => onNavigate(a.go)}>{a.cta}</Button>
-          </div>
-        ))}
+    {body}
+    {role === "admin" && (
+      <Section title="Estado del sistema" subtitle="Comunicación entre la aplicación, la API y la base de datos.">
+        <ConnectionStatus />
       </Section>
-    ) : !empty ? (
-      <div className="attention attention--ok"><strong>Sin novedades por ahora</strong>No hay conflictos, vehículos detenidos ni rutas sin horario.</div>
-    ) : null}
+    )}
+  </>
+}
 
-    {empty && (
+/** `GET /dashboard/summary`: cifras y alertas calculadas por el backend. */
+function SummaryView({ summary, onNavigate }: { summary: DashboardSummary; onNavigate: (id: ScreenId) => void }) {
+  const alerts = summary.alerts.filter((a) => a.count > 0)
+  return <>
+    <div className="figures">
+      <Figure lead label="Asignaciones de hoy" value={summary.assignmentsToday} />
+      <Figure label="Vehículos disponibles" value={summary.vehiclesAvailable} />
+      <Figure label="Cuadrillas" value={summary.crews} />
+      <Figure label="Microrrutas" value={summary.microroutes} />
+    </div>
+    {alerts.length ? (
+      <Section title="Requiere atención">
+        {alerts.map((a) => {
+          const alert = ALERTS[a.code]
+          return (
+            <div className="attention" key={a.code}>
+              <strong>{alert.text(a.count)}</strong>
+              <Button onClick={() => onNavigate(alert.go)}>{alert.cta}</Button>
+            </div>
+          )
+        })}
+      </Section>
+    ) : (
+      <div className="attention attention--ok"><strong>Sin novedades por ahora</strong>No hay conflictos, vehículos detenidos ni rutas sin horario.</div>
+    )}
+  </>
+}
+
+/**
+ * Mientras el backend no publique el resumen, muestra lo que sí se puede
+ * contar con los recursos implementados. No inventa cifras de asignaciones.
+ */
+function ResourceOverview({ onNavigate }: { onNavigate: (id: ScreenId) => void }) {
+  const vehicles = useApiQuery(fleetApi.listVehicles).data
+  const crews = useApiQuery(peopleApi.listCrews).data
+  const microroutes = useApiQuery(() => routesApi.listMicroroutes()).data
+
+  const steps: { done: boolean; label: string; go: ScreenId; cta: string }[] = [
+    { done: Boolean(vehicles?.length), label: "Registrar los vehículos", go: "fleet", cta: "Ir a flota" },
+    { done: Boolean(crews?.length), label: "Crear las cuadrillas", go: "people", cta: "Ir a personal" },
+    { done: Boolean(microroutes?.length), label: "Definir macrorrutas y microrrutas", go: "routes", cta: "Ir a rutas" },
+  ]
+
+  return <>
+    <div className="figures">
+      <Figure lead label="Vehículos disponibles" value={vehicles?.filter((v) => v.isAssignable).length ?? 0} note={vehicles ? `de ${vehicles.length} registrados` : undefined} />
+      <Figure label="Cuadrillas activas" value={crews?.filter((c) => c.isActive).length ?? 0} />
+      <Figure label="Microrrutas" value={microroutes?.length ?? 0} />
+    </div>
+    <Section title="Asignaciones y alertas del día">
+      <PendingService title="El resumen de la operación aún no está disponible" operations={["GET /dashboard/summary"]}>
+        <p>Mostrará las asignaciones de hoy y las alertas de conflictos, vehículos detenidos y microrrutas sin horario.</p>
+      </PendingService>
+    </Section>
+    {steps.some((s) => !s.done) && (
       <Section title="Para empezar" subtitle="Sigue este orden: cada paso habilita el siguiente.">
         <div className="panel">
           <ol className="steps">
@@ -68,12 +109,5 @@ export default function OverviewPanel({ role, onNavigate }: { role: Role; onNavi
         </div>
       </Section>
     )}
-
-    {role === "admin" && (
-      <Section title="Estado del sistema" subtitle="Comunicación entre la aplicación, la API y la base de datos.">
-        <ConnectionStatus />
-      </Section>
-    )}
-    {!alerts.length && empty && role !== "admin" && <EmptyState title="Aún no hay datos operativos" />}
   </>
 }

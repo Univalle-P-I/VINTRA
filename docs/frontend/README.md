@@ -72,7 +72,11 @@ Las operaciones están agrupadas por recurso en `src/api/resources.ts`. Cada pan
 | --- | --- | --- |
 | Gestión de flota | `GET/POST /vehicles`, `PATCH /vehicles/{id}/status`, `GET /vehicle-types`, `GET /vehicles/statuses` | Registrar: `ADMIN`. Cambiar estado: `ADMIN` y `OP`, solo hacia las transiciones que devuelve `/vehicles/statuses`. |
 | Gestión de personal | `GET/POST /cuadrillas`, `GET/POST /personal/crew-members`, `GET /personal/drivers`, `PATCH /personal/drivers/{id}` | `ADMIN` |
-| Gestión de rutas | `GET/POST /macrorutas`, `GET/POST /microrutas`, `GET /barrios`, `GET /microrutas/{id}/barrios` | `ADMIN` |
+| Gestión de rutas | `GET/POST /macrorutas`, `GET/POST /microrutas`, `GET /barrios`, `GET /microrutas/{id}/barrios`, `GET/POST /schedules` | Rutas: `ADMIN`. Horarios: `ADMIN` y `OP`. |
+| Gestión de operación | `GET /assignments` (filtros `from`, `to`, `crewId`, `vehicleId`, `microrouteId`), `GET /map-data` | Solo consulta (ver la brecha del contrato abajo). |
+| Resumen | `GET /dashboard/summary?date=` | Solo consulta |
+| Mapa | `GET /map-data` | Solo consulta |
+| Mi recorrido (conductor) | `GET /assignments/me?date=` | Solo consulta |
 
 Los permisos de la interfaz (`CAN_MANAGE` en `navigation.ts`) siguen `x-vintra-roles` del contrato; el backend los vuelve a validar.
 
@@ -80,7 +84,32 @@ Las macro y microrrutas exigen su trazado como GeoJSON `MultiLineString` en EPSG
 
 La sección **Cuentas de usuario** muestra un aviso hasta que el backend publique `GET/POST /users`; sin ese módulo los conductores se identifican por los últimos caracteres del id de su cuenta.
 
-Los horarios, las asignaciones, el resumen y la vista del conductor todavía usan el estado local (`store.tsx`) porque sus operaciones están pendientes en el backend.
+### Operaciones pendientes en el backend
+
+La aplicación ya no guarda datos de negocio en memoria: todas las pantallas consumen el contrato. Cuando una operación todavía no existe, el backend responde `404 NOT_FOUND` y la pantalla muestra un aviso de servicio pendiente (`PendingService`) con la operación que falta, en lugar de un error. Cuando el backend la publique, la pantalla funciona sin cambios. Mientras tanto:
+
+- **Resumen** cuenta vehículos disponibles, cuadrillas y microrrutas con los endpoints que ya existen; no muestra cifras de asignaciones.
+- **Mapa** y **Seguimiento** dibujan los trazados de rutas y barrios; las posiciones llegarán con `GET /map-data`.
+- **Mi recorrido** no dibuja la microrruta del conductor: `GET /map-data`, `/macrorutas` y `/microrutas` solo admiten `ADMIN` y `OP`.
+
+### Brecha del contrato: crear asignaciones
+
+`POST /assignments` exige `microrouteScheduleId`, que es el id de **un día** del horario (tabla `microroute_schedule`). Pero `GET /schedules` agrupa los días y solo devuelve el id del horario (`schedule.id`), así que ninguna respuesta del contrato entrega el valor que la creación necesita. Se comprobó contra la implementación de horarios y asignaciones: enviar el id del horario responde `404`; enviar el id del día, leído directamente de la base, responde `201`.
+
+Por eso **Nueva asignación** está deshabilitada. Para habilitarla, el contrato debe exponer el id de cada día, por ejemplo en `Schedule`:
+
+```yaml
+days:
+  type: array
+  items:
+    type: object
+    required: [dayOfWeek, microrouteScheduleId]
+    properties:
+      dayOfWeek: { type: integer, minimum: 1, maximum: 7 }
+      microrouteScheduleId: { type: string, format: uuid }
+```
+
+o aceptar `scheduleId` más la fecha en `CreateAssignment`. El cambio debe versionarse en `docs/openapi.yaml` antes de implementarse.
 
 ## Ejecución y validación
 
