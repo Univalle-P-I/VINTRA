@@ -45,11 +45,11 @@ describe('cliente de la API', () => {
       jsonResponse(409, { statusCode: 409, code: 'CONFLICT', message: 'x', details: [], requestId: 'r' }),
     )
 
-    const error = await apiRequest('/cuadrillas', { method: 'POST', body: {} }).catch((e) => e)
+    const error: unknown = await apiRequest('/cuadrillas', { method: 'POST', body: {} }).catch((e: unknown) => e)
 
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ status: 409, code: 'CONFLICT' })
-    expect(error.message).toMatch(/conflicto/i)
+    expect((error as ApiError).message).toMatch(/conflicto/i)
   })
 
   it('informa un error de red cuando el servidor no responde', async () => {

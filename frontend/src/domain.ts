@@ -5,13 +5,13 @@
  * el equipo ya tenía definidos en la interfaz. Reemplazar por la consulta real.
  */
 
-export type Role = "admin" | "ops" | "driver" | "citizen"
+/** Roles de la interfaz. Equivalen a los del contrato v1: ADMIN, OP y DRIVER. */
+export type Role = "admin" | "ops" | "driver"
 
 export const ROLE_LABEL: Record<Role, string> = {
   admin: "Administrador",
   ops: "Jefe de operaciones",
   driver: "Conductor",
-  citizen: "Ciudadano",
 }
 
 // Provisional: equivale a vehicle_status.name

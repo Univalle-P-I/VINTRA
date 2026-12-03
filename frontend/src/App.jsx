@@ -7,7 +7,7 @@ import PeoplePanel from './PeoplePanel'
 import RoutePanel from './RoutePanel'
 import OperationsPanel from './OperationsPanel'
 import OverviewPanel from './OverviewPanel'
-import { MapPage, DriverPanel, CitizenPanel } from './RolePanels'
+import { MapPage, DriverPanel } from './RolePanels'
 import { DataProvider } from './store'
 import { CAN_MANAGE, homeFor, navFor } from './navigation'
 import { onSessionExpired } from './api/client'
@@ -109,7 +109,6 @@ function App() {
         {allowed === 'operations' && <OperationsPanel canManage={can('operations')} />}
         {allowed === 'map' && <MapPage />}
         {allowed === 'myroute' && <DriverPanel />}
-        {allowed === 'schedules' && <CitizenPanel />}
       </AppShell>
     </DataProvider>
   )

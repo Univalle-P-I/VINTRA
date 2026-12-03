@@ -1,31 +1,21 @@
 import { apiRequest } from "../api/client"
+import type { AuthSession, AuthUser, UserRole } from "../api/types"
 import type { Role } from "../domain"
 import { clearTokens, readTokens, saveTokens } from "./session-store"
 
-/** Roles del backend (enum `user_role`). */
-export type ApiRole = "ADMIN" | "OP" | "DRIVER"
-
-/** `AuthUser` de docs/openapi.yaml. */
-export type AuthUser = {
-  id: string
-  firstName: string
-  lastName: string
-  roles: ApiRole[]
-}
-
-type AuthSession = { accessToken: string; refreshToken: string; user: AuthUser }
+export type { AuthUser }
 
 /**
  * Equivalencia acordada en el contrato: ADMIN → admin, OP → ops, DRIVER → driver.
  * Si una cuenta tiene varios perfiles, se usa el de mayor alcance.
  */
-const ROLE_PRIORITY: [ApiRole, Role][] = [
+const ROLE_PRIORITY: [UserRole, Role][] = [
   ["ADMIN", "admin"],
   ["OP", "ops"],
   ["DRIVER", "driver"],
 ]
 
-export function uiRoleFor(roles: ApiRole[]): Role | null {
+export function uiRoleFor(roles: UserRole[]): Role | null {
   return ROLE_PRIORITY.find(([apiRole]) => roles.includes(apiRole))?.[1] ?? null
 }
 
