@@ -1,0 +1,125 @@
+import { render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import RoutePanel from "./RoutePanel"
+import { DataProvider } from "./store"
+import { ApiError } from "./api/client"
+import { routesApi } from "./api/resources"
+import type { MultiLineString } from "./geometry"
+
+vi.mock("./api/resources", () => ({
+  routesApi: {
+    listMacroroutes: vi.fn(),
+    createMacroroute: vi.fn(),
+    listMicroroutes: vi.fn(),
+    createMicroroute: vi.fn(),
+    listNeighborhoods: vi.fn(),
+    listMicrorouteNeighborhoods: vi.fn(),
+  },
+}))
+// El mapa (Leaflet) tiene sus propias pruebas; aquí solo importa qué datos recibe.
+vi.mock("./MapView", () => ({
+  default: ({ data }: { data?: { macroroutes: { features: unknown[] }; microroutes: { features: unknown[] } } }) => (
+    <div data-testid="map">{data ? `${data.macroroutes.features.length} macro · ${data.microroutes.features.length} micro` : "sin datos"}</div>
+  ),
+}))
+
+const api = vi.mocked(routesApi)
+const LINE: MultiLineString = { type: "MultiLineString", coordinates: [[[-77.03, 3.88], [-77.02, 3.89]]] }
+const MACRO = { id: "ma-1", code: "MAC-01", name: "Zona Centro", geom: LINE, isActive: true }
+const MICRO = { id: "mi-1", macrorouteId: "ma-1", code: "MIC-01", name: "Cascajal mañana", geom: LINE, isActive: true }
+const renderPanel = (canManage = true) => render(<DataProvider><RoutePanel canManage={canManage} /></DataProvider>)
+
+describe("RoutePanel conectado a la API", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.listMacroroutes.mockResolvedValue([MACRO])
+    api.listMicroroutes.mockResolvedValue([MICRO])
+    api.listNeighborhoods.mockResolvedValue([])
+  })
+
+  it("lista macro y microrrutas y dibuja sus trazados en el mapa", async () => {
+    renderPanel()
+
+    const row = (await screen.findByText("Zona Centro")).closest("tr") as HTMLElement
+    expect(within(row).getByText("MAC-01")).toBeInTheDocument()
+    expect(within(row).getByText("Cascajal mañana")).toBeInTheDocument()
+    expect(screen.getByTestId("map")).toHaveTextContent("1 macro · 1 micro")
+  })
+
+  it("crea una macrorruta con código, nombre y trazado GeoJSON", async () => {
+    api.createMacroroute.mockResolvedValue(MACRO)
+    const user = userEvent.setup()
+    renderPanel()
+    await screen.findByText("Zona Centro")
+
+    await user.click(screen.getByRole("button", { name: "Nueva macrorruta" }))
+    const dialog = screen.getByRole("dialog")
+    await user.type(within(dialog).getByLabelText("Código"), "MAC-02")
+    await user.type(within(dialog).getByLabelText("Nombre"), "Zona Norte")
+    await user.click(within(dialog).getByLabelText("Trazado (GeoJSON)"))
+    await user.paste('{"type":"LineString","coordinates":[[-77.03,3.88],[-77.02,3.89]]}')
+    await user.click(within(dialog).getByRole("button", { name: "Crear macrorruta" }))
+
+    expect(api.createMacroroute).toHaveBeenCalledWith({ code: "MAC-02", name: "Zona Norte", geom: LINE })
+  })
+
+  it("explica por qué el trazado no es válido y no envía nada", async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await screen.findByText("Zona Centro")
+
+    await user.click(screen.getByRole("button", { name: "Nueva macrorruta" }))
+    const dialog = screen.getByRole("dialog")
+    await user.type(within(dialog).getByLabelText("Código"), "MAC-02")
+    await user.type(within(dialog).getByLabelText("Nombre"), "Zona Norte")
+    await user.click(within(dialog).getByLabelText("Trazado (GeoJSON)"))
+    await user.paste('{"type":"Polygon","coordinates":[]}')
+    await user.click(within(dialog).getByRole("button", { name: "Crear macrorruta" }))
+
+    expect(within(dialog).getByText(/debe contener líneas/)).toBeInTheDocument()
+    expect(api.createMacroroute).not.toHaveBeenCalled()
+  })
+
+  it("muestra el código repetido que rechaza el backend (409)", async () => {
+    api.createMicroroute.mockRejectedValue(new ApiError(409, "CONFLICT"))
+    const user = userEvent.setup()
+    renderPanel()
+    await screen.findByText("Zona Centro")
+
+    await user.click(screen.getByRole("button", { name: "Nueva microrruta" }))
+    const dialog = screen.getByRole("dialog")
+    await user.type(within(dialog).getByLabelText("Código"), "MIC-01")
+    await user.type(within(dialog).getByLabelText("Nombre"), "Otra")
+    await user.click(within(dialog).getByLabelText("Trazado (GeoJSON)"))
+    await user.paste(JSON.stringify(LINE))
+    await user.click(within(dialog).getByRole("button", { name: "Crear microrruta" }))
+
+    expect(api.createMicroroute).toHaveBeenCalledWith({ macrorouteId: "ma-1", code: "MIC-01", name: "Otra", geom: LINE })
+    expect(await within(dialog).findByText("Ya existe una ruta con ese código.")).toBeInTheDocument()
+  })
+
+  it("muestra los barrios de una microrruta en orden de visita", async () => {
+    const barrio = (name: string, order: number) => ({
+      id: `r-${order}`, microrouteId: "mi-1", neighborhoodId: `b-${order}`, orderVisit: order,
+      neighborhood: { id: `b-${order}`, name, commune: "Comuna 1", geom: { type: "MultiPolygon" as const, coordinates: [] }, isActive: true },
+    })
+    api.listMicrorouteNeighborhoods.mockResolvedValue([barrio("La Playita", 2), barrio("Cascajal", 1)])
+    const user = userEvent.setup()
+    renderPanel()
+    await screen.findByText("Zona Centro")
+
+    await user.selectOptions(screen.getByLabelText("Microrruta"), "mi-1")
+
+    const items = await screen.findAllByRole("listitem")
+    expect(items.map((li) => li.querySelector("strong")?.textContent)).toEqual(["Cascajal", "La Playita"])
+    expect(api.listMicrorouteNeighborhoods).toHaveBeenCalledWith("mi-1")
+  })
+
+  it("solo consulta sin permisos de administración", async () => {
+    renderPanel(false)
+
+    expect(await screen.findByText("Zona Centro")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Nueva macrorruta" })).not.toBeInTheDocument()
+  })
+})
