@@ -102,6 +102,8 @@ function createQueryBuilder(rows: Assignment[] = []) {
     andWhere: jest.fn().mockReturnThis(),
     orderBy: jest.fn().mockReturnThis(),
     addOrderBy: jest.fn().mockReturnThis(),
+    skip: jest.fn().mockReturnThis(),
+    take: jest.fn().mockReturnThis(),
     getMany: jest.fn().mockResolvedValue(rows),
   };
 }
@@ -205,6 +207,8 @@ describe('AsignacionesService', () => {
         crewId: 'crew-1',
         vehicleId: VEHICLE_ID,
         microrouteId: ROUTE_ID,
+        page: 2,
+        limit: 50,
       }),
     ).resolves.toMatchObject([
       {
@@ -214,6 +218,8 @@ describe('AsignacionesService', () => {
         microroute: { id: ROUTE_ID, name: 'Ruta Centro' },
       },
     ]);
+    expect(harness.listingBuilder.skip).toHaveBeenCalledWith(50);
+    expect(harness.listingBuilder.take).toHaveBeenCalledWith(50);
     expect(harness.listingBuilder.andWhere).toHaveBeenCalledTimes(5);
     expect(harness.conflictsBuilder.getMany).toHaveBeenCalled();
   });
@@ -272,6 +278,8 @@ describe('AsignacionesService', () => {
               {},
             );
 
+      expect(harness.listingBuilder.skip).toHaveBeenCalledWith(0);
+      expect(harness.listingBuilder.take).toHaveBeenCalledWith(20);
       expect(response).toEqual(
         expect.arrayContaining([
           expect.objectContaining({

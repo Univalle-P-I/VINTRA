@@ -110,9 +110,13 @@ export class AsignacionesService {
       });
     }
 
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
     const assignments = await queryBuilder
       .orderBy('assignment.scheduledStartAt', 'ASC')
       .addOrderBy('assignment.id', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit)
       .getMany();
 
     return this.toResponses(assignments);
@@ -228,9 +232,13 @@ export class AsignacionesService {
         .andWhere('assignment.scheduledStartAt < :end', { end });
     }
 
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
     const assignments = await queryBuilder
       .orderBy('assignment.scheduledStartAt', 'ASC')
       .addOrderBy('assignment.id', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit)
       .getMany();
     return this.toResponses(assignments);
   }
