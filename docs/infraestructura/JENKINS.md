@@ -11,24 +11,27 @@ Registro operativo del servicio configurado para el ticket #154.
 - **Versión comprobada:** Jenkins `2.580.3`.
 - **Imagen:** `jenkins/jenkins:lts`.
 - **Persistencia:** volumen Docker `jenkins-data` montado en `/var/jenkins_home`.
-- **Reinicio:** política Docker `unless-stopped`; se comprobó reiniciando el contenedor. No se hizo una prueba de reinicio completo de la VPS.
+- **Reinicio:** política Docker `unless-stopped`. El 3 de diciembre de 2026 se reinició la VPS; Jenkins `2.580.3` volvió a iniciar con el volumen `jenkins-data`, y los logs confirmaron `Loaded all jobs` y `Jenkins is fully up and running`.
 - **Firewall observado:** UFW permite `22/tcp`, `80/tcp` y `443/tcp`; no tiene una regla de entrada para `8080/tcp`.
 
 ## Cuentas y autorización
 
 La estrategia de autorización instalada es Matrix Authorization Strategy `3.3`. Las cuentas nominales de Jenkins son:
 
-- `vintra-admin`
-- `vintra-coAdmin`
+| Cuenta | Permiso global |
+| --- | --- |
+| `vintra-admin` | `Administer` |
+| `vintra-coAdmin` | `Administer` |
 
-No se registran contraseñas ni nombres de personas. Verificar y documentar en Jenkins la matriz de permisos asignada a cada una antes de dar por cumplido el criterio de permisos.
+No se registran contraseñas ni nombres de personas.
 
 ## Inventario de plugins
 
 El inventario completo de los 100 plugins con sus versiones está en [JENKINS-PLUGINS.md](JENKINS-PLUGINS.md).
 
-## Pendientes de seguridad y verificación
+- **Agentes:** al 3 de diciembre de 2026 no había contenedores de agentes activos, configuración de nodos persistentes en `$JENKINS_HOME/nodes` ni configuración Docker Cloud en `config.xml`.
+- **Puerto de agentes:** `50000/tcp` ya no está publicado en las interfaces del host. El único mapeo del contenedor es `127.0.0.1:8080` hacia `8080/tcp`.
 
-- Docker publica el puerto de agentes `50000/tcp` en todas las interfaces (`0.0.0.0` y `::`). Si no se usan agentes entrantes, retirar esa publicación; si se usan, limitarla al acceso requerido. No asumir que UFW bloquea puertos publicados por Docker sin comprobarlo.
-- Confirmar en la interfaz de Jenkins los permisos exactos de `vintra-admin` y `vintra-coAdmin`.
-- Probar un reinicio de la VPS y verificar que Jenkins vuelve a iniciar y conserva su configuración.
+## Verificación tras reinicio
+
+La VPS se reinició el 3 de diciembre de 2026. Tras el arranque, el contenedor Jenkins quedó activo con la política `unless-stopped`, conservó el volumen `jenkins-data`, cargó los jobs y respondió por `https://cintra.qsuene.com`. La petición anónima continúa recibiendo `403`, como corresponde a la protección de acceso.
