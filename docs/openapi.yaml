@@ -2107,7 +2107,7 @@ paths:
       operationId: updateAssignment
       x-vintra-roles: [ADMIN, OP]
       summary: Update assignment state or actual times (contracted)
-      description: ADMIN and OP may update assignment status and actual times. The DRIVER role is limited to its own assignment and may not change assignment status through this operation.
+      description: Only ADMIN and OP may update assignment status and actual times. DRIVER cannot use this operation.
       x-vintra-implementation-status: implemented
       requestBody:
         required: true
