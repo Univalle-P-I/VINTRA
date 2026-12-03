@@ -1,15 +1,16 @@
 # Reglas definitivas de asignación del MVP — VIN-30 (#93)
 
-**Estado:** definición vigente para el alcance MVP de VIN-30. El contrato
-normativo es OpenAPI v1. El prototipo actual del frontend sirve como referencia
-del flujo visual, pero sus datos locales y validaciones no sustituyen el
-contrato ni las reglas del backend.
+**Estado:** reglas operativas acordadas para el alcance MVP de VIN-30. OpenAPI v1
+es el contrato técnico vigente y debe reflejar también la disponibilidad de los
+integrantes activos. El prototipo del frontend sirve como referencia visual;
+sus datos y validaciones locales no sustituyen el contrato ni las reglas del
+backend.
 
 ## Fuentes del proyecto
 
 - [HU y reglas funcionales](../modelado/README.md): HU5/HU6/HU10 y RN-02–RN-04.
-- [OpenAPI v1](../openapi.yaml): payload de asignación y esquema de ventanas de
-  disponibilidad para conductor.
+- [OpenAPI v1](../openapi.yaml): payload de asignación y disponibilidad del
+  conductor; el contrato de disponibilidad por integrante sigue pendiente.
 - [Matriz de integración](../backend/matriz-integracion-frontend-backend.md):
   distingue horarios de microruta de turnos laborales y registra que faltan
   persistencia y disponibilidad por integrante.
@@ -46,17 +47,16 @@ contrato ni las reglas del backend.
 
 ### 3. Disponibilidad por turno
 
-- El conductor seleccionado debe tener una ventana de disponibilidad
-  `isAvailable=true` que cubra por completo `[inicio, fin)`.
-- La ausencia de una ventana, una ventana `isAvailable=false` o una cobertura
-  parcial significa que la persona no está disponible y la creación responde
-  `409`.
+- El conductor y cada integrante activo de su cuadrilla deben tener, cada uno,
+  una ventana `isAvailable=true` que cubra por completo `[inicio, fin)`.
+- Si falta cobertura para cualquiera de esas personas, la creación responde
+  `409`. Si la cuadrilla no tiene integrantes activos, se valida únicamente al
+  conductor.
 - Las ventanas se almacenan como instantes ISO 8601 con zona horaria, usan fin
   exclusivo y no pueden solaparse para la misma persona.
 - La cuadrilla derivada debe estar activa y libre de otra asignación que se
-  cruce. En este MVP no se consulta una ventana de turno independiente por cada
-  integrante de la cuadrilla; el contrato v1 de asignaciones solo identifica al
-  conductor y el contrato `Availability` solo representa sus ventanas.
+  cruce. La disponibilidad de cada integrante se administra por separado de la
+  programación de la ruta.
 - `schedule` y `microroute_schedule` describen horarios de ruta; no sustituyen
   los turnos laborales del personal.
 
@@ -64,11 +64,11 @@ contrato ni las reglas del backend.
 
 - En el MVP, la selección compatible de conductor, cuadrilla, vehículo y
   microruta es responsabilidad del operador.
-- El backend valida estado y conflictos, incluida la ventana del conductor
-  contra las ventanas `Availability` persistidas por los endpoints
-  contractuales. No calcula compatibilidad automática por tipo/capacidad del
-  vehículo ni por licencia o cualificación: el modelo de microruta no registra
-  requisitos y el modelo de conductor no registra esas credenciales.
+- No se valida compatibilidad por sector: los vehículos de 7 yd y 12 yd se
+  pueden asignar a cualquier microrruta porque todavía no hay un mapa confiable
+  de sectores. Tampoco se codifican restricciones por sector para volquetas
+  hasta que se definan zonas concretas.
+- No se valida licencia del conductor hasta acordar el requisito y modelarlo.
 - El prototipo frontend tampoco tiene una matriz de requisitos; que permita
   seleccionar una combinación no significa que el sistema la haya certificado.
 - No se introducen umbrales de capacidad ni licencias implícitas en este MVP.
@@ -87,11 +87,10 @@ estado `AVAILABLE`. El backend debe rechazar microrrutas, programaciones y
 horarios inactivos para asignaciones nuevas. Una transición de estado no cancela
 automáticamente asignaciones existentes.
 
-La migración 039 y los endpoints contractuales
-`GET/PUT /api/v1/drivers/{driverId}/availability` persisten las ventanas que usa
-la validación de asignaciones. La compatibilidad automática no forma parte de
-este MVP; requeriría una decisión de alcance y datos de requisitos por
-microruta y cualificaciones de conductores.
+La migración y los endpoints de disponibilidad deben persistir ventanas tanto
+para conductores como para integrantes de cuadrilla. La PR #144 actualmente
+comprueba solo al conductor, así que la disponibilidad de los integrantes sigue
+pendiente de integración antes de cerrar #93.
 
 El segundo recorrido de un vehículo de 7 yd³ pertenece a HU11/#83. Estas reglas
 no lo habilitan ni definen sus condiciones de jornada.
@@ -100,22 +99,22 @@ no lo habilitan ni definen sus condiciones de jornada.
 
 | Caso | Resultado esperado |
 | --- | --- |
-| Conductor activo y disponible, cuadrilla activa, vehículo `AVAILABLE`, ruta/programación activas y sin solapamientos | Se crea la asignación. |
-| Ventana del conductor ausente, no disponible o con cobertura parcial | `409`; se identifica el conductor y el motivo. |
+| Conductor disponible y cada integrante activo con cobertura, cuadrilla activa, vehículo `AVAILABLE`, ruta/programación activas y sin solapamientos | Se crea la asignación. |
+| Falta cobertura para el conductor o para cualquier integrante activo | `409`; se identifica la disponibilidad faltante. Si no hay integrantes activos, solo se exige cobertura del conductor. |
 | Vehículo inactivo o en estado distinto de `AVAILABLE` | `409`; no se persiste la asignación. |
 | Microruta, programación u horario inactivo para una asignación nueva | `409`; las asignaciones existentes no se cancelan. |
 | Combinación seleccionada por el operador sin matriz de compatibilidad | Se permite si cumple estados, disponibilidad y conflictos; el sistema no declara compatibilidad automática. |
+| Vehículo de 7 yd o 12 yd asignado a cualquier microrruta | Se permite; no hay validación por sector en este MVP. |
 | Dos ventanas o asignaciones son adyacentes y no comparten tiempo | No se consideran solapadas. |
 
 ## Decisiones de alcance del MVP
 
-- Se valida disponibilidad por ventana del conductor; no se requieren ventanas
-  separadas de cada integrante de cuadrilla en la API v1 de asignaciones.
-- La compatibilidad es selección manual del operador; la API no afirma validarla
-  automáticamente.
-- La migración `039_create_driver_availability.sql` y los endpoints contractuales
-  `GET/PUT /api/v1/drivers/{driverId}/availability` persisten las ventanas que
-  valida la API de asignaciones.
-- Antes de cerrar #93, sus criterios deben reflejar la disponibilidad por ventana
-  del conductor y la selección manual de compatibilidad definida aquí.
+- Se debe validar la ventana del conductor y la de cada integrante activo de su
+  cuadrilla; si no hay integrantes activos, se valida solo al conductor.
+- La compatibilidad por sector y la licencia quedan fuera del MVP: se permite
+  asignar vehículos de 7 yd y 12 yd a cualquier microrruta y no se inventan
+  requisitos de licencia.
+- Antes de cerrar #93, deben estar integradas las ventanas de disponibilidad de
+  todos los integrantes activos y los criterios del issue deben reflejar esta
+  regla y las restricciones de vehículo diferidas.
 - HU11/#83 sigue separado y no cambia las reglas de VIN-30.
