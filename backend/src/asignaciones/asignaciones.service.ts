@@ -25,6 +25,7 @@ import {
   assertAssignmentStatusTransition,
   AssignmentConflict,
   getAssignmentConflicts,
+  intervalsOverlap,
   isResourceReserving,
   RESOURCE_RESERVING_STATUSES,
 } from './domain/assignment.rules';
@@ -114,7 +115,7 @@ export class AsignacionesService {
       .addOrderBy('assignment.id', 'ASC')
       .getMany();
 
-    return Promise.all(assignments.map((item) => this.toResponse(item)));
+    return this.toResponses(assignments);
   }
 
   async crear(dto: CreateAssignmentDto, actorId: string, requestIp: string) {
@@ -231,7 +232,7 @@ export class AsignacionesService {
       .orderBy('assignment.scheduledStartAt', 'ASC')
       .addOrderBy('assignment.id', 'ASC')
       .getMany();
-    return Promise.all(assignments.map((item) => this.toResponse(item)));
+    return this.toResponses(assignments);
   }
 
   async actualizar(
@@ -620,6 +621,133 @@ export class AsignacionesService {
       },
       conflicts,
     };
+  }
+
+  private async toResponses(assignments: Assignment[]) {
+    const reservingAssignments = assignments.filter((assignment) =>
+      isResourceReserving(assignment.assignmentStatus, assignment.isActive),
+    ) as (Assignment & AssignmentRelations)[];
+    const conflictsByAssignment = new Map<string, AssignmentConflict[]>(
+      assignments.map((assignment) => [assignment.id, []]),
+    );
+
+    if (reservingAssignments.length > 0) {
+      const driverIds = [
+        ...new Set(reservingAssignments.map(({ driver }) => driver.id)),
+      ];
+      const crewIds = [
+        ...new Set(
+          reservingAssignments
+            .map(({ driver }) => driver.crewId)
+            .filter((crewId): crewId is string => crewId !== null),
+        ),
+      ];
+      const vehicleIds = [
+        ...new Set(reservingAssignments.map(({ vehicle }) => vehicle.id)),
+      ];
+      const startAt = reservingAssignments.reduce(
+        (earliest, { scheduledStartAt }) =>
+          scheduledStartAt < earliest ? scheduledStartAt : earliest,
+        reservingAssignments[0].scheduledStartAt,
+      );
+      const endAt = reservingAssignments.reduce(
+        (latest, { scheduledEndAt }) =>
+          scheduledEndAt > latest ? scheduledEndAt : latest,
+        reservingAssignments[0].scheduledEndAt,
+      );
+
+      const queryBuilder = this.dataSource.manager
+        .getRepository(Assignment)
+        .createQueryBuilder('assignment')
+        .leftJoinAndSelect('assignment.driver', 'driver')
+        .leftJoinAndSelect('driver.crew', 'crew')
+        .leftJoinAndSelect('assignment.vehicle', 'vehicle')
+        .where('assignment.isActive = true')
+        .andWhere('assignment.assignmentStatus IN (:...statuses)', {
+          statuses: RESOURCE_RESERVING_STATUSES,
+        })
+        .andWhere('assignment.scheduledStartAt < :endAt', { endAt })
+        .andWhere('assignment.scheduledEndAt > :startAt', { startAt })
+        .andWhere(
+          new Brackets((where) => {
+            where
+              .where('driver.id IN (:...driverIds)', { driverIds })
+              .orWhere('vehicle.id IN (:...vehicleIds)', { vehicleIds });
+            if (crewIds.length > 0) {
+              where.orWhere('crew.id IN (:...crewIds)', { crewIds });
+            }
+          }),
+        );
+      const existingAssignments = await queryBuilder.getMany();
+      const assignmentsByDriverId = new Map<string, Assignment[]>();
+      const assignmentsByCrewId = new Map<string, Assignment[]>();
+      const assignmentsByVehicleId = new Map<string, Assignment[]>();
+      const addToIndex = (
+        index: Map<string, Assignment[]>,
+        id: string | null,
+        assignment: Assignment,
+      ) => {
+        if (id === null) return;
+        const matchingAssignments = index.get(id) ?? [];
+        matchingAssignments.push(assignment);
+        index.set(id, matchingAssignments);
+      };
+
+      for (const existing of existingAssignments) {
+        const relations = existing as Assignment & AssignmentRelations;
+        addToIndex(assignmentsByDriverId, relations.driver.id, existing);
+        addToIndex(assignmentsByCrewId, relations.driver.crewId, existing);
+        addToIndex(assignmentsByVehicleId, relations.vehicle.id, existing);
+      }
+
+      for (const candidate of reservingAssignments) {
+        const relatedAssignments = new Set<Assignment>([
+          ...(assignmentsByDriverId.get(candidate.driver.id) ?? []),
+          ...(assignmentsByVehicleId.get(candidate.vehicle.id) ?? []),
+          ...(candidate.driver.crewId
+            ? assignmentsByCrewId.get(candidate.driver.crewId) ?? []
+            : []),
+        ]);
+        const conflicts = [...relatedAssignments].filter(
+          (existing) =>
+            existing.id !== candidate.id &&
+            intervalsOverlap(
+              candidate.scheduledStartAt,
+              candidate.scheduledEndAt,
+              existing.scheduledStartAt,
+              existing.scheduledEndAt,
+            ),
+        );
+
+        conflictsByAssignment.set(
+          candidate.id,
+          getAssignmentConflicts(
+            {
+              driverId: candidate.driver.id,
+              crewId: candidate.driver.crewId,
+              vehicleId: candidate.vehicle.id,
+            },
+            conflicts.map((existing) => {
+              const relations = existing as Assignment & AssignmentRelations;
+              return {
+                driverId: relations.driver.id,
+                crewId: relations.driver.crewId,
+                vehicleId: relations.vehicle.id,
+              };
+            }),
+          ),
+        );
+      }
+    }
+
+    return Promise.all(
+      assignments.map((assignment) =>
+        this.toResponse(
+          assignment,
+          conflictsByAssignment.get(assignment.id) ?? [],
+        ),
+      ),
+    );
   }
 
   private async loadAssignment(

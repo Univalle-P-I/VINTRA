@@ -218,6 +218,76 @@ describe('AsignacionesService', () => {
     expect(harness.conflictsBuilder.getMany).toHaveBeenCalled();
   });
 
+  it.each(['list', 'mine'])(
+    'batches conflict lookups for multiple %s assignments',
+    async (source) => {
+      const harness = createHarness();
+      const secondAssignment = Object.assign(
+        {},
+        harness.fixture.assignment,
+        {
+          id: 'assignment-2',
+          driver: Object.assign({}, harness.fixture.driver, {
+            id: 'driver-2',
+            crewId: null,
+            crew: null,
+          }),
+          vehicle: Object.assign({}, harness.fixture.vehicle, {
+            id: 'vehicle-2',
+            placa: 'XYZ789',
+          }),
+          scheduledStartAt: new Date('2026-12-07T16:00:00.000Z'),
+          scheduledEndAt: new Date('2026-12-07T18:00:00.000Z'),
+        },
+      ) as Assignment;
+      const conflictingAssignment = Object.assign(
+        {},
+        harness.fixture.assignment,
+        {
+          id: 'assignment-existing',
+          driver: Object.assign({}, harness.fixture.driver, {
+            id: 'driver-existing',
+            crewId: null,
+            crew: null,
+          }),
+          scheduledStartAt: new Date('2026-12-07T12:00:00.000Z'),
+          scheduledEndAt: new Date('2026-12-07T13:00:00.000Z'),
+        },
+      ) as Assignment;
+      harness.listingBuilder.getMany.mockResolvedValue([
+        harness.fixture.assignment,
+        secondAssignment,
+      ]);
+      harness.conflictsBuilder.getMany.mockResolvedValue([
+        harness.fixture.assignment,
+        secondAssignment,
+        conflictingAssignment,
+      ]);
+
+      const response =
+        source === 'list'
+          ? await harness.service.listar()
+          : await harness.service.obtenerMias(
+              { id: ACTOR_ID, roles: [roles.DRIVER] } as AuthenticatedUser,
+              {},
+            );
+
+      expect(response).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: ASSIGNMENT_ID,
+            conflicts: ['VEHICLE_OVERLAP'],
+          }),
+          expect.objectContaining({
+            id: 'assignment-2',
+            conflicts: [],
+          }),
+        ]),
+      );
+      expect(harness.conflictsBuilder.getMany).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('rejects invalid listing ranges', async () => {
     const harness = createHarness();
 
