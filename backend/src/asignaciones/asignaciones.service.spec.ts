@@ -36,6 +36,8 @@ interface Datos {
   conductor: Fila | null;
   disponibilidad: Fila | null;
   cuadrilla: Fila | null;
+  integrantes: Fila[];
+  ventanasIntegrantesDisponibles: Fila[];
   vehiculo: Fila | null;
   guardadas: Fila[];
 }
@@ -71,6 +73,8 @@ function datosValidos(): Datos {
       isAvailable: true,
     },
     cuadrilla: { id: 'crew-1', name: 'Crew 1', isActive: true },
+    integrantes: [],
+    ventanasIntegrantesDisponibles: [],
     vehiculo: {
       id: 'veh-1',
       placa: 'ABC123',
@@ -85,7 +89,15 @@ function datosValidos(): Datos {
 function crearManager(datos: Datos) {
   const bloqueos: string[] = [];
   const manager = {
-    query: jest.fn().mockResolvedValue([]),
+    query: jest.fn((sql: string) => {
+      if (sql.includes('FROM crew_member cm')) {
+        return Promise.resolve(datos.integrantes);
+      }
+      if (sql.includes('FROM crew_member_availability')) {
+        return Promise.resolve(datos.ventanasIntegrantesDisponibles);
+      }
+      return Promise.resolve([]);
+    }),
     findOne: jest.fn(
       (
         entidad: unknown,
@@ -218,6 +230,47 @@ describe('AsignacionesService.crear', () => {
       'Crew:pessimistic_write',
       'Vehiculo:pessimistic_write',
     ]);
+    expect(manager.query).toHaveBeenCalledTimes(1);
+  });
+
+  it('exige disponibilidad completa de cada integrante activo de la cuadrilla', async () => {
+    const datos = datosValidos();
+    datos.integrantes = [
+      { id: 'member-1', full_name: 'Ana Pérez' },
+      { id: 'member-2', full_name: 'Luis Díaz' },
+    ];
+    datos.ventanasIntegrantesDisponibles = [{ crew_member_id: 'member-1' }];
+    const { servicio, manager } = crearServicio(datos);
+
+    const { error, details } = await detalles(servicio.crear(dto));
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(details).toContainEqual({
+      field: 'crewMemberAvailability',
+      reason:
+        'El integrante Luis Díaz (member-2) debe tener una ventana disponible que cubra toda la asignación.',
+    });
+    expect(datos.guardadas).toHaveLength(0);
+    expect(manager.query).toHaveBeenCalledTimes(2);
+  });
+
+  it('permite asignar cuando todos los integrantes activos cubren el intervalo', async () => {
+    const datos = datosValidos();
+    datos.integrantes = [
+      { id: 'member-1', full_name: 'Ana Pérez' },
+      { id: 'member-2', full_name: 'Luis Díaz' },
+    ];
+    datos.ventanasIntegrantesDisponibles = [
+      { crew_member_id: 'member-1' },
+      { crew_member_id: 'member-2' },
+    ];
+    const { servicio } = crearServicio(datos);
+
+    await expect(servicio.crear(dto)).resolves.toMatchObject({
+      assignmentStatus: EstadoAsignacion.SCHEDULED,
+      driverId: 'drv-1',
+    });
+    expect(datos.guardadas).toHaveLength(1);
   });
 
   it.each([
