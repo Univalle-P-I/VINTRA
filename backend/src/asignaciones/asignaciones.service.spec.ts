@@ -199,7 +199,7 @@ async function detalles(promesa: Promise<unknown>) {
 describe('AsignacionesService.crear', () => {
   it('persiste una asignación válida y bloquea los recursos en orden fijo', async () => {
     const datos = datosValidos();
-    const { servicio, bloqueos } = crearServicio(datos);
+    const { servicio, bloqueos, manager } = crearServicio(datos);
 
     const resultado = await servicio.crear(dto);
 
