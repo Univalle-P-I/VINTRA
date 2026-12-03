@@ -1,12 +1,13 @@
-import { IsDateString, IsOptional, IsUUID } from 'class-validator';
+import { IsOptional, IsUUID } from 'class-validator';
+import { IsIsoDateTimeWithZone } from '../../personal/validators/is-iso-date-time-with-zone';
 
 export class ListAssignmentsQueryDto {
   @IsOptional()
-  @IsDateString({ strict: true })
+  @IsIsoDateTimeWithZone()
   from?: string;
 
   @IsOptional()
-  @IsDateString({ strict: true })
+  @IsIsoDateTimeWithZone()
   to?: string;
 
   @IsOptional()
