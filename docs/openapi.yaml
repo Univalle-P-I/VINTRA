@@ -1826,7 +1826,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Availability'
+              $ref: '#/components/schemas/ReplaceDriverAvailability'
       responses:
         '200':
           description: Availability windows replaced for the requested range.
@@ -1924,7 +1924,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CrewMemberAvailability'
+              $ref: '#/components/schemas/ReplaceCrewMemberAvailability'
       responses:
         '200':
           description: Availability windows replaced for the requested range.
@@ -3301,20 +3301,22 @@ components:
           format: uuid
         windows:
           type: array
+          description: Full windows overlapping the requested range; a window may start before from or end after to.
           items:
-            type: object
-            required: [startAt, endAt, isAvailable]
-            properties:
-              startAt:
-                type: string
-                format: date-time
-                description: Inclusive interval start, contained in the requested range.
-              endAt:
-                type: string
-                format: date-time
-                description: Exclusive interval end; driver windows must not overlap.
-              isAvailable:
-                type: boolean
+            $ref: '#/components/schemas/AvailabilityWindow'
+
+    ReplaceDriverAvailability:
+      type: object
+      required: [driverId, windows]
+      properties:
+        driverId:
+          type: string
+          format: uuid
+        windows:
+          type: array
+          description: Each submitted window must be contained in the requested range [from, to).
+          items:
+            $ref: '#/components/schemas/AvailabilityWindow'
 
     CrewMemberAvailability:
       type: object
@@ -3326,20 +3328,38 @@ components:
           format: uuid
         windows:
           type: array
+          description: Full windows overlapping the requested range; a window may start before from or end after to.
           items:
-            type: object
-            required: [startAt, endAt, isAvailable]
-            properties:
-              startAt:
-                type: string
-                format: date-time
-                description: Inclusive interval start, contained in the requested range.
-              endAt:
-                type: string
-                format: date-time
-                description: Exclusive interval end; crew-member windows must not overlap.
-              isAvailable:
-                type: boolean
+            $ref: '#/components/schemas/AvailabilityWindow'
+
+    ReplaceCrewMemberAvailability:
+      type: object
+      required: [crewMemberId, windows]
+      properties:
+        crewMemberId:
+          type: string
+          format: uuid
+        windows:
+          type: array
+          description: Each submitted window must be contained in the requested range [from, to).
+          items:
+            $ref: '#/components/schemas/AvailabilityWindow'
+
+    AvailabilityWindow:
+      type: object
+      description: An availability interval with an inclusive start and exclusive end.
+      required: [startAt, endAt, isAvailable]
+      properties:
+        startAt:
+          type: string
+          format: date-time
+          description: Inclusive instant; must be earlier than endAt.
+        endAt:
+          type: string
+          format: date-time
+          description: Exclusive instant; must be later than startAt.
+        isAvailable:
+          type: boolean
 
     AssignmentStatus:
       type: string
