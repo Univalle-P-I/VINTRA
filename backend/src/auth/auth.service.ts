@@ -73,7 +73,9 @@ export class AuthService implements OnModuleInit {
 
   async authenticate(loginDto: LoginDto, requestIp?: string) {
     const now = new Date();
-    const account = await this.userService.findUserAccount(loginDto.email);
+    const account = await this.userService.findUserAccount(loginDto.email, {
+      includeInactive: true,
+    });
 
     if (!account) {
       await this.passwordHasher.verifyPassword(

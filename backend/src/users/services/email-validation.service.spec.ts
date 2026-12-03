@@ -51,6 +51,7 @@ describe('EmailValidationService', () => {
     expect(token).toMatch(/^[a-f0-9]{64}$/);
     expect(userService.findUserAccount).toHaveBeenCalledWith(
       'user@example.com',
+      { includeInactive: true },
     );
     expect(tokenRepository.update).toHaveBeenCalledWith(
       { userAccountId: 'user-1', isActive: true },

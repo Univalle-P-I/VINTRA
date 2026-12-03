@@ -15,6 +15,11 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UserInfoDto } from './dto/user-info.dto';
 import { UserAccount } from './entities/user-account.entity';
 import { PasswordHasherService } from '../common/security/password-hasher.service';
+
+export interface FindUserAccountOptions {
+  includeInactive?: boolean;
+}
+
 @Injectable()
 export class UserService {
   constructor(
@@ -26,22 +31,30 @@ export class UserService {
     private readonly passwordHasherService: PasswordHasherService,
   ) {}
 
-  async findUserAccount(email: string): Promise<UserAccount | null> {
-    return this.userAccountRepo
+  async findUserAccount(
+    email: string,
+    options: FindUserAccountOptions = {},
+  ): Promise<UserAccount> {
+    const query = this.userAccountRepo
       .createQueryBuilder('user')
       .addSelect('user.pwdHash')
-      .leftJoinAndSelect(
-        'user.profiles',
-        'profile',
-        'profile.isActive = :active',
-        {
-          active: true,
-        },
-      )
+      .leftJoinAndSelect('user.profiles', 'profile', 'profile.isActive = true')
       .where('LOWER(user.email) = :email', {
         email: email.trim().toLowerCase(),
-      })
-      .getOne();
+      });
+
+    if (!options.includeInactive) {
+      query
+        .andWhere('user.isActive = :isActive', { isActive: true })
+        .andWhere('user.userStatus = :userStatus', {
+          userStatus: userStatus.ACTIVE,
+        });
+    }
+
+    const user = await query.getOne();
+    if (!user) throw new ApiNotFoundException();
+
+    return user;
   }
 
   async updateLoginState(
@@ -96,7 +109,7 @@ export class UserService {
   }
 
   async markEmailVerified(email: string, verifiedAt: Date): Promise<void> {
-    const user = await this.findUserAccount(email);
+    const user = await this.findUserAccount(email, { includeInactive: true });
     if (!user) throw new ApiNotFoundException();
     if (user.emailVerifiedAt) return;
 

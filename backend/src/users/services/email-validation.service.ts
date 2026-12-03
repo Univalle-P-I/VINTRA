@@ -26,7 +26,9 @@ export class EmailValidationService {
     email: string,
     requestIp?: string,
   ): Promise<string | null> {
-    const user = await this.userService.findUserAccount(email);
+    const user = await this.userService.findUserAccount(email, {
+      includeInactive: true,
+    });
     if (!user) throw new ApiNotFoundException();
     if (user.emailVerifiedAt) {
       return null;
@@ -55,7 +57,9 @@ export class EmailValidationService {
 
   /** Validates and consumes a token, activating the account's verified email. */
   async validateEmailToken(email: string, token: string): Promise<boolean> {
-    const user = await this.userService.findUserAccount(email);
+    const user = await this.userService.findUserAccount(email, {
+      includeInactive: true,
+    });
     if (!user) return false;
     const tokenHash = this.tokenHasherService.hashToken(token);
     const tokenRecord = await this.emailValidationTokenRepo.findOne({
