@@ -9,4 +9,30 @@ Esta carpeta reúne los recursos de base de datos del proyecto, como migraciones
 - El diseño y los acuerdos de datos están documentados en [`docs/base-de-datos/`](../docs/base-de-datos/README.md) y [`docs/DATABASE_DESIGN.md`](../docs/DATABASE_DESIGN.md).
 - Las migraciones, los seeders, los esquemas y los disparadores se organizan en subcarpetas por tipo de recurso.
 
+## Inicialización automática
+
+La imagen de `database/Dockerfile` crea el esquema completo **la primera vez** que arranca el contenedor. El script [`init/20_vintra_schema.sh`](init/20_vintra_schema.sh) aplica los archivos en el orden acordado (**migraciones → seeders → triggers**), en orden numérico dentro de cada carpeta, y se detiene en el primer error.
+
+```bash
+docker compose up -d --build database
+docker compose logs database | grep VINTRA   # muestra cada archivo aplicado
+```
+
+PostgreSQL solo ejecuta los scripts de inicialización cuando el volumen de datos está vacío. Si la base ya existía, los cambios en los `.sql` no se aplican solos; para reconstruirla desde cero (se pierden los datos locales):
+
+```bash
+docker compose down -v
+docker compose up -d --build
+```
+
+## Usuarios de prueba
+
+Los seeders crean una cuenta por rol, solo para desarrollo. Todas usan la contraseña `Vintra-Dev-2026!`.
+
+| Correo | Rol |
+| --- | --- |
+| `admin@vintra.test` | `ADMIN` |
+| `operador@vintra.test` | `OP` |
+| `conductor@vintra.test` | `DRIVER` |
+
 No guardes credenciales reales ni archivos `.env` en el repositorio.

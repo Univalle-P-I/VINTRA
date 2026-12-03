@@ -766,7 +766,14 @@ volumes:
 
 ### 5.3. Puesta en Marcha
 
-Los comandos se ejecutan desde la raíz del repositorio, en Git Bash o WSL. Aplican el [orden de ejecución](#32-orden-de-ejecución): migraciones, seeders y triggers.
+El contenedor `database` aplica migraciones, seeders y triggers **automáticamente** en su primer arranque, con un volumen vacío (ver [`database/README.md`](../../database/README.md#inicialización-automática)). Basta con:
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+```
+
+Los comandos manuales siguientes solo hacen falta para aplicar los scripts sobre una base que ya existía. Se ejecutan desde la raíz del repositorio, en Git Bash o WSL, y aplican el [orden de ejecución](#32-orden-de-ejecución): migraciones, seeders y triggers.
 
 ```bash
 cp .env.example .env          # editar la contraseña
