@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { createHash, randomBytes } from 'node:crypto';
 import * as argon2 from 'argon2';
 
 @Injectable()
-export class CredentialHasherService {
+export class PasswordHasherService {
   private readonly passwordOptions = {
     type: argon2.argon2id,
     memoryCost: 19456,
@@ -15,7 +14,10 @@ export class CredentialHasherService {
     return argon2.hash(password, this.passwordOptions);
   }
 
-  async verifyPassword(passwordHash: string, password: string): Promise<boolean> {
+  async verifyPassword(
+    passwordHash: string,
+    password: string,
+  ): Promise<boolean> {
     try {
       return await argon2.verify(passwordHash, password);
     } catch {
@@ -25,13 +27,5 @@ export class CredentialHasherService {
 
   needsPasswordRehash(passwordHash: string): boolean {
     return argon2.needsRehash(passwordHash, this.passwordOptions);
-  }
-
-  generateToken(): string {
-    return randomBytes(32).toString('hex');
-  }
-
-  hashToken(token: string): string {
-    return createHash('sha256').update(token, 'utf8').digest('hex');
   }
 }

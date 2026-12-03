@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CredentialHasherService } from '../../common/security/credential-hasher.service';
+import { ApiNotFoundException } from '../../common/exceptions/api-http.exceptions';
+import { TokenHasherService } from '../../common/security/token-hasher.service';
 import { UserService } from '../users.service';
 import { EmailValidationToken } from '../entities/email-validation-token.entity';
 
@@ -13,16 +14,20 @@ export class EmailValidationService {
     @InjectRepository(EmailValidationToken)
     private readonly emailValidationTokenRepo: Repository<EmailValidationToken>,
     private readonly userService: UserService,
-    private readonly credentialHasher: CredentialHasherService,
+    private readonly tokenHasherService: TokenHasherService,
   ) {}
 
   generateEmailToken(): Promise<string> {
-    return Promise.resolve(this.credentialHasher.generateToken());
+    return Promise.resolve(this.tokenHasherService.generateToken());
   }
 
   /** Creates a single-use validation token and returns its raw value for delivery. */
-  async saveHashEmailToken(email: string, requestIp?: string): Promise<string | null> {
+  async saveHashEmailToken(
+    email: string,
+    requestIp?: string,
+  ): Promise<string | null> {
     const user = await this.userService.findUserAccount(email);
+    if (!user) throw new ApiNotFoundException();
     if (user.emailVerifiedAt) {
       return null;
     }
@@ -37,7 +42,7 @@ export class EmailValidationService {
     const tokenRecord = this.emailValidationTokenRepo.create({
       userAccountId: user.id,
       userAccount: user,
-      tokenHash: this.credentialHasher.hashToken(token),
+      tokenHash: this.tokenHasherService.hashToken(token),
       requestIp: requestIp ?? null,
       isActive: true,
       usedAt: null,
@@ -51,7 +56,8 @@ export class EmailValidationService {
   /** Validates and consumes a token, activating the account's verified email. */
   async validateEmailToken(email: string, token: string): Promise<boolean> {
     const user = await this.userService.findUserAccount(email);
-    const tokenHash = this.credentialHasher.hashToken(token);
+    if (!user) return false;
+    const tokenHash = this.tokenHasherService.hashToken(token);
     const tokenRecord = await this.emailValidationTokenRepo.findOne({
       where: {
         userAccountId: user.id,
@@ -78,6 +84,6 @@ export class EmailValidationService {
   }
 
   async hashEmailToken(emailToken: string): Promise<string> {
-    return this.credentialHasher.hashToken(emailToken);
+    return this.tokenHasherService.hashToken(emailToken);
   }
 }

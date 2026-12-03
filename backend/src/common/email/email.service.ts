@@ -1,4 +1,8 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';
 
@@ -22,7 +26,9 @@ export class EmailService {
     const user = config.get<string>('EMAIL_USER');
     const pass = config.get<string>('EMAIL_PASS');
 
-    this.configured = Boolean(host && user && pass && Number.isInteger(port) && port > 0);
+    this.configured = Boolean(
+      host && user && pass && Number.isInteger(port) && port > 0,
+    );
     this.from = config.get<string>('EMAIL_FROM', user ?? '');
     this.transporter = nodemailer.createTransport({
       host: host || 'localhost',
@@ -34,7 +40,9 @@ export class EmailService {
 
   async sendEmail(options: SendEmailOptions): Promise<void> {
     if (!this.configured) {
-      throw new ServiceUnavailableException('El servicio de correo no está configurado.');
+      throw new ServiceUnavailableException(
+        'El servicio de correo no está configurado.',
+      );
     }
 
     try {
@@ -50,5 +58,4 @@ export class EmailService {
       throw new ServiceUnavailableException('No fue posible enviar el correo.');
     }
   }
-
 }

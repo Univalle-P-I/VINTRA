@@ -4,7 +4,8 @@ import { UsersController } from './users.controller';
 import { UserService } from './users.service';
 import { SessionService } from './services/session.service';
 import { PwdRecoveryService } from './services/pwd-recovery.service';
-import { CredentialHasherService } from '../common/security/credential-hasher.service';
+import { TokenHasherService } from '../common/security/token-hasher.service';
+import { PasswordHasherService } from '../common/security/password-hasher.service';
 import { UserAccount } from './entities/user-account.entity';
 import { Session } from './entities/session.entity';
 import { PasswordResetToken } from './entities/pwd-reset.entity';
@@ -17,21 +18,27 @@ import { EmailModule } from '../common/email/email.module';
   imports: [
     EmailModule,
     TypeOrmModule.forFeature([
-  UserAccount,
-  Profile,
-  Session,
-  PasswordResetToken,
-  EmailValidationToken,
-]),
+      UserAccount,
+      Profile,
+      Session,
+      PasswordResetToken,
+      EmailValidationToken,
+    ]),
   ],
   controllers: [UsersController],
   providers: [
     UserService,
     SessionService,
     PwdRecoveryService,
-    CredentialHasherService,
+    TokenHasherService,
+    PasswordHasherService,
     EmailValidationService,
   ],
-  exports: [UserService, SessionService, PwdRecoveryService, EmailValidationService],
+  exports: [
+    UserService,
+    SessionService,
+    PwdRecoveryService,
+    EmailValidationService,
+  ],
 })
 export class UsersModule {}

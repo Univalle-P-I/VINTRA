@@ -1,25 +1,26 @@
 import type { Repository } from 'typeorm';
-import { CredentialHasherService } from '../../common/security/credential-hasher.service';
+import { TokenHasherService } from '../../common/security/token-hasher.service';
 import { UserService } from '../users.service';
 import { EmailValidationService } from './email-validation.service';
 import type { EmailValidationToken } from '../entities/email-validation-token.entity';
 
 describe('EmailValidationService', () => {
   let service: EmailValidationService;
-  let tokenRepository: jest.Mocked<Pick<
-    Repository<EmailValidationToken>,
-    'update' | 'create' | 'save' | 'findOne'
-  >>;
-  let userService: jest.Mocked<Pick<
-    UserService,
-    'findUserAccount' | 'markEmailVerified'
-  >>;
-  let credentialHasher: CredentialHasherService;
+  let tokenRepository: jest.Mocked<
+    Pick<
+      Repository<EmailValidationToken>,
+      'update' | 'create' | 'save' | 'findOne'
+    >
+  >;
+  let userService: jest.Mocked<
+    Pick<UserService, 'findUserAccount' | 'markEmailVerified'>
+  >;
+  let tokenHasherService: TokenHasherService;
 
   beforeEach(() => {
     tokenRepository = {
       update: jest.fn().mockResolvedValue({ affected: 1, raw: [] }),
-      create: jest.fn((value) => value as EmailValidationToken),
+      create: jest.fn((value: any) => value) as any,
       save: jest.fn().mockImplementation(async (value) => value),
       findOne: jest.fn(),
     };
@@ -31,11 +32,11 @@ describe('EmailValidationService', () => {
       }),
       markEmailVerified: jest.fn().mockResolvedValue(undefined),
     };
-    credentialHasher = new CredentialHasherService();
+    tokenHasherService = new TokenHasherService();
     service = new EmailValidationService(
       tokenRepository as unknown as Repository<EmailValidationToken>,
       userService as unknown as UserService,
-      credentialHasher,
+      tokenHasherService,
     );
   });
 
@@ -48,7 +49,9 @@ describe('EmailValidationService', () => {
     const token = await service.saveHashEmailToken('user@example.com');
 
     expect(token).toMatch(/^[a-f0-9]{64}$/);
-    expect(userService.findUserAccount).toHaveBeenCalledWith('user@example.com');
+    expect(userService.findUserAccount).toHaveBeenCalledWith(
+      'user@example.com',
+    );
     expect(tokenRepository.update).toHaveBeenCalledWith(
       { userAccountId: 'user-1', isActive: true },
       { isActive: false },
@@ -56,7 +59,7 @@ describe('EmailValidationService', () => {
     expect(tokenRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({
         userAccountId: 'user-1',
-        tokenHash: credentialHasher.hashToken(token!),
+        tokenHash: tokenHasherService.hashToken(token!),
         isActive: true,
         expiresAt: expect.any(Date),
       }),
@@ -68,7 +71,7 @@ describe('EmailValidationService', () => {
     const rawToken = 'token-de-prueba';
     const tokenRecord = {
       userAccountId: 'user-1',
-      tokenHash: credentialHasher.hashToken(rawToken),
+      tokenHash: tokenHasherService.hashToken(rawToken),
       isActive: true,
       usedAt: null,
       expiresAt: new Date(Date.now() + 60_000),
@@ -82,7 +85,7 @@ describe('EmailValidationService', () => {
     expect(tokenRepository.findOne).toHaveBeenCalledWith({
       where: {
         userAccountId: 'user-1',
-        tokenHash: credentialHasher.hashToken(rawToken),
+        tokenHash: tokenHasherService.hashToken(rawToken),
         isActive: true,
       },
     });
@@ -100,6 +103,8 @@ describe('EmailValidationService', () => {
     await expect(
       service.validateEmailToken('user@example.com', 'invalid-token'),
     ).resolves.toBe(false);
-    await expect(service.hashEmailToken('token')).resolves.toMatch(/^[a-f0-9]{64}$/);
+    await expect(service.hashEmailToken('token')).resolves.toMatch(
+      /^[a-f0-9]{64}$/,
+    );
   });
 });
