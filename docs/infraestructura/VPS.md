@@ -20,7 +20,7 @@ Esta guía describe la infraestructura y el despliegue de VINTRA en el VPS. Dist
 - **Certificados TLS:** Certbot.
 - **Contenedores:** Docker Compose.
 - **Persistencia:** `/var/jenkins_home` (confirmada como ubicación persistente acordada para configuración y jobs de Jenkins).
-- **Despliegue automático:** Jenkins mediante SSH.
+- **Despliegue vigente:** GitHub Actions se conecta por SSH y ejecuta `docker compose up -d --build` en la VPS. El objetivo es migrar este flujo a Jenkins y retirar Actions después de validar el reemplazo.
 - **Accesos administrativo y cuentas:**
   - **Acceso administrativo:**
     - `root`: Administración general del VPS y servicios del sistema (`ufw`, `apache2`, `docker`, gestión de usuarios y sistema). Personas autorizadas: Daniel Enrique Renteria Hurtado. Método: acceso SSH por clave autorizada.

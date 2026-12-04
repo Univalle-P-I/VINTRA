@@ -1,6 +1,6 @@
 # Jenkins de VINTRA
 
-Registro operativo del servicio configurado para el ticket #154.
+Registro operativo del servicio Jenkins de VINTRA.
 
 ## Acceso y despliegue
 
@@ -24,6 +24,26 @@ La estrategia de autorización instalada es Matrix Authorization Strategy `3.3`.
 | `vintra-coAdmin` | `Administer` |
 
 No se registran contraseñas ni nombres de personas.
+
+## Credenciales del pipeline
+
+El repositorio VINTRA es público, por lo que Jenkins puede clonarlo por HTTPS sin una credencial de GitHub. El despliegue objetivo se ejecutará desde Jenkins por SSH; la VPS construirá y arrancará los contenedores con Docker Compose. Este flujo no publica imágenes en un registry.
+
+| Uso | Configuración |
+| --- | --- |
+| Checkout del repositorio | HTTPS público; sin `credentialsId`. |
+| Despliegue en la VPS | Credencial creada en el almacén de la carpeta `VINTRA`: ID `vintra-vps-deploy`, tipo **SSH Username with private key**, usuario `vintra_deploy`. |
+| Registry Docker | No se utiliza; no crear credenciales de registry. |
+
+Actualmente, los workflows de [staging](../../.github/workflows/staging-deploy.yml) y [producción](../../.github/workflows/production-deploy.yml) de GitHub Actions ejecutan el despliegue por SSH. Se mantendrán activos hasta validar en Jenkins el checkout, las pruebas, la construcción y el despliegue.
+
+### Administración y rotación
+
+La credencial `vintra-vps-deploy` está almacenada en el alcance de la carpeta `VINTRA`. La clave asociada debe estar autorizada para `vintra_deploy`; no usar una clave de `root`. Jenkins almacena las credenciales de forma cifrada y los pipelines las referencian por ID ([documentación de Jenkins](https://www.jenkins.io/doc/book/using/using-credentials/)). Verificar la autenticación SSH desde un build controlado antes de habilitar el despliegue.
+
+Si se incorpora una etapa de despliegue, el Jenkinsfile debe enlazar la credencial solo en esa etapa mediante `withCredentials`. No imprimir la clave, interpolarla en Groovy ni activar el trazado de comandos. El enmascaramiento de logs ayuda a detectar exposiciones, pero no las impide por completo ([guía de Credentials Binding](https://www.jenkins.io/doc/pipeline/steps/credentials-binding/)).
+
+Para rotarla, autorizar una clave nueva para `vintra_deploy`, actualizar el valor conservando el ID `vintra-vps-deploy`, validar el despliegue y revocar la clave anterior. Registrar responsable y fecha, nunca el valor privado.
 
 ## Inventario de plugins
 
