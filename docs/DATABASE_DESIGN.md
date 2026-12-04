@@ -23,6 +23,7 @@ El libro describe 23 entidades. Los campos siguientes reflejan lo especificado e
 | `audit_log` | `id UUID`, `actor TEXT`, `action ENUM`, `entity VARCHAR(50)`, `entity_id UUID`, `old_values JSONB`, `new_values JSONB`, `request_ip INET`, `created_at TIMESTAMPTZ` | El diccionario indica solo inserción/consulta. `actor` y `entity_id` son polimórficos/textuales y no tienen FK formal. No guardar credenciales ni hashes. |
 | `crew` | `id UUID`, `user_data_id UUID`, `name VARCHAR(100)`, `is_active BOOLEAN`, `updated_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ` | FK al conductor que representa la cuadrilla; `user_data_id` único según la hoja. El rol de conductor se valida en la aplicación. |
 | `crew_member` | `id UUID`, `crew_id UUID`, `full_name VARCHAR(120)`, `is_active BOOLEAN`, `created_at TIMESTAMPTZ` | FK a cuadrilla. La hoja guarda el nombre del integrante, no una FK a `user_data`. |
+| `staff_availability` | `id UUID`, `driver_id UUID NULL`, `crew_member_id UUID NULL`, `start_at TIMESTAMPTZ`, `end_at TIMESTAMPTZ`, `is_available BOOLEAN`, `updated_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ` | Extensión del contrato OpenAPI; exactamente una FK de personal debe estar informada. El rango es positivo, semiabierto y no se solapa para la misma persona. |
 | `vehicle_status` | `id UUID`, `code VARCHAR(30)`, `name VARCHAR(100)`, `is_active BOOLEAN`, `created_at TIMESTAMPTZ` | Catálogo; `code` único. |
 | `vehicle_type` | `id UUID`, `code VARCHAR(30)`, `name VARCHAR(100)`, `is_active BOOLEAN`, `created_at TIMESTAMPTZ` | Catálogo; `code` único. |
 | `vehicle` | `id UUID`, `vehicle_status_id UUID`, `vehicle_type_id UUID`, `plate CHAR(6)`, `capacity_kg FLOAT`, `capacity_yd3 FLOAT`, `out_of_service_reason VARCHAR(500) NULL`, `is_active BOOLEAN`, `updated_at TIMESTAMPTZ`, `created_at TIMESTAMPTZ` | FKs a estado y tipo; placa única; `out_of_service_reason` se agrega en la migración 037. Unidades kg y yd³ especificadas en campos separados. |
@@ -37,6 +38,17 @@ El libro describe 23 entidades. Los campos siguientes reflejan lo especificado e
 | `microroute_neighborhood` | `id UUID`, `neighborhood_id UUID`, `microroute_id UUID`, `order_visit INT` | FKs a barrio y microruta; especifica orden de visita y unicidades compuestas, pero debe aclararse qué pares exactos son únicos. |
 
 Los campos con `DEFAULT` en el diccionario incluyen `is_active = TRUE`, `created_at = now()` y `failed_attempts = 0` en las tablas indicadas. Deben implementarse mediante migraciones de BD aprobadas y consistentes por entorno, no como valores repetidos arbitrariamente en lógica de backend.
+
+## Persistencia adicional del contrato OpenAPI
+
+OpenAPI v1 define ventanas de disponibilidad para conductores e integrantes,
+aunque esa entidad no forme parte de las 23 tablas del diccionario remitido.
+La implementación añade `staff_availability` (`id`, `driver_id`,
+`crew_member_id`, `start_at`, `end_at`, `is_available`, `created_at`,
+`updated_at`): exactamente una FK de personal debe estar informada,
+`end_at` debe ser mayor que `start_at` y las ventanas de cada persona no se
+solapan. La migración `038_create_staff_availability.sql` crea la tabla; `039`
+crea su historial de auditoría.
 
 ## Relaciones
 

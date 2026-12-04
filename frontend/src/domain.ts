@@ -47,6 +47,7 @@ export type Microroute = { id: string; macrorouteId: string; name: string; isAct
 export type Assignment = {
   id: string
   crew: string
+  microrouteId: string
   microroute: string
   vehicle: string
   startAt: string

@@ -154,19 +154,8 @@ export class UserService {
     return new UserInfoDto(savedUser);
   }
 
-  async changePassword(
-    idUserAccount: UUID,
-    changePwdDto: ChangePwdDto,
-  ): Promise<void> {
-    const user = await this.userAccountRepo
-      .createQueryBuilder('user')
-      .addSelect('user.pwdHash')
-      .where('user.id = :id', { id: idUserAccount })
-      .getOne();
-
-    if (!user) {
-      throw new ApiNotFoundException();
-    }
+  async changePassword(idUserAccount: UUID,changePwdDto: ChangePwdDto,): Promise<void> {
+    const user = await this.findUserAccount(idUserAccount)
 
     const currentPasswordIsValid =
       await this.passwordHasherService.verifyPassword(
@@ -186,7 +175,7 @@ export class UserService {
 
   async disableUser(idUserAccount: UUID): Promise<void> {
     const user = await this.userAccountRepo.findOne({
-      where: { id: idUserAccount },
+      where: { id: idUserAccount }
     });
 
     if (!user) {
