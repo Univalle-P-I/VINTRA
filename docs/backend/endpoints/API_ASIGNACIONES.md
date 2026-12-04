@@ -47,8 +47,10 @@ que bloquea los recursos.
 `GET /assignments` filtra opcionalmente por `from`, `to`, `crewId`, `vehicleId`
 y `microrouteId`. Las escrituras deben detectar conflictos de recursos de
 forma transaccional y responder `409` cuando corresponda.
-La respuesta puede reportar `CREW_OVERLAP`, `DRIVER_OVERLAP` y `VEHICLE_OVERLAP`; esos datos se
-derivan del estado actual y no se aceptan como verdad enviada por el cliente.
+La respuesta puede reportar `CREW_OVERLAP`, `DRIVER_OVERLAP`,
+`MICROROUTE_OVERLAP` y `VEHICLE_OVERLAP`; esos datos se derivan del estado
+actual y no se aceptan como verdad enviada por el cliente. Una microruta no se
+puede asignar a dos recursos en ventanas temporales solapadas.
 
 `PATCH` admite los campos contractuales de `UpdateAssignment`; requiere al
 menos un campo. El historial usa `assignment_log`. Para posiciones, `lat` debe

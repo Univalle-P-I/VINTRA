@@ -284,7 +284,7 @@ describe('AsignacionesService', () => {
         expect.arrayContaining([
           expect.objectContaining({
             id: ASSIGNMENT_ID,
-            conflicts: ['VEHICLE_OVERLAP'],
+            conflicts: ['VEHICLE_OVERLAP', 'MICROROUTE_OVERLAP'],
           }),
           expect.objectContaining({
             id: 'assignment-2',

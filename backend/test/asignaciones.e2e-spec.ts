@@ -248,6 +248,47 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     ]);
   });
 
+  it('rechaza cruces de la misma microruta aunque cambien los recursos', async () => {
+    const e = await prepararEscenario();
+    const [ruta] = (await db.query(
+      'SELECT microroute_id, day_of_week FROM microroute_schedule WHERE id = $1',
+      [e.progA],
+    )) as { microroute_id: string; day_of_week: number }[];
+    const horarioSolapado = await insertar(
+      `INSERT INTO schedule (name, start_time, end_time)
+       VALUES ('E2E microroute overlap', '08:00', '10:00') RETURNING id`,
+      [],
+    );
+    creados.horarios.push(horarioSolapado);
+    const programacionSolapada = await insertar(
+      `INSERT INTO microroute_schedule (microroute_id, schedule_id, day_of_week)
+       VALUES ($1, $2, $3) RETURNING id`,
+      [ruta.microroute_id, horarioSolapado, ruta.day_of_week],
+    );
+
+    await crear({
+      driverId: e.conductorA,
+      microrouteScheduleId: e.progA,
+      vehicleId: e.vehiculoA,
+      scheduledStartAt: '2027-03-01T06:00:00-05:00',
+      scheduledEndAt: '2027-03-01T10:00:00-05:00',
+    }).expect(201);
+
+    const respuesta = await crear({
+      driverId: e.conductorB,
+      microrouteScheduleId: programacionSolapada,
+      vehicleId: e.vehiculoB,
+      scheduledStartAt: '2027-03-01T08:00:00-05:00',
+      scheduledEndAt: '2027-03-01T10:00:00-05:00',
+    }).expect(409);
+
+    expect(respuesta.body.details).toContainEqual({
+      field: 'resources',
+      reason: 'Solapamiento detectado: MICROROUTE_OVERLAP.',
+    });
+    expect(await contarPorVehiculo(e.vehiculoB)).toBe(0);
+  });
+
   it('rechaza la asignación si el conductor no tiene disponibilidad registrada', async () => {
     const e = await prepararEscenario();
     await db.query('DELETE FROM staff_availability WHERE driver_id = $1', [

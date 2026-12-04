@@ -3489,7 +3489,11 @@ components:
           type: array
           items:
             type: string
-            enum: [CREW_OVERLAP, DRIVER_OVERLAP, VEHICLE_OVERLAP]
+            enum:
+              - CREW_OVERLAP
+              - DRIVER_OVERLAP
+              - MICROROUTE_OVERLAP
+              - VEHICLE_OVERLAP
 
     CrewSummary:
       type: object
