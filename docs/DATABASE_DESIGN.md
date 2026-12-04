@@ -38,6 +38,17 @@ El libro describe 23 entidades. Los campos siguientes reflejan lo especificado e
 
 Los campos con `DEFAULT` en el diccionario incluyen `is_active = TRUE`, `created_at = now()` y `failed_attempts = 0` en las tablas indicadas. Deben implementarse mediante migraciones de BD aprobadas y consistentes por entorno, no como valores repetidos arbitrariamente en lógica de backend.
 
+## Persistencia adicional del contrato OpenAPI
+
+OpenAPI v1 define ventanas de disponibilidad para conductores e integrantes,
+aunque esa entidad no forme parte de las 23 tablas del diccionario remitido.
+La implementación añade `staff_availability` (`id`, `driver_id`,
+`crew_member_id`, `start_at`, `end_at`, `is_available`, `created_at`,
+`updated_at`): exactamente una FK de personal debe estar informada,
+`end_at` debe ser mayor que `start_at` y las ventanas de cada persona no se
+solapan. La migración `038_create_staff_availability.sql` crea la tabla; `039`
+crea su historial de auditoría.
+
 ## Relaciones
 
 ```mermaid
