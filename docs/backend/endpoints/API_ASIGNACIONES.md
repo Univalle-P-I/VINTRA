@@ -17,6 +17,7 @@ campos, roles y respuestas de OpenAPI.
 | POST | `/api/v1/assignments` | Crear una asignación. | ADMIN, OP | Implementado en esta rama |
 | GET | `/api/v1/assignments/me` | Listar asignaciones del conductor autenticado. | DRIVER | Implementado en esta rama |
 | GET | `/api/v1/assignments/{assignmentId}` | Consultar una asignación. | ADMIN, OP, DRIVER | Implementado en esta rama |
+| GET | `/api/v1/assignments/{assignmentId}/work-order` | Consultar la orden operativa derivada de una asignación. | ADMIN, OP, DRIVER | Implementado en esta rama |
 | PATCH | `/api/v1/assignments/{assignmentId}` | Actualizar estado o tiempos reales. | ADMIN, OP | Implementado en esta rama |
 | GET | `/api/v1/assignments/{assignmentId}/history` | Consultar historial de cambios. | ADMIN, OP | Implementado en esta rama |
 | GET | `/api/v1/assignments/{assignmentId}/positions` | Consultar posiciones registradas. | ADMIN, OP, DRIVER | Pendiente |
@@ -30,6 +31,18 @@ propiedad. Las rutas con `assignmentId` requieren UUID.
 `GET /assignments/me` acepta `date` opcional (`YYYY-MM-DD`), interpretada como
 día de servicio en `America/Bogota`. El historial no admite filtros. La consulta
 de posiciones admite `from` y `to` opcionales como date-time.
+
+`GET /assignments/{assignmentId}/work-order` devuelve un `WorkOrder` dinámico
+con la fecha/jornada y hora programadas, horas reales, conductor, vehículo,
+cuadrilla e integrantes activos, microruta, macroruta, geometría GeoJSON y
+barrios ordenados del recorrido. La respuesta se arma con las relaciones
+actuales de `Assignment` y reutiliza la consulta existente de detalle de
+microruta; no se persiste una orden aparte ni se vuelve a validar la
+disponibilidad o los conflictos de recursos. Se permite consultar asignaciones
+activas `SCHEDULED`, `IN_PROGRESS` y `COMPLETED`;
+asignaciones `CANCELLED` o inactivas responden `409`. DRIVER conserva la
+restricción de consultar únicamente asignaciones propias; las asignaciones no
+existentes o fuera de su ámbito responden `404`.
 
 ## Datos y reglas de negocio
 
