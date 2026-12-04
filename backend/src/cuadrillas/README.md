@@ -4,8 +4,9 @@ Módulo de cuadrillas de VINTRA. Estructura inicial en la tarjeta #127 y CRUD
 en la tarjeta #76 (VIN-024). Define la entidad de la cuadrilla y su
 dependencia respecto al personal operativo.
 
-**Estado:** CRUD de cuadrillas. La composición de cuadrillas y la
-disponibilidad se implementan en PR posteriores.
+**Estado:** CRUD de cuadrillas. La disponibilidad individual se administra
+desde Personal; al crear asignaciones se valida a cada integrante activo de la
+cuadrilla derivada del conductor.
 
 ## Estructura
 

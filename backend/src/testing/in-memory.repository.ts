@@ -2,6 +2,14 @@ import { randomUUID } from 'node:crypto';
 
 type Identified = { id: string };
 
+interface InMemoryManager<T extends Identified> {
+  query(sql: string, parameters?: unknown[]): Promise<unknown[]>;
+  getRepository(...args: unknown[]): InMemoryRepository<T>;
+  transaction<R>(
+    callback: (manager: InMemoryManager<T>) => Promise<R>,
+  ): Promise<R>;
+}
+
 /**
  * Repositorio en memoria para pruebas unitarias: imita lo que hace PostgreSQL
  * (genera el id y las fechas al insertar y devuelve copias al leer) sin
@@ -9,6 +17,11 @@ type Identified = { id: string };
  */
 export class InMemoryRepository<T extends Identified> {
   readonly rows: T[] = [];
+  readonly manager: InMemoryManager<T> = {
+    query: async () => [],
+    getRepository: () => this,
+    transaction: async (callback) => callback(this.manager),
+  };
 
   /** Si se define, `save` lanza este error (simula una violación de restricción). */
   failWith: unknown;
@@ -54,5 +67,12 @@ export class InMemoryRepository<T extends Identified> {
       ),
     );
     return Promise.resolve(found ? { ...found } : null);
+  }
+
+  async findOne(options: {
+    where?: Record<string, unknown>;
+  }): Promise<T | null> {
+    const [found] = await this.find(options);
+    return found ?? null;
   }
 }

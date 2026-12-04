@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { getMetadataArgsStorage } from 'typeorm';
 import { CrewMember } from '../personal/entities/crew-member.entity';
 import { Driver } from '../personal/entities/driver.entity';
+import { StaffAvailability } from '../personal/entities/staff-availability.entity';
 import { PersonalModule } from '../personal/personal.module';
 import { PersonalService } from '../personal/personal.service';
 import { CuadrillasController } from './cuadrillas.controller';
@@ -21,6 +22,8 @@ describe('CuadrillasModule', () => {
       .overrideProvider(getRepositoryToken(Driver))
       .useValue({})
       .overrideProvider(getRepositoryToken(CrewMember))
+      .useValue({})
+      .overrideProvider(getRepositoryToken(StaffAvailability))
       .useValue({})
       .compile();
 
