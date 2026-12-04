@@ -52,6 +52,7 @@ interface AssignmentConflictRequest {
   driverId: string;
   crewId: string | null;
   vehicleId: string;
+  microrouteId: string;
   scheduledStartAt: Date;
   scheduledEndAt: Date;
 }
@@ -177,6 +178,7 @@ export class AsignacionesService {
           driverId: resources.driver.id,
           crewId: resources.driver.crewId,
           vehicleId: resources.vehicle.id,
+          microrouteId: resources.microrouteSchedule.microroute.id,
           scheduledStartAt,
           scheduledEndAt,
         });
@@ -319,6 +321,7 @@ export class AsignacionesService {
             driverId: resources.driver.id,
             crewId: resources.driver.crewId,
             vehicleId: resources.vehicle.id,
+            microrouteId: resources.microrouteSchedule.microroute.id,
             scheduledStartAt: assignment.scheduledStartAt,
             scheduledEndAt: assignment.scheduledEndAt,
           });
@@ -517,6 +520,8 @@ export class AsignacionesService {
       .createQueryBuilder('assignment')
       .leftJoinAndSelect('assignment.driver', 'driver')
       .leftJoinAndSelect('driver.crew', 'crew')
+      .leftJoinAndSelect('assignment.microrouteSchedule', 'microrouteSchedule')
+      .leftJoinAndSelect('microrouteSchedule.microroute', 'microroute')
       .leftJoinAndSelect('assignment.vehicle', 'vehicle')
       .where('assignment.isActive = true')
       .andWhere('assignment.assignmentStatus IN (:...statuses)', {
@@ -545,6 +550,9 @@ export class AsignacionesService {
         if (candidate.crewId) {
           where.orWhere('crew.id = :crewId', { crewId: candidate.crewId });
         }
+        where.orWhere('microroute.id = :microrouteId', {
+          microrouteId: candidate.microrouteId,
+        });
       }),
     );
 
@@ -555,6 +563,9 @@ export class AsignacionesService {
         driverId: item.driver.id,
         crewId: item.driver.crewId,
         vehicleId: item.vehicle.id,
+        microrouteId:
+          (item as Assignment & AssignmentRelations).microrouteSchedule
+            .microroute!.id,
       })),
     );
     return { codes };
@@ -586,6 +597,7 @@ export class AsignacionesService {
               driverId: relations.driver.id,
               crewId: relations.driver.crewId,
               vehicleId: relations.vehicle.id,
+              microrouteId: relations.microrouteSchedule.microroute!.id,
               scheduledStartAt: assignment.scheduledStartAt,
               scheduledEndAt: assignment.scheduledEndAt,
             })
@@ -653,6 +665,13 @@ export class AsignacionesService {
       const vehicleIds = [
         ...new Set(reservingAssignments.map(({ vehicle }) => vehicle.id)),
       ];
+      const microrouteIds = [
+        ...new Set(
+          reservingAssignments.map(
+            ({ microrouteSchedule }) => microrouteSchedule.microroute!.id,
+          ),
+        ),
+      ];
       const startAt = reservingAssignments.reduce(
         (earliest, { scheduledStartAt }) =>
           scheduledStartAt < earliest ? scheduledStartAt : earliest,
@@ -669,6 +688,8 @@ export class AsignacionesService {
         .createQueryBuilder('assignment')
         .leftJoinAndSelect('assignment.driver', 'driver')
         .leftJoinAndSelect('driver.crew', 'crew')
+        .leftJoinAndSelect('assignment.microrouteSchedule', 'microrouteSchedule')
+        .leftJoinAndSelect('microrouteSchedule.microroute', 'microroute')
         .leftJoinAndSelect('assignment.vehicle', 'vehicle')
         .where('assignment.isActive = true')
         .andWhere('assignment.assignmentStatus IN (:...statuses)', {
@@ -680,7 +701,10 @@ export class AsignacionesService {
           new Brackets((where) => {
             where
               .where('driver.id IN (:...driverIds)', { driverIds })
-              .orWhere('vehicle.id IN (:...vehicleIds)', { vehicleIds });
+              .orWhere('vehicle.id IN (:...vehicleIds)', { vehicleIds })
+              .orWhere('microroute.id IN (:...microrouteIds)', {
+                microrouteIds,
+              });
             if (crewIds.length > 0) {
               where.orWhere('crew.id IN (:...crewIds)', { crewIds });
             }
@@ -690,6 +714,7 @@ export class AsignacionesService {
       const assignmentsByDriverId = new Map<string, Assignment[]>();
       const assignmentsByCrewId = new Map<string, Assignment[]>();
       const assignmentsByVehicleId = new Map<string, Assignment[]>();
+      const assignmentsByMicrorouteId = new Map<string, Assignment[]>();
       const addToIndex = (
         index: Map<string, Assignment[]>,
         id: string | null,
@@ -706,12 +731,20 @@ export class AsignacionesService {
         addToIndex(assignmentsByDriverId, relations.driver.id, existing);
         addToIndex(assignmentsByCrewId, relations.driver.crewId, existing);
         addToIndex(assignmentsByVehicleId, relations.vehicle.id, existing);
+        addToIndex(
+          assignmentsByMicrorouteId,
+          relations.microrouteSchedule.microroute!.id,
+          existing,
+        );
       }
 
       for (const candidate of reservingAssignments) {
         const relatedAssignments = new Set<Assignment>([
           ...(assignmentsByDriverId.get(candidate.driver.id) ?? []),
           ...(assignmentsByVehicleId.get(candidate.vehicle.id) ?? []),
+          ...(assignmentsByMicrorouteId.get(
+            candidate.microrouteSchedule.microroute!.id,
+          ) ?? []),
           ...(candidate.driver.crewId
             ? assignmentsByCrewId.get(candidate.driver.crewId) ?? []
             : []),
@@ -734,6 +767,7 @@ export class AsignacionesService {
               driverId: candidate.driver.id,
               crewId: candidate.driver.crewId,
               vehicleId: candidate.vehicle.id,
+              microrouteId: candidate.microrouteSchedule.microroute!.id,
             },
             conflicts.map((existing) => {
               const relations = existing as Assignment & AssignmentRelations;
@@ -741,6 +775,8 @@ export class AsignacionesService {
                 driverId: relations.driver.id,
                 crewId: relations.driver.crewId,
                 vehicleId: relations.vehicle.id,
+                microrouteId:
+                  relations.microrouteSchedule.microroute!.id,
               };
             }),
           ),

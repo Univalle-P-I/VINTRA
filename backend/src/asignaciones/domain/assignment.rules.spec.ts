@@ -29,23 +29,30 @@ describe('assignment rules', () => {
     ).toBe(true);
   });
 
-  it('identifica conflictos de conductor, vehículo y cuadrilla derivada', () => {
+  it('identifica conflictos de conductor, vehículo, cuadrilla y microruta', () => {
     expect(
       getAssignmentConflicts(
         {
           driverId: 'driver-1',
           crewId: 'crew-1',
           vehicleId: 'vehicle-1',
+          microrouteId: 'microroute-1',
         },
         [
           {
             driverId: 'driver-1',
             crewId: 'crew-1',
             vehicleId: 'vehicle-1',
+            microrouteId: 'microroute-1',
           },
         ],
       ),
-    ).toEqual(['DRIVER_OVERLAP', 'VEHICLE_OVERLAP', 'CREW_OVERLAP']);
+    ).toEqual([
+      'DRIVER_OVERLAP',
+      'VEHICLE_OVERLAP',
+      'CREW_OVERLAP',
+      'MICROROUTE_OVERLAP',
+    ]);
   });
 
   it('no reporta cuadrilla cuando el conductor no tiene una asignada', () => {
@@ -55,12 +62,14 @@ describe('assignment rules', () => {
           driverId: 'driver-1',
           crewId: null,
           vehicleId: 'vehicle-1',
+          microrouteId: 'microroute-1',
         },
         [
           {
             driverId: 'driver-2',
             crewId: 'crew-1',
             vehicleId: 'vehicle-2',
+            microrouteId: 'microroute-2',
           },
         ],
       ),

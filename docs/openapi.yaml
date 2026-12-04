@@ -2041,8 +2041,13 @@ paths:
       description: |
         This request shape is binding for v1. The Frontend must select and send
         driverId, microrouteScheduleId, and vehicleId; it must not send crewId
-        or microrouteId in their place. The response derives crew display data
-        from the selected driver's current crew. Validate resource conflicts
+        or microrouteId in their place. scheduledStartAt and scheduledEndAt
+        must fit the selected microroute schedule's weekday and time window in
+        America/Bogota. If supplied, assignmentStatus must be SCHEDULED. The
+        response derives crew display data from the selected driver's current
+        crew. An isAvailable=true window must cover the entire assignment for
+        the driver and every active crew member; if there are no active members,
+        only the driver's availability is required. Validate resource conflicts
         transactionally and return 409 when the request conflicts with current
         state.
       x-vintra-implementation-status: implemented
@@ -3436,8 +3441,10 @@ components:
           format: date-time
           description: Must be later than scheduledStartAt.
         assignmentStatus:
-          $ref: '#/components/schemas/AssignmentStatus'
+          type: string
+          enum: [SCHEDULED]
           default: SCHEDULED
+          description: New assignments must start in SCHEDULED.
 
     Assignment:
       type: object
@@ -3482,7 +3489,11 @@ components:
           type: array
           items:
             type: string
-            enum: [CREW_OVERLAP, DRIVER_OVERLAP, VEHICLE_OVERLAP]
+            enum:
+              - CREW_OVERLAP
+              - DRIVER_OVERLAP
+              - MICROROUTE_OVERLAP
+              - VEHICLE_OVERLAP
 
     CrewSummary:
       type: object

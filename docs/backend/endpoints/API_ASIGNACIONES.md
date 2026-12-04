@@ -35,10 +35,10 @@ de posiciones admite `from` y `to` opcionales como date-time.
 
 Para crear una asignación se requieren `driverId`, `microrouteScheduleId`,
 `vehicleId`, `scheduledStartAt` y `scheduledEndAt`; el fin debe ser posterior al
-inicio. El estado inicial es `SCHEDULED` salvo que el contrato disponga lo
-contrario. La respuesta deriva los datos de cuadrilla, microruta y vehículo de
-sus relaciones; `crewId` y `microrouteId` no sustituyen los IDs requeridos por
-la solicitud.
+inicio. El estado inicial siempre es `SCHEDULED`; si se envía
+`assignmentStatus`, solo se acepta `SCHEDULED`. La respuesta deriva los datos de
+cuadrilla, microruta y vehículo de sus relaciones; `crewId` y `microrouteId` no
+sustituyen los IDs requeridos por la solicitud.
 La creación requiere ventanas `isAvailable: true` que cubran todo el intervalo
 para el conductor y cada integrante activo de su cuadrilla derivada; si falta
 alguna, responde `409`. La verificación ocurre dentro de la misma transacción
@@ -47,8 +47,10 @@ que bloquea los recursos.
 `GET /assignments` filtra opcionalmente por `from`, `to`, `crewId`, `vehicleId`
 y `microrouteId`. Las escrituras deben detectar conflictos de recursos de
 forma transaccional y responder `409` cuando corresponda.
-La respuesta puede reportar `CREW_OVERLAP`, `DRIVER_OVERLAP` y `VEHICLE_OVERLAP`; esos datos se
-derivan del estado actual y no se aceptan como verdad enviada por el cliente.
+La respuesta puede reportar `CREW_OVERLAP`, `DRIVER_OVERLAP`,
+`MICROROUTE_OVERLAP` y `VEHICLE_OVERLAP`; esos datos se derivan del estado
+actual y no se aceptan como verdad enviada por el cliente. Una microruta no se
+puede asignar a dos recursos en ventanas temporales solapadas.
 
 `PATCH` admite los campos contractuales de `UpdateAssignment`; requiere al
 menos un campo. El historial usa `assignment_log`. Para posiciones, `lat` debe

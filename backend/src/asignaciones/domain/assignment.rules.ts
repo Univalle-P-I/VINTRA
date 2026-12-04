@@ -2,12 +2,16 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { AssignmentStatus } from '../entities/assignment.entity';
 
 export type AssignmentConflict =
-  'DRIVER_OVERLAP' | 'VEHICLE_OVERLAP' | 'CREW_OVERLAP';
+  | 'DRIVER_OVERLAP'
+  | 'VEHICLE_OVERLAP'
+  | 'CREW_OVERLAP'
+  | 'MICROROUTE_OVERLAP';
 
 export interface AssignmentResourceIdentity {
   driverId: string;
   crewId: string | null;
   vehicleId: string;
+  microrouteId: string;
 }
 
 export function getAssignmentConflicts(
@@ -24,6 +28,9 @@ export function getAssignmentConflicts(
     }
     if (candidate.crewId && assignment.crewId === candidate.crewId) {
       conflicts.add('CREW_OVERLAP');
+    }
+    if (assignment.microrouteId === candidate.microrouteId) {
+      conflicts.add('MICROROUTE_OVERLAP');
     }
   }
   return [...conflicts];
