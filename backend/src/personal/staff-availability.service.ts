@@ -8,7 +8,9 @@ import {
   EntityManager,
   In,
   LessThan,
+  LessThanOrEqual,
   MoreThan,
+  MoreThanOrEqual,
   Repository,
 } from 'typeorm';
 import { createApiValidationException } from '../common/exceptions/api-validation.exception';
@@ -241,8 +243,8 @@ export class StaffAvailabilityService {
         const saved = await repository.find({
           where: {
             ...owner,
-            startAt: LessThan(to),
-            endAt: MoreThan(from),
+            startAt: LessThanOrEqual(to),
+            endAt: MoreThanOrEqual(from),
           },
           order: { startAt: 'ASC', endAt: 'ASC', id: 'ASC' },
         });
