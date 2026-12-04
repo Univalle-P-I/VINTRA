@@ -3,631 +3,536 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, EntityManager, FindOperator, Repository } from 'typeorm';
-import { Crew } from '../cuadrillas/entities/crew.entity';
+import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import { roles } from '../common/enums/roles.enum';
+import { Crew } from '../cuadrillas/entities/crew.entity';
+import { MicrorouteSchedule } from '../horarios/entities/microroute-schedule.entity';
+import { Schedule } from '../horarios/entities/schedule.entity';
 import { Driver } from '../personal/entities/driver.entity';
-import { DriverAvailability } from '../personal/entities/driver-availability.entity';
+import { StaffAvailabilityService } from '../personal/staff-availability.service';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
-import { EstadoVehiculo } from '../vehiculos/entidades/vehiculo.entity';
-import { EstadoAsignacion } from './asignaciones.constants';
+import {
+  EstadoVehiculo,
+  Vehiculo,
+} from '../vehiculos/entidades/vehiculo.entity';
 import { AsignacionesService } from './asignaciones.service';
-import { CrearAsignacionDto } from './dto/crear-asignacion.dto';
-import { Asignacion } from './entities/asignacion.entity';
-import { Horario } from './entities/horario.entity';
-import { ProgramacionMicroruta } from './entities/programacion-microruta.entity';
-import { Vehiculo } from '../vehiculos/entidades/vehiculo.entity';
+import { Assignment, AssignmentStatus } from './entities/assignment.entity';
 
-// 2026-12-15 es martes (día ISO 2). La franja es 06:00-10:00 en Buenaventura.
-const dto = {
-  driverId: 'drv-1',
-  microrouteScheduleId: 'prog-1',
-  vehicleId: 'veh-1',
-  scheduledStartAt: '2026-12-15T06:00:00-05:00',
-  scheduledEndAt: '2026-12-15T10:00:00-05:00',
-} satisfies CrearAsignacionDto;
+const DRIVER_ID = 'driver-1';
+const ROUTE_ID = 'route-1';
+const SCHEDULE_ID = 'schedule-1';
+const LINK_ID = 'link-1';
+const VEHICLE_ID = 'vehicle-1';
+const ASSIGNMENT_ID = 'assignment-1';
+const ACTOR_ID = 'actor-1';
+const START = new Date('2026-12-07T11:00:00.000Z');
+const END = new Date('2026-12-07T15:00:00.000Z');
 
-type Fila = Record<string, unknown>;
+function createAssignmentFixture() {
+  const crew = {
+    id: 'crew-1',
+    name: 'Cuadrilla Norte',
+    isActive: true,
+  } as Crew;
+  const driver = {
+    id: DRIVER_ID,
+    userAccountId: ACTOR_ID,
+    crewId: null,
+    crew: null,
+    isActive: true,
+    endedAt: null,
+  } as Driver & { crew?: Crew | null };
+  const schedule = {
+    id: SCHEDULE_ID,
+    name: 'Mañana',
+    startTime: '06:00:00',
+    endTime: '10:00:00',
+    isActive: true,
+  } as Schedule;
+  const microroute = {
+    id: ROUTE_ID,
+    nombre: 'Ruta Centro',
+    activo: true,
+  } as Microruta;
+  const microrouteSchedule = {
+    id: LINK_ID,
+    dayOfWeek: 1,
+    isActive: true,
+    schedule,
+    microroute,
+  } as MicrorouteSchedule & {
+    schedule: Schedule;
+    microroute: Microruta;
+  };
+  const vehicle = {
+    id: VEHICLE_ID,
+    placa: 'ABC123',
+    activo: true,
+    estado: EstadoVehiculo.DISPONIBLE,
+  } as Vehiculo;
+  const assignment = {
+    id: ASSIGNMENT_ID,
+    driver,
+    microrouteSchedule,
+    vehicle,
+    assignmentStatus: AssignmentStatus.SCHEDULED,
+    scheduledStartAt: START,
+    scheduledEndAt: END,
+    startedAt: null,
+    endedAt: null,
+    isActive: true,
+  } as Assignment;
 
-interface Datos {
-  programacion: Fila | null;
-  microruta: Fila | null;
-  horario: Fila | null;
-  conductor: Fila | null;
-  disponibilidad: Fila | null;
-  cuadrilla: Fila | null;
-  integrantes: Fila[];
-  ventanasIntegrantesDisponibles: Fila[];
-  vehiculo: Fila | null;
-  guardadas: Fila[];
-}
-
-function datosValidos(): Datos {
   return {
-    programacion: {
-      id: 'prog-1',
-      microrutaId: 'micro-1',
-      horarioId: 'hor-1',
-      diaSemana: 2,
-      activo: true,
-    },
-    microruta: { id: 'micro-1', nombre: 'Micro 1', activo: true },
-    horario: {
-      id: 'hor-1',
-      horaInicio: '06:00:00',
-      horaFin: '10:00:00',
-      activo: true,
-    },
-    conductor: {
-      id: 'drv-1',
-      userAccountId: 'user-1',
-      crewId: 'crew-1',
-      isActive: true,
-      endedAt: null,
-    },
-    disponibilidad: {
-      id: 'availability-1',
-      driverId: 'drv-1',
-      startAt: new Date('2026-12-15T11:00:00.000Z'),
-      endAt: new Date('2026-12-15T15:00:00.000Z'),
-      isAvailable: true,
-    },
-    cuadrilla: { id: 'crew-1', name: 'Crew 1', isActive: true },
-    integrantes: [],
-    ventanasIntegrantesDisponibles: [],
-    vehiculo: {
-      id: 'veh-1',
-      placa: 'ABC123',
-      activo: true,
-      estado: EstadoVehiculo.DISPONIBLE,
-    },
-    guardadas: [],
+    crew,
+    driver,
+    schedule,
+    microroute,
+    microrouteSchedule,
+    vehicle,
+    assignment,
   };
 }
 
-/** Manager en memoria: registra el orden de bloqueos y simula las consultas. */
-function crearManager(datos: Datos) {
-  const bloqueos: string[] = [];
-  const manager = {
-    query: jest.fn((sql: string) => {
-      if (sql.includes('FROM crew_member cm')) {
-        return Promise.resolve(datos.integrantes);
-      }
-      if (sql.includes('FROM crew_member_availability')) {
-        return Promise.resolve(datos.ventanasIntegrantesDisponibles);
-      }
-      return Promise.resolve([]);
-    }),
-    findOne: jest.fn(
-      (
-        entidad: unknown,
-        opciones: { lock?: { mode: string }; where?: Fila },
-      ) => {
-        if (opciones.lock) {
-          bloqueos.push(
-            `${(entidad as { name: string }).name}:${opciones.lock.mode}`,
-          );
-        }
-        const mapa = new Map<unknown, unknown>([
-          [ProgramacionMicroruta, datos.programacion],
-          [Microruta, datos.microruta],
-          [Horario, datos.horario],
-          [Driver, datos.conductor],
-          [DriverAvailability, datos.disponibilidad],
-          [Crew, datos.cuadrilla],
-          [Vehiculo, datos.vehiculo],
-        ]);
-        const fila = mapa.get(entidad) ?? null;
-        if (entidad === DriverAvailability && fila) {
-          const ventana = fila as Fila;
-          const where = opciones.where ?? {};
-          const inicioSolicitado = (where.startAt as FindOperator<Date>)
-            .value as Date;
-          const finSolicitado = (where.endAt as FindOperator<Date>)
-            .value as Date;
-          return Promise.resolve(
-            ventana.isAvailable === true &&
-              (ventana.startAt as Date) <= inicioSolicitado &&
-              (ventana.endAt as Date) >= finSolicitado
-              ? ventana
-              : null,
-          );
-        }
-        return Promise.resolve(fila);
-      },
+function createQueryBuilder(rows: Assignment[] = []) {
+  return {
+    leftJoinAndSelect: jest.fn().mockReturnThis(),
+    innerJoinAndSelect: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
+    addOrderBy: jest.fn().mockReturnThis(),
+    skip: jest.fn().mockReturnThis(),
+    take: jest.fn().mockReturnThis(),
+    getMany: jest.fn().mockResolvedValue(rows),
+  };
+}
+
+function createHarness() {
+  const fixture = createAssignmentFixture();
+  const conflictsBuilder = createQueryBuilder();
+  const listingBuilder = createQueryBuilder([fixture.assignment]);
+  const assignmentRepository = {
+    createQueryBuilder: jest.fn().mockReturnValue(listingBuilder),
+  };
+  const managerAssignmentRepository = {
+    createQueryBuilder: jest.fn().mockReturnValue(conflictsBuilder),
+    findOne: jest.fn().mockResolvedValue(fixture.assignment),
+    create: jest.fn((value: Partial<Assignment>) => value),
+    save: jest.fn(async (value: Partial<Assignment>) =>
+      Object.assign({}, fixture.assignment, value, { id: ASSIGNMENT_ID }),
     ),
-    // Devuelve las asignaciones que se solapan con la ventana pedida.
-    find: jest.fn((_entidad: unknown, opciones: { where: Fila[] }) => {
-      const primera = opciones.where[0];
-      const finNuevo = (primera.inicioProgramado as FindOperator<Date>).value;
-      const inicioNuevo = (primera.finProgramado as FindOperator<Date>).value;
-      return Promise.resolve(
-        datos.guardadas.filter(
-          (g) =>
-            (g.inicioProgramado as Date) < finNuevo &&
-            (g.finProgramado as Date) > inicioNuevo,
-        ),
-      );
-    }),
-    create: jest.fn((_entidad: unknown, valores: Fila) => ({ ...valores })),
-    save: jest.fn((entidad: Fila) => {
-      const guardada = {
-        id: `asig-${datos.guardadas.length + 1}`,
-        ...entidad,
-        programacion: { microrutaId: 'micro-1' },
-        conductor: { crewId: 'crew-1' },
-      };
-      datos.      guardadas.push(guardada);
-      return Promise.resolve(guardada);
+  };
+  const driverRepository = {
+    findOne: jest.fn().mockResolvedValue(fixture.driver),
+  };
+  const microrouteScheduleRepository = {
+    findOne: jest.fn().mockResolvedValue(fixture.microrouteSchedule),
+  };
+  const vehicleRepository = {
+    findOne: jest.fn().mockResolvedValue(fixture.vehicle),
+    save: jest.fn(),
+  };
+  const logRepository = {
+    find: jest.fn().mockResolvedValue([]),
+  };
+  const manager = {
+    query: jest.fn(async (query: string) =>
+      query.includes('FROM driver')
+        ? [{ id: DRIVER_ID, crew_id: fixture.driver.crewId }]
+        : [],
+    ),
+    getRepository: jest.fn((entity: unknown) => {
+      if (entity === Assignment) return managerAssignmentRepository;
+      if (entity === Driver) return driverRepository;
+      if (entity === MicrorouteSchedule) return microrouteScheduleRepository;
+      if (entity === Vehiculo) return vehicleRepository;
+      if (entity === Schedule) return { findOne: jest.fn() };
+      if (entity === Microruta) return { findOneBy: jest.fn() };
+      if (entity === Crew) return { findOne: jest.fn() };
+      throw new Error('Repositorio inesperado.');
     }),
   };
-  return { manager, bloqueos };
-}
-
-function crearServicio(datos: Datos, serializar = false) {
-  const { manager, bloqueos } = crearManager(datos);
-  let cola: Promise<unknown> = Promise.resolve();
-  const dataSource = {
-    // Con `serializar` imita FOR UPDATE: una transacción espera a la otra.
-    transaction: jest.fn((callback: (m: EntityManager) => Promise<unknown>) => {
-      const ejecutar = () => callback(manager as unknown as EntityManager);
-      if (!serializar) {
-        return ejecutar();
-      }
-      const turno = cola.then(ejecutar, ejecutar);
-      cola = turno.catch(() => undefined);
-      return turno;
-    }),
-    query: jest.fn().mockResolvedValue([]),
-  };
-  const repositorio = { find: jest.fn(), findOne: jest.fn() };
-  const servicio = new AsignacionesService(
-    dataSource as unknown as DataSource,
-    repositorio as unknown as Repository<Asignacion>,
+  const transaction = jest.fn(
+    async (
+      callback: (
+        manager: typeof managerAssignmentRepository,
+      ) => Promise<unknown>,
+    ) => callback(manager as unknown as typeof managerAssignmentRepository),
   );
-  return { servicio, manager, bloqueos, repositorio, dataSource };
-}
+  const dataSource = {
+    manager,
+    transaction,
+  };
+  const staffAvailabilityService = {
+    assertAssignmentAvailable: jest.fn().mockResolvedValue(undefined),
+  };
+  const service = new AsignacionesService(
+    assignmentRepository as never,
+    logRepository as never,
+    dataSource as never,
+    staffAvailabilityService as unknown as StaffAvailabilityService,
+  );
 
-async function detalles(promesa: Promise<unknown>) {
-  const error = (await promesa.catch((e: unknown) => e)) as ConflictException;
   return {
-    error,
-    details: (error.getResponse() as { details: Fila[] }).details,
+    service,
+    fixture,
+    assignmentRepository,
+    managerAssignmentRepository,
+    driverRepository,
+    microrouteScheduleRepository,
+    vehicleRepository,
+    logRepository,
+    conflictsBuilder,
+    listingBuilder,
+    manager,
+    transaction,
+    staffAvailabilityService,
   };
 }
 
-describe('AsignacionesService.crear', () => {
-  it('persiste una asignación válida y bloquea los recursos en orden fijo', async () => {
-    const datos = datosValidos();
-    const { servicio, bloqueos, manager } = crearServicio(datos);
+const admin: AuthenticatedUser = {
+  id: ACTOR_ID,
+  roles: [roles.ADMIN],
+} as AuthenticatedUser;
 
-    const resultado = await servicio.crear(dto);
+describe('AsignacionesService', () => {
+  it('lists filtered assignments and returns normalized response data', async () => {
+    const harness = createHarness();
 
-    expect(resultado).toMatchObject({
-      driverId: 'drv-1',
-      microrouteScheduleId: 'prog-1',
-      vehicleId: 'veh-1',
-      assignmentStatus: EstadoAsignacion.SCHEDULED,
-      isActive: true,
-      crew: { id: 'crew-1', name: 'Crew 1' },
-      microroute: { id: 'micro-1', name: 'Micro 1' },
-      vehicle: { id: 'veh-1', plate: 'ABC123' },
+    await expect(
+      harness.service.listar({
+        from: '2026-12-07T10:00:00Z',
+        to: '2026-12-07T16:00:00Z',
+        crewId: 'crew-1',
+        vehicleId: VEHICLE_ID,
+        microrouteId: ROUTE_ID,
+        page: 2,
+        limit: 50,
+      }),
+    ).resolves.toMatchObject([
+      {
+        id: ASSIGNMENT_ID,
+        driverId: DRIVER_ID,
+        vehicle: { id: VEHICLE_ID, plate: 'ABC123' },
+        microroute: { id: ROUTE_ID, name: 'Ruta Centro' },
+      },
+    ]);
+    expect(harness.listingBuilder.skip).toHaveBeenCalledWith(50);
+    expect(harness.listingBuilder.take).toHaveBeenCalledWith(50);
+    expect(harness.listingBuilder.andWhere).toHaveBeenCalledTimes(5);
+    expect(harness.conflictsBuilder.getMany).toHaveBeenCalled();
+  });
+
+  it.each(['list', 'mine'])(
+    'batches conflict lookups for multiple %s assignments',
+    async (source) => {
+      const harness = createHarness();
+      const secondAssignment = Object.assign(
+        {},
+        harness.fixture.assignment,
+        {
+          id: 'assignment-2',
+          driver: Object.assign({}, harness.fixture.driver, {
+            id: 'driver-2',
+            crewId: null,
+            crew: null,
+          }),
+          vehicle: Object.assign({}, harness.fixture.vehicle, {
+            id: 'vehicle-2',
+            placa: 'XYZ789',
+          }),
+          scheduledStartAt: new Date('2026-12-07T16:00:00.000Z'),
+          scheduledEndAt: new Date('2026-12-07T18:00:00.000Z'),
+        },
+      ) as Assignment;
+      const conflictingAssignment = Object.assign(
+        {},
+        harness.fixture.assignment,
+        {
+          id: 'assignment-existing',
+          driver: Object.assign({}, harness.fixture.driver, {
+            id: 'driver-existing',
+            crewId: null,
+            crew: null,
+          }),
+          scheduledStartAt: new Date('2026-12-07T12:00:00.000Z'),
+          scheduledEndAt: new Date('2026-12-07T13:00:00.000Z'),
+        },
+      ) as Assignment;
+      harness.listingBuilder.getMany.mockResolvedValue([
+        harness.fixture.assignment,
+        secondAssignment,
+      ]);
+      harness.conflictsBuilder.getMany.mockResolvedValue([
+        harness.fixture.assignment,
+        secondAssignment,
+        conflictingAssignment,
+      ]);
+
+      const response =
+        source === 'list'
+          ? await harness.service.listar()
+          : await harness.service.obtenerMias(
+              { id: ACTOR_ID, roles: [roles.DRIVER] } as AuthenticatedUser,
+              {},
+            );
+
+      expect(harness.listingBuilder.skip).toHaveBeenCalledWith(0);
+      expect(harness.listingBuilder.take).toHaveBeenCalledWith(20);
+      expect(response).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: ASSIGNMENT_ID,
+            conflicts: ['VEHICLE_OVERLAP'],
+          }),
+          expect.objectContaining({
+            id: 'assignment-2',
+            conflicts: [],
+          }),
+        ]),
+      );
+      expect(harness.conflictsBuilder.getMany).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('rejects invalid listing ranges', async () => {
+    const harness = createHarness();
+
+    await expect(
+      harness.service.listar({
+        from: '2026-12-08T10:00:00Z',
+        to: '2026-12-07T10:00:00Z',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('creates a scheduled assignment after checking availability and conflicts', async () => {
+    const harness = createHarness();
+
+    await expect(
+      harness.service.crear(
+        {
+          driverId: DRIVER_ID,
+          microrouteScheduleId: LINK_ID,
+          vehicleId: VEHICLE_ID,
+          scheduledStartAt: START.toISOString(),
+          scheduledEndAt: END.toISOString(),
+        },
+        ACTOR_ID,
+        '127.0.0.1',
+      ),
+    ).resolves.toMatchObject({
+      id: ASSIGNMENT_ID,
+      assignmentStatus: AssignmentStatus.SCHEDULED,
       conflicts: [],
     });
-    expect(resultado.scheduledStartAt).toBe(
-      '2026-12-15T11:00:00.000Z',
-    );
-    expect(resultado.scheduledEndAt).toBe(
-      '2026-12-15T15:00:00.000Z',
-    );
-    expect(datos.guardadas).toHaveLength(1);
-    expect(bloqueos).toEqual([
-      'ProgramacionMicroruta:pessimistic_write',
-      'Microruta:pessimistic_write',
-      'Horario:pessimistic_write',
-      'Driver:pessimistic_write',
-      'DriverAvailability:pessimistic_write',
-      'Crew:pessimistic_write',
-      'Vehiculo:pessimistic_write',
-    ]);
-    expect(manager.query).toHaveBeenCalledTimes(1);
-  });
 
-  it('exige disponibilidad completa de cada integrante activo de la cuadrilla', async () => {
-    const datos = datosValidos();
-    datos.integrantes = [
-      { id: 'member-1', full_name: 'Ana Pérez' },
-      { id: 'member-2', full_name: 'Luis Díaz' },
-    ];
-    datos.ventanasIntegrantesDisponibles = [{ crew_member_id: 'member-1' }];
-    const { servicio, manager } = crearServicio(datos);
-
-    const { error, details } = await detalles(servicio.crear(dto));
-
-    expect(error).toBeInstanceOf(ConflictException);
-    expect(details).toContainEqual({
-      field: 'crewMemberAvailability',
-      reason:
-        'El integrante Luis Díaz (member-2) debe tener una ventana disponible que cubra toda la asignación.',
-    });
-    expect(datos.guardadas).toHaveLength(0);
-    expect(manager.query).toHaveBeenCalledTimes(2);
-  });
-
-  it('permite asignar cuando todos los integrantes activos cubren el intervalo', async () => {
-    const datos = datosValidos();
-    datos.integrantes = [
-      { id: 'member-1', full_name: 'Ana Pérez' },
-      { id: 'member-2', full_name: 'Luis Díaz' },
-    ];
-    datos.ventanasIntegrantesDisponibles = [
-      { crew_member_id: 'member-1' },
-      { crew_member_id: 'member-2' },
-    ];
-    const { servicio } = crearServicio(datos);
-
-    await expect(servicio.crear(dto)).resolves.toMatchObject({
-      assignmentStatus: EstadoAsignacion.SCHEDULED,
-      driverId: 'drv-1',
-    });
-    expect(datos.guardadas).toHaveLength(1);
-  });
-
-  it.each([
-    ['programacion', 'Programación de microruta no encontrada.'],
-    ['conductor', 'Conductor no encontrado.'],
-    ['vehiculo', 'Vehículo no encontrado.'],
-  ] as const)('responde 404 si no existe %s', async (campo, mensaje) => {
-    const datos = datosValidos();
-    datos[campo] = null;
-    const { servicio } = crearServicio(datos);
-
-    await expect(servicio.crear(dto)).rejects.toThrow(
-      new NotFoundException(mensaje),
-    );
-    expect(datos.guardadas).toHaveLength(0);
-  });
-
-  it('responde 400 si el horario no cae en el día de la programación', async () => {
-    const datos = datosValidos();
-    const { servicio } = crearServicio(datos);
-
-    await expect(
-      servicio.crear({
-        ...dto,
-        scheduledStartAt: '2026-12-16T06:00:00-05:00',
-        scheduledEndAt: '2026-12-16T10:00:00-05:00',
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    expect(datos.guardadas).toHaveLength(0);
-  });
-
-  it('rechaza una ventana fuera de la franja seleccionada', async () => {
-    const datos = datosValidos();
-    const { servicio } = crearServicio(datos);
-
-    await expect(
-      servicio.crear({
-        ...dto,
-        scheduledStartAt: '2026-12-15T05:30:00-05:00',
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    expect(datos.guardadas).toHaveLength(0);
-  });
-
-  it('rechaza una ventana sin duración', async () => {
-    const datos = datosValidos();
-    const { servicio } = crearServicio(datos);
-
-    await expect(
-      servicio.crear({
-        ...dto,
-        scheduledEndAt: dto.scheduledStartAt,
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-  });
-
-  it('rechaza un vehículo inhabilitado explicando el motivo', async () => {
-    const datos = datosValidos();
-    datos.vehiculo = Object.assign({}, datos.vehiculo, { activo: false });
-    const { servicio } = crearServicio(datos);
-
-    const { error, details } = await detalles(servicio.crear(dto));
-
-    expect(error).toBeInstanceOf(ConflictException);
-    expect(details).toEqual([
-      {
-        field: 'vehicleId',
-        reason: 'El vehículo debe estar activo y disponible.',
-      },
-    ]);
-    expect(datos.guardadas).toHaveLength(0);
-  });
-
-  it.each([
-    ['sin ventana', null],
-    [
-      'ventana marcada como no disponible',
-      {
-        id: 'availability-1',
-        driverId: 'drv-1',
-        startAt: new Date('2026-12-15T11:00:00.000Z'),
-        endAt: new Date('2026-12-15T15:00:00.000Z'),
-        isAvailable: false,
-      },
-    ],
-    [
-      'cobertura parcial',
-      {
-        id: 'availability-1',
-        driverId: 'drv-1',
-        startAt: new Date('2026-12-15T11:01:00.000Z'),
-        endAt: new Date('2026-12-15T15:00:00.000Z'),
-        isAvailable: true,
-      },
-    ],
-  ])('rechaza al conductor con disponibilidad %s', async (_caso, ventana) => {
-    const datos = datosValidos();
-    datos.disponibilidad = ventana;
-    const { servicio } = crearServicio(datos);
-
-    const { error, details } = await detalles(servicio.crear(dto));
-
-    expect(error).toBeInstanceOf(ConflictException);
-    expect(details).toContainEqual({
-      field: 'driverId',
-      reason:
-        'El conductor debe tener una ventana disponible que cubra toda la asignación.',
-    });
-    expect(datos.guardadas).toHaveLength(0);
-  });
-
-  it.each([
-    EstadoVehiculo.MANTENIMIENTO,
-    EstadoVehiculo.FUERA_DE_SERVICIO,
-    EstadoVehiculo.EN_SERVICIO,
-  ])('rechaza un vehículo en estado %s', async (estado) => {
-    const datos = datosValidos();
-    datos.vehiculo = Object.assign({}, datos.vehiculo, { estado });
-    const { servicio } = crearServicio(datos);
-
-    const { details } = await detalles(servicio.crear(dto));
-
-    expect(details[0]).toMatchObject({ field: 'vehicleId' });
-    expect(datos.guardadas).toHaveLength(0);
-  });
-
-  it('rechaza conductor inhabilitado o desvinculado y cuadrilla inactiva', async () => {
-    const datos = datosValidos();
-    datos.conductor = Object.assign({}, datos.conductor, { isActive: false });
-    datos.cuadrilla = { id: 'crew-1', isActive: false };
-    const { servicio } = crearServicio(datos);
-
-    const { details } = await detalles(servicio.crear(dto));
-
-    expect(details).toEqual([
-      expect.objectContaining({ field: 'driverId' }),
-      expect.objectContaining({ field: 'driverId' }),
-    ]);
-  });
-
-  it('rechaza microruta, programación u horario inactivos', async () => {
-    const datos = datosValidos();
-    datos.microruta = { id: 'micro-1', activo: false };
-    datos.programacion = { ...datos.programacion!, activo: false };
-    datos.horario = { ...datos.horario!, activo: false };
-    const { servicio } = crearServicio(datos);
-
-    const { details } = await detalles(servicio.crear(dto));
-
-    expect(details).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          field: 'microrouteScheduleId',
-          reason: 'La programación o su horario están inactivos.',
-        }),
-        expect.objectContaining({
-          field: 'microrouteScheduleId',
-          reason: 'La microruta está inactiva.',
-        }),
-      ]),
-    );
-    expect(datos.guardadas).toHaveLength(0);
-  });
-
-  it('rechaza un conductor sin cuadrilla', async () => {
-    const datos = datosValidos();
-    datos.conductor = { ...datos.conductor, crewId: null };
-    datos.cuadrilla = null;
-    const { servicio } = crearServicio(datos);
-
-    const { details } = await detalles(servicio.crear(dto));
-
-    expect(details).toContainEqual(
-      expect.objectContaining({ field: 'driverId' }),
-    );
-  });
-
-  it('rechaza recursos ya ocupados en un horario que se cruza', async () => {
-    const datos = datosValidos();
-    datos.guardadas.push({
-      id: 'previa',
-      conductorId: 'drv-1',
-      vehiculoId: 'veh-1',
-      programacionId: 'otra',
-      programacion: { microrutaId: 'otra-micro' },
-      conductor: { crewId: 'otra-crew' },
-      inicioProgramado: new Date('2026-12-15T14:00:00.000Z'), // cruza 14:00-16:00
-      finProgramado: new Date('2026-12-15T16:00:00.000Z'),
-    });
-    const { servicio } = crearServicio(datos);
-
-    const { error, details } = await detalles(servicio.crear(dto));
-
-    expect(error).toBeInstanceOf(ConflictException);
     expect(
-      details.map((d) => String(d.field)).sort((a, b) => a.localeCompare(b)),
-    ).toEqual(['driverId', 'vehicleId']);
-    expect(datos.guardadas).toHaveLength(1);
-  });
-
-  it('detecta conflicto de microruta y de cuadrilla', async () => {
-    const datos = datosValidos();
-    datos.guardadas.push({
-      id: 'previa',
-      conductorId: 'otro-drv',
-      vehiculoId: 'otro-veh',
-      programacion: { microrutaId: 'micro-1' },
-      conductor: { crewId: 'crew-1' },
-      inicioProgramado: new Date('2026-12-15T11:00:00.000Z'),
-      finProgramado: new Date('2026-12-15T15:00:00.000Z'),
-    });
-    const { servicio } = crearServicio(datos);
-
-    const { details } = await detalles(servicio.crear(dto));
-
-    expect(details.map((d) => d.reason)).toEqual([
-      'La microruta ya está asignada en ese horario.',
-      'La cuadrilla del conductor ya está ocupada en ese horario.',
-    ]);
-  });
-
-  it('permite el mismo vehículo cuando el horario no se cruza (queda adyacente)', async () => {
-    const datos = datosValidos();
-    datos.guardadas.push({
-      id: 'previa',
-      conductorId: 'drv-1',
-      vehiculoId: 'veh-1',
-      programacion: { microrutaId: 'micro-1' },
-      conductor: { crewId: 'crew-1' },
-      inicioProgramado: new Date('2026-12-15T15:00:00.000Z'), // empieza cuando termina la nueva
-      finProgramado: new Date('2026-12-15T19:00:00.000Z'),
-    });
-    const { servicio } = crearServicio(datos);
-
-    await expect(servicio.crear(dto)).resolves.toBeDefined();
-    expect(datos.guardadas).toHaveLength(2);
-  });
-
-  it('dos solicitudes simultáneas no crean doble asignación', async () => {
-    const datos = datosValidos();
-    const { servicio } = crearServicio(datos, true);
-
-    const resultados = await Promise.allSettled([
-      servicio.crear(dto),
-      servicio.crear(dto),
-    ]);
-
-    const rechazadas = resultados.filter((r) => r.status === 'rejected');
-    expect(resultados.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-    expect(rechazadas).toHaveLength(1);
-    expect((rechazadas[0] as PromiseRejectedResult).reason).toBeInstanceOf(
-      ConflictException,
+      harness.staffAvailabilityService.assertAssignmentAvailable,
+    ).toHaveBeenCalledWith(expect.anything(), DRIVER_ID, null, START, END);
+    expect(harness.managerAssignmentRepository.save).toHaveBeenCalled();
+    expect(harness.manager.query).toHaveBeenCalledWith(
+      'SELECT id FROM microroute WHERE id = $1 FOR UPDATE',
+      [ROUTE_ID],
     );
-    expect(datos.guardadas).toHaveLength(1);
   });
 
-  it('traduce una violación única de PostgreSQL (23505) a 409', async () => {
-    const datos = datosValidos();
-    const { servicio, manager } = crearServicio(datos);
-    manager.save.mockRejectedValueOnce({ driverError: { code: '23505' } });
+  it.each([
+    ['7 yd³ truck', '7YD', 'Camión de 7 yardas cúbicas'],
+    ['12 yd³ truck', '12YD', 'Camión de 12 yardas cúbicas'],
+  ])(
+    'assigns a %s to an active microroute without territorial filtering',
+    async (_, code, name) => {
+      const harness = createHarness();
+      harness.fixture.driver.crewId = harness.fixture.crew.id;
+      harness.fixture.driver.crew = harness.fixture.crew;
+      Object.assign(harness.fixture.vehicle, {
+        tipoVehiculo: {
+          id: `vehicle-type-${code.toLowerCase()}`,
+          codigo: code,
+          nombre: name,
+          activo: true,
+          creadoEn: START,
+        },
+      });
 
-    await expect(servicio.crear(dto)).rejects.toBeInstanceOf(ConflictException);
+      await expect(
+        harness.service.crear(
+          {
+            driverId: DRIVER_ID,
+            microrouteScheduleId: LINK_ID,
+            vehicleId: VEHICLE_ID,
+            scheduledStartAt: START.toISOString(),
+            scheduledEndAt: END.toISOString(),
+          },
+          ACTOR_ID,
+          '127.0.0.1',
+        ),
+      ).resolves.toMatchObject({
+        vehicleId: VEHICLE_ID,
+        microrouteScheduleId: LINK_ID,
+        assignmentStatus: AssignmentStatus.SCHEDULED,
+      });
+
+      expect(
+        harness.staffAvailabilityService.assertAssignmentAvailable,
+      ).toHaveBeenCalledWith(
+        expect.anything(),
+        DRIVER_ID,
+        harness.fixture.crew.id,
+        START,
+        END,
+      );
+      expect(harness.conflictsBuilder.getMany).toHaveBeenCalled();
+      expect(harness.vehicleRepository.save).not.toHaveBeenCalled();
+      expect(harness.managerAssignmentRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          vehicle: { id: VEHICLE_ID },
+          assignmentStatus: AssignmentStatus.SCHEDULED,
+        }),
+      );
+    },
+  );
+
+  it('rejects invalid initial status and non-positive date intervals', async () => {
+    const harness = createHarness();
+    const dto = {
+      driverId: DRIVER_ID,
+      microrouteScheduleId: LINK_ID,
+      vehicleId: VEHICLE_ID,
+      scheduledStartAt: START.toISOString(),
+      scheduledEndAt: END.toISOString(),
+    };
+
+    await expect(
+      harness.service.crear(
+        { ...dto, assignmentStatus: AssignmentStatus.COMPLETED },
+        ACTOR_ID,
+        '',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      harness.service.crear(
+        { ...dto, scheduledEndAt: START.toISOString() },
+        ACTOR_ID,
+        '',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(harness.transaction).not.toHaveBeenCalled();
   });
 
-  it('propaga errores inesperados sin convertirlos', async () => {
-    const datos = datosValidos();
-    const { servicio, manager } = crearServicio(datos);
-    manager.save.mockRejectedValueOnce(new Error('caída de BD'));
+  it('rejects missing and inactive resources before persisting', async () => {
+    const harness = createHarness();
+    const dto = {
+      driverId: DRIVER_ID,
+      microrouteScheduleId: LINK_ID,
+      vehicleId: VEHICLE_ID,
+      scheduledStartAt: START.toISOString(),
+      scheduledEndAt: END.toISOString(),
+    };
 
-    await expect(servicio.crear(dto)).rejects.toThrow('caída de BD');
+    harness.driverRepository.findOne.mockResolvedValueOnce(null);
+    await expect(
+      harness.service.crear(dto, ACTOR_ID, ''),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    harness.vehicleRepository.findOne.mockResolvedValue({
+      id: harness.fixture.vehicle.id,
+      placa: harness.fixture.vehicle.placa,
+      activo: false,
+      estado: harness.fixture.vehicle.estado,
+    } as Vehiculo);
+    await expect(
+      harness.service.crear(dto, ACTOR_ID, ''),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    harness.vehicleRepository.findOne.mockResolvedValue(
+      harness.fixture.vehicle,
+    );
+    harness.microrouteScheduleRepository.findOne.mockResolvedValue({
+      id: harness.fixture.microrouteSchedule.id,
+      dayOfWeek: harness.fixture.microrouteSchedule.dayOfWeek,
+      isActive: false,
+      schedule: harness.fixture.schedule,
+      microroute: harness.fixture.microroute,
+    } as MicrorouteSchedule);
+    await expect(
+      harness.service.crear(dto, ACTOR_ID, ''),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
-});
 
-describe('AsignacionesService consultas', () => {
-  it('lista asignaciones', async () => {
-    const { servicio, repositorio } = crearServicio(datosValidos());
-    repositorio.find.mockResolvedValue([]);
+  it('returns an assignment to an authorized actor and hides another driver’s assignment', async () => {
+    const harness = createHarness();
 
-    await expect(servicio.listar({})).resolves.toEqual([]);
+    await expect(
+      harness.service.obtener(ASSIGNMENT_ID, admin),
+    ).resolves.toMatchObject({ id: ASSIGNMENT_ID });
+    await expect(
+      harness.service.obtener(ASSIGNMENT_ID, {
+        id: 'other-user',
+        roles: [roles.DRIVER],
+      } as AuthenticatedUser),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('obtiene el detalle autorizado y responde 404 si no existe', async () => {
-    const { servicio, repositorio } = crearServicio(datosValidos());
-    const asignacion = {
-      id: 'x',
-      conductorId: 'drv-1',
-      programacionId: 'prog-1',
-      vehiculoId: 'veh-1',
-      estado: EstadoAsignacion.SCHEDULED,
-      inicioProgramado: new Date('2026-12-15T11:00:00.000Z'),
-      finProgramado: new Date('2026-12-15T15:00:00.000Z'),
-      inicioReal: null,
-      finReal: null,
-      activo: true,
-      conductor: {
-        userAccountId: 'user-1',
-        crew: { id: 'crew-1', name: 'Crew 1' },
+  it('updates non-reserving assignments and rejects empty or inconsistent updates', async () => {
+    const harness = createHarness();
+
+    await expect(
+      harness.service.actualizar(ASSIGNMENT_ID, {}, ACTOR_ID, ''),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      harness.service.actualizar(
+        ASSIGNMENT_ID,
+        { endedAt: '2026-12-07T16:00:00Z' },
+        ACTOR_ID,
+        '',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    harness.fixture.assignment.startedAt = null;
+    harness.fixture.assignment.endedAt = null;
+    await expect(
+      harness.service.actualizar(
+        ASSIGNMENT_ID,
+        { assignmentStatus: AssignmentStatus.CANCELLED },
+        ACTOR_ID,
+        '',
+      ),
+    ).resolves.toMatchObject({ assignmentStatus: AssignmentStatus.CANCELLED });
+  });
+
+  it('lists the authenticated driver’s assignments for a requested day', async () => {
+    const harness = createHarness();
+
+    await expect(
+      harness.service.obtenerMias(
+        { id: ACTOR_ID, roles: [roles.DRIVER] } as AuthenticatedUser,
+        { date: '2026-12-07' },
+      ),
+    ).resolves.toHaveLength(1);
+    expect(harness.listingBuilder.andWhere).toHaveBeenCalledTimes(4);
+  });
+
+  it('returns assignment history in chronological order', async () => {
+    const harness = createHarness();
+    harness.logRepository.find.mockResolvedValue([
+      {
+        id: 'log-1',
+        entityId: ASSIGNMENT_ID,
+        actorId: ACTOR_ID,
+        action: 'UPDATE',
+        old: { assignmentStatus: 'SCHEDULED' },
+        new: { assignmentStatus: 'COMPLETED' },
+        requestIp: '127.0.0.1',
+        createdAt: START,
       },
-      programacion: {
-        microruta: { id: 'micro-1', nombre: 'Micro 1' },
-      },
-      vehiculo: { id: 'veh-1', placa: 'ABC123' },
-    } as Asignacion;
-    repositorio.findOne.mockResolvedValueOnce(asignacion);
-    repositorio.findOne.mockResolvedValueOnce(null);
-
-    await expect(
-      servicio.obtener('x', { id: 'admin', roles: [roles.ADMIN] }),
-    ).resolves.toMatchObject({ id: 'x', driverId: 'drv-1' });
-    await expect(
-      servicio.obtener('y', { id: 'admin', roles: [roles.ADMIN] }),
-    ).rejects.toThrow(new NotFoundException('Asignación no encontrada.'));
-  });
-
-  it('oculta a DRIVER una asignación de otro usuario', async () => {
-    const { servicio, repositorio } = crearServicio(datosValidos());
-    repositorio.findOne.mockResolvedValueOnce({
-      id: 'x',
-      conductorId: 'drv-1',
-      programacionId: 'prog-1',
-      vehiculoId: 'veh-1',
-      estado: EstadoAsignacion.SCHEDULED,
-      inicioProgramado: new Date('2026-12-15T11:00:00.000Z'),
-      finProgramado: new Date('2026-12-15T15:00:00.000Z'),
-      inicioReal: null,
-      finReal: null,
-      activo: true,
-      conductor: { userAccountId: 'other-user' },
-    } as Asignacion);
-
-    await expect(
-      servicio.obtener('x', { id: 'user-1', roles: [roles.DRIVER] }),
-    ).rejects.toThrow(new NotFoundException('Asignación no encontrada.'));
-  });
-
-  it('incluye los conflictos de vehículo y cuadrilla en la proyección', async () => {
-    const { servicio, repositorio, dataSource } = crearServicio(datosValidos());
-    repositorio.findOne.mockResolvedValueOnce({
-      id: 'x',
-      conductorId: 'drv-1',
-      programacionId: 'prog-1',
-      vehiculoId: 'veh-1',
-      estado: EstadoAsignacion.SCHEDULED,
-      inicioProgramado: new Date('2026-12-15T11:00:00.000Z'),
-      finProgramado: new Date('2026-12-15T15:00:00.000Z'),
-      inicioReal: null,
-      finReal: null,
-      activo: true,
-    } as Asignacion);
-    dataSource.query.mockResolvedValueOnce([
-      { id: 'x', crew_overlap: true, vehicle_overlap: true },
     ]);
 
     await expect(
-      servicio.obtener('x', { id: 'admin', roles: [roles.ADMIN] }),
-    ).resolves.toMatchObject({
-      conflicts: ['CREW_OVERLAP', 'VEHICLE_OVERLAP'],
-    });
+      harness.service.obtenerHistorial(ASSIGNMENT_ID),
+    ).resolves.toMatchObject([
+      { id: 'log-1', entityId: ASSIGNMENT_ID, createdAt: START.toISOString() },
+    ]);
   });
 });

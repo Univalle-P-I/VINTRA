@@ -98,7 +98,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
         [usuario, cuadrilla],
       );
       await db.query(
-        `INSERT INTO driver_availability (driver_id, start_at, end_at, is_available)
+        `INSERT INTO staff_availability (driver_id, start_at, end_at, is_available)
          VALUES ($1, '2027-03-01T05:00:00-05:00', '2027-03-01T11:00:00-05:00', TRUE)`,
         [conductor],
       );
@@ -172,9 +172,15 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     await app.init();
 
     db = app.get(DataSource);
+    const usuarioAdmin = await insertar(
+      `INSERT INTO user_account (user_status, document_type, document_id, pwd_hash, first_name, last_name)
+       VALUES ('ACTIVE', 'CC', $1, 'x', 'E2E', 'Admin') RETURNING id`,
+      [`E2EADMIN${sufijo}`],
+    );
+    creados.usuarios.push(usuarioAdmin);
     token = app
       .get(JwtService, { strict: false })
-      .sign({ sub: randomUUID(), roles: ['ADMIN'] });
+      .sign({ sub: usuarioAdmin, roles: ['ADMIN'] });
   }, 30000);
 
   afterAll(async () => {
@@ -244,7 +250,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
 
   it('rechaza la asignación si el conductor no tiene disponibilidad registrada', async () => {
     const e = await prepararEscenario();
-    await db.query('DELETE FROM driver_availability WHERE driver_id = $1', [
+    await db.query('DELETE FROM staff_availability WHERE driver_id = $1', [
       e.conductorA,
     ]);
 
@@ -259,7 +265,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     expect(respuesta.body.details).toContainEqual({
       field: 'driverId',
       reason:
-        'El conductor debe tener una ventana disponible que cubra toda la asignación.',
+        'El conductor no tiene una ventana disponible que cubra toda la asignación.',
     });
     expect(await contarPorVehiculo(e.vehiculoA)).toBe(0);
   });

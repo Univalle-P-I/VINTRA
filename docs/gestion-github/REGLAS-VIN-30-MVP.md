@@ -1,10 +1,11 @@
-# Reglas definitivas de asignación del MVP — VIN-30 (#93)
+# Reglas de implementación de asignación — VIN-30 (#93)
 
-**Estado:** reglas operativas acordadas para el alcance MVP de VIN-30. OpenAPI v1
-es el contrato técnico vigente y debe reflejar también la disponibilidad de los
-integrantes activos. El prototipo del frontend sirve como referencia visual;
-sus datos y validaciones locales no sustituyen el contrato ni las reglas del
-backend.
+**Estado:** criterios técnicos implementados para VIN-30. La revisión manual de
+compatibilidad describe el comportamiento actual del sistema; su aceptación por
+Producto/Operaciones debe quedar registrada en el issue #93 antes de cerrar ese
+criterio. OpenAPI v1 es el contrato técnico vigente. El prototipo del frontend
+sirve como referencia visual; sus datos y validaciones locales no sustituyen el
+contrato ni las reglas del backend.
 
 ## Fuentes del proyecto
 
@@ -26,6 +27,8 @@ backend.
   el cliente no envía `crewId`.
 - Los extremos se reciben como ISO 8601 con zona horaria y se comparan como
   instantes. El día de servicio se interpreta en `America/Bogota`.
+- Una asignación nueva siempre inicia en `SCHEDULED`; si se envía
+  `assignmentStatus`, solo se acepta ese valor.
 - La ventana es semiabierta `[inicio, fin)`: `fin` debe ser posterior a `inicio`;
   dos asignaciones adyacentes no se solapan.
 - La ventana debe quedar dentro del día y del horario de la programación de la
@@ -62,16 +65,19 @@ backend.
 
 ### 4. Compatibilidad de recursos
 
-- En el MVP, la selección compatible de conductor, cuadrilla, vehículo y
-  microruta es responsabilidad del operador.
-- No se valida compatibilidad por sector: los vehículos de 7 yd y 12 yd se
-  pueden asignar a cualquier microrruta porque todavía no hay un mapa confiable
-  de sectores. Tampoco se codifican restricciones por sector para volquetas
-  hasta que se definan zonas concretas.
+- La implementación actual deja la selección de conductor, cuadrilla, vehículo
+  y microruta al operador. La API no certifica que la combinación sea compatible;
+  Producto/Operaciones debe confirmar este criterio en #93.
+- El runtime no valida tipo ni sector: permite asignar vehículos de 7 yd y
+  12 yd a cualquier microrruta si pasan las demás reglas. No hay un mapa
+  confiable de sectores ni una restricción aprobada para volquetas; Producto/
+  Operaciones debe ratificar en #93 si acepta este límite.
 - No se valida licencia del conductor hasta acordar el requisito y modelarlo.
 - El prototipo frontend tampoco tiene una matriz de requisitos; que permita
   seleccionar una combinación no significa que el sistema la haya certificado.
-- No se introducen umbrales de capacidad ni licencias implícitas en este MVP.
+- No se introducen umbrales de capacidad ni licencias implícitas. Si #93 no
+  confirma la selección manual, se requiere una fuente verificable antes de
+  automatizar esta regla.
 
 ## Alineación del frontend y del backend
 
@@ -103,18 +109,18 @@ no lo habilitan ni definen sus condiciones de jornada.
 | Falta cobertura para el conductor o para cualquier integrante activo | `409`; se identifica la disponibilidad faltante. Si no hay integrantes activos, solo se exige cobertura del conductor. |
 | Vehículo inactivo o en estado distinto de `AVAILABLE` | `409`; no se persiste la asignación. |
 | Microruta, programación u horario inactivo para una asignación nueva | `409`; las asignaciones existentes no se cancelan. |
-| Combinación seleccionada por el operador sin matriz de compatibilidad | Se permite si cumple estados, disponibilidad y conflictos; el sistema no declara compatibilidad automática. |
-| Vehículo de 7 yd o 12 yd asignado a cualquier microrruta | Se permite; no hay validación por sector en este MVP. |
+| Combinación seleccionada por el operador sin matriz de compatibilidad | El runtime la acepta si cumple las demás validaciones; esto no certifica compatibilidad y debe ratificarse en #93. |
+| Vehículo de 7 yd o 12 yd asignado a cualquier microrruta | El runtime lo permite si cumple las demás reglas; #93 debe registrar si esta limitación se aprueba. |
 | Dos ventanas o asignaciones son adyacentes y no comparten tiempo | No se consideran solapadas. |
 
 ## Decisiones de alcance del MVP
 
 - Se debe validar la ventana del conductor y la de cada integrante activo de su
   cuadrilla; si no hay integrantes activos, se valida solo al conductor.
-- La compatibilidad por sector y la licencia quedan fuera del MVP: se permite
-  asignar vehículos de 7 yd y 12 yd a cualquier microrruta y no se inventan
-  requisitos de licencia.
-- Antes de cerrar #93, deben estar integradas las ventanas de disponibilidad de
-  todos los integrantes activos y los criterios del issue deben reflejar esta
-  regla y las restricciones de vehículo diferidas.
+- El runtime no valida sector, tipo de vehículo ni licencia. Producto/Operaciones
+  debe confirmar en #93 si estas limitaciones se aceptan; no se inventan
+  requisitos de compatibilidad.
+- Antes de cerrar #93, los criterios del issue deben reflejar la disponibilidad
+  de los integrantes activos, la selección manual de compatibilidad si se
+  aprueba y las restricciones de vehículo que siguen diferidas.
 - HU11/#83 sigue separado y no cambia las reglas de VIN-30.

@@ -108,3 +108,7 @@ La configuración de respaldos de PostgreSQL sigue en proceso. La frecuencia men
 ## Pendientes de verificación
 
 - Completar y probar respaldos y restauración de PostgreSQL.
+
+## Jenkins
+
+El registro de acceso, configuración, cuentas y plugins de Jenkins está en [JENKINS.md](JENKINS.md).

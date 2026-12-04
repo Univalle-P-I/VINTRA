@@ -60,13 +60,8 @@ BEFORE UPDATE ON driver
 FOR EACH ROW
 EXECUTE FUNCTION fn_set_updated_at();
 
-CREATE OR REPLACE TRIGGER trg_driver_availability_updated_at
-BEFORE UPDATE ON driver_availability
-FOR EACH ROW
-EXECUTE FUNCTION fn_set_updated_at();
-
-CREATE OR REPLACE TRIGGER trg_crew_member_availability_updated_at
-BEFORE UPDATE ON crew_member_availability
+CREATE OR REPLACE TRIGGER trg_staff_availability_updated_at
+BEFORE UPDATE ON staff_availability
 FOR EACH ROW
 EXECUTE FUNCTION fn_set_updated_at();
 

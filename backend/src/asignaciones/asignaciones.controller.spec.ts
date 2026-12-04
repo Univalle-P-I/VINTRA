@@ -4,60 +4,67 @@ import { roles } from '../common/enums/roles.enum';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import { AsignacionesController } from './asignaciones.controller';
 import { AsignacionesService } from './asignaciones.service';
-import { CrearAsignacionDto } from './dto/crear-asignacion.dto';
-import { ListAsignacionesQueryDto } from './dto/list-asignaciones-query.dto';
+import { CreateAssignmentDto } from './dto/create-assignment.dto';
+import { ListAssignmentsQueryDto } from './dto/list-assignments-query.dto';
+import { MyAssignmentsQueryDto } from './dto/my-assignments-query.dto';
 
 describe('AsignacionesController', () => {
-  it('delega creación, listado y detalle con sus argumentos', () => {
+  it('delega las operaciones con la identidad y la IP del actor', () => {
     const servicio = {
       crear: jest.fn().mockReturnValue('creada'),
       listar: jest.fn().mockReturnValue('listado'),
       obtener: jest.fn().mockReturnValue('detalle'),
+      obtenerMias: jest.fn().mockReturnValue('mias'),
+      obtenerHistorial: jest.fn().mockReturnValue('historial'),
     };
     const controller = new AsignacionesController(
       servicio as unknown as AsignacionesService,
     );
-    const dto: CrearAsignacionDto = {
-      driverId: 'driver',
-      microrouteScheduleId: 'schedule',
-      vehicleId: 'vehicle',
+    const dto: CreateAssignmentDto = {
+      driverId: '22222222-2222-4222-8222-222222222222',
+      microrouteScheduleId: '11111111-1111-4111-8111-111111111111',
+      vehicleId: '33333333-3333-4333-8333-333333333333',
       scheduledStartAt: '2026-12-15T06:00:00-05:00',
       scheduledEndAt: '2026-12-15T10:00:00-05:00',
     };
-    const query = {} as ListAsignacionesQueryDto;
+    const query = {} as ListAssignmentsQueryDto;
+    const myQuery = {} as MyAssignmentsQueryDto;
     const user: AuthenticatedUser = { id: 'admin', roles: [roles.ADMIN] };
+    const requestIp = '127.0.0.1';
 
-    expect(controller.crear(dto)).toBe('creada');
-    expect(servicio.crear).toHaveBeenCalledWith(dto);
+    expect(controller.crear(dto, user, requestIp)).toBe('creada');
+    expect(servicio.crear).toHaveBeenCalledWith(dto, user.id, requestIp);
     expect(controller.listar(query)).toBe('listado');
     expect(servicio.listar).toHaveBeenCalledWith(query);
     expect(controller.obtener('id', user)).toBe('detalle');
     expect(servicio.obtener).toHaveBeenCalledWith('id', user);
+    expect(controller.obtenerMias(user, myQuery)).toBe('mias');
+    expect(servicio.obtenerMias).toHaveBeenCalledWith(user, myQuery);
+    expect(controller.obtenerHistorial('id')).toBe('historial');
+    expect(servicio.obtenerHistorial).toHaveBeenCalledWith('id');
   });
 
-  it('solo permite a administradores y operadores', () => {
-    const requeridos = new Reflector().get<roles[]>(
-      ROLES_KEY,
-      AsignacionesController,
-    );
+  it('aplica los roles por operación', () => {
+    const reflector = new Reflector();
+    const rolesDe = (nombre: string) => {
+      const handler = Object.getOwnPropertyDescriptor(
+        AsignacionesController.prototype,
+        nombre,
+      )?.value;
+      return reflector.get<roles[]>(ROLES_KEY, handler);
+    };
 
-    expect(requeridos).toEqual([roles.ADMIN, roles.OPERATOR]);
-  });
-
-  it('permite a conductores consultar un detalle propio', () => {
-    const handler = Object.getOwnPropertyDescriptor(
-      AsignacionesController.prototype,
-      'obtener',
-    )?.value;
-    const requeridos = new Reflector().get<roles[]>(
-      ROLES_KEY,
-      handler,
-    );
-
-    expect(requeridos).toEqual([
+    expect(rolesDe('crear')).toEqual([roles.ADMIN, roles.OPERATOR]);
+    expect(rolesDe('listar')).toEqual([roles.ADMIN, roles.OPERATOR]);
+    expect(rolesDe('obtener')).toEqual([
       roles.ADMIN,
       roles.OPERATOR,
       roles.DRIVER,
+    ]);
+    expect(rolesDe('obtenerMias')).toEqual([roles.DRIVER]);
+    expect(rolesDe('obtenerHistorial')).toEqual([
+      roles.ADMIN,
+      roles.OPERATOR,
     ]);
   });
 });

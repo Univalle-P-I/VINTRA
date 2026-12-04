@@ -3,21 +3,22 @@
 ## Estado
 
 El contrato v1 de asignaciones está aprobado en
-[OpenAPI](../../openapi.yaml), pero no hay un módulo de asignaciones con handlers
-en `develop`; estas operaciones están **pendientes de runtime**. La PR #144 no
-reemplaza el contrato normativo: cualquier implementación debe ajustarse a los
+[OpenAPI](../../openapi.yaml). Esta rama implementa los handlers para listar,
+crear, consultar y actualizar asignaciones, así como el historial. Las
+operaciones de posiciones siguen **pendientes de runtime**. La PR #144 no
+reemplaza el contrato normativo: las implementaciones deben ajustarse a los
 campos, roles y respuestas de OpenAPI.
 
 ## Endpoints contractuales
 
 | Método | Ruta | Propósito | Roles | Runtime |
 | --- | --- | --- | --- | --- |
-| GET | `/api/v1/assignments` | Listar y filtrar asignaciones. | ADMIN, OP | Pendiente |
-| POST | `/api/v1/assignments` | Crear una asignación. | ADMIN, OP | Pendiente |
-| GET | `/api/v1/assignments/me` | Listar asignaciones del conductor autenticado. | DRIVER | Pendiente |
-| GET | `/api/v1/assignments/{assignmentId}` | Consultar una asignación. | ADMIN, OP, DRIVER | Pendiente |
-| PATCH | `/api/v1/assignments/{assignmentId}` | Actualizar estado o tiempos reales. | ADMIN, OP | Pendiente |
-| GET | `/api/v1/assignments/{assignmentId}/history` | Consultar historial de cambios. | ADMIN, OP | Pendiente |
+| GET | `/api/v1/assignments` | Listar y filtrar asignaciones. | ADMIN, OP | Implementado en esta rama |
+| POST | `/api/v1/assignments` | Crear una asignación. | ADMIN, OP | Implementado en esta rama |
+| GET | `/api/v1/assignments/me` | Listar asignaciones del conductor autenticado. | DRIVER | Implementado en esta rama |
+| GET | `/api/v1/assignments/{assignmentId}` | Consultar una asignación. | ADMIN, OP, DRIVER | Implementado en esta rama |
+| PATCH | `/api/v1/assignments/{assignmentId}` | Actualizar estado o tiempos reales. | ADMIN, OP | Implementado en esta rama |
+| GET | `/api/v1/assignments/{assignmentId}/history` | Consultar historial de cambios. | ADMIN, OP | Implementado en esta rama |
 | GET | `/api/v1/assignments/{assignmentId}/positions` | Consultar posiciones registradas. | ADMIN, OP, DRIVER | Pendiente |
 | POST | `/api/v1/assignments/{assignmentId}/positions` | Registrar posición del vehículo. | ADMIN, OP, DRIVER | Pendiente |
 
@@ -34,15 +35,19 @@ de posiciones admite `from` y `to` opcionales como date-time.
 
 Para crear una asignación se requieren `driverId`, `microrouteScheduleId`,
 `vehicleId`, `scheduledStartAt` y `scheduledEndAt`; el fin debe ser posterior al
-inicio. El estado inicial es `SCHEDULED` salvo que el contrato disponga lo
-contrario. La respuesta deriva los datos de cuadrilla, microruta y vehículo de
-sus relaciones; `crewId` y `microrouteId` no sustituyen los IDs requeridos por
-la solicitud.
+inicio. El estado inicial siempre es `SCHEDULED`; si se envía
+`assignmentStatus`, solo se acepta `SCHEDULED`. La respuesta deriva los datos de
+cuadrilla, microruta y vehículo de sus relaciones; `crewId` y `microrouteId` no
+sustituyen los IDs requeridos por la solicitud.
+La creación requiere ventanas `isAvailable: true` que cubran todo el intervalo
+para el conductor y cada integrante activo de su cuadrilla derivada; si falta
+alguna, responde `409`. La verificación ocurre dentro de la misma transacción
+que bloquea los recursos.
 
 `GET /assignments` filtra opcionalmente por `from`, `to`, `crewId`, `vehicleId`
 y `microrouteId`. Las escrituras deben detectar conflictos de recursos de
 forma transaccional y responder `409` cuando corresponda.
-La respuesta puede reportar `CREW_OVERLAP` y `VEHICLE_OVERLAP`; esos datos se
+La respuesta puede reportar `CREW_OVERLAP`, `DRIVER_OVERLAP` y `VEHICLE_OVERLAP`; esos datos se
 derivan del estado actual y no se aceptan como verdad enviada por el cliente.
 
 `PATCH` admite los campos contractuales de `UpdateAssignment`; requiere al

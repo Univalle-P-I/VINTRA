@@ -28,9 +28,9 @@ tags:
   - name: Routes
     description: Normative route and neighborhood contract; route handlers are implemented, while map-data handlers remain pending.
   - name: Schedules
-    description: Normative route-schedule contract; handlers are pending implementation.
+    description: Normative route-schedule contract; handlers are implemented.
   - name: Assignments
-    description: Normative assignment, history, and tracking contract; handlers are pending implementation.
+    description: Normative assignment, history, and tracking contract; assignment and history handlers are implemented, while position-tracking handlers remain pending.
   - name: Dashboard
     description: Normative aggregate read contract for the overview screen; handler is pending implementation.
 security:
@@ -1670,7 +1670,7 @@ paths:
         Returns the schedule table joined to microroute_schedule, flattened for
         operational views. ADMIN and OP may read schedules. A bearer token is
         required; there is no public or CITIZEN access in v1.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: microrouteId
           in: query
@@ -1717,7 +1717,7 @@ paths:
         In one transaction, create a schedule row and one microroute_schedule
         association for each dayOfWeek. This models the current form without
         treating route schedules as workforce shifts.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1762,21 +1762,24 @@ paths:
       x-vintra-roles: [ADMIN, OP]
       summary: Get driver availability (contracted)
       description: |
-        Returns persisted availability windows defined by the Availability
-        schema. Route schedules are not reused for this purpose.
+        Returns full availability windows overlapping [from, to); a window may
+        start before from or end after to. Both range boundaries must include a
+        timezone and from must be earlier than to. A driver is available for an
+        assignment only when an isAvailable=true window covers the entire
+        assignment interval. Route schedules are not used for staff availability.
       x-vintra-implementation-status: implemented
       parameters:
         - name: from
           in: query
           required: true
-          description: Inclusive lower bound of the queried range.
+          description: Inclusive range start as a timezone-qualified ISO 8601 date-time.
           schema:
             type: string
             format: date-time
         - name: to
           in: query
           required: true
-          description: Exclusive upper bound of the queried range; must be later than from.
+          description: Exclusive range end as a timezone-qualified ISO 8601 date-time.
           schema:
             type: string
             format: date-time
@@ -1802,20 +1805,25 @@ paths:
       operationId: replaceDriverAvailability
       x-vintra-roles: [ADMIN, OP]
       summary: Replace driver availability (contracted)
-      description: Replaces availability in the half-open range [from, to). Each supplied window must be within that range; existing windows outside it are preserved, including portions split at its boundaries. The body driverId must match the path.
+      description: |
+        Replaces availability windows in [from, to). Both timezone-qualified
+        boundaries are required, from must be earlier than to, and each
+        submitted window must be contained in the requested range. The driverId
+        in the body must match the path. Existing windows crossing a boundary
+        are preserved outside the range.
       x-vintra-implementation-status: implemented
       parameters:
         - name: from
           in: query
           required: true
-          description: Inclusive lower bound of the replacement range.
+          description: Inclusive range start as a timezone-qualified ISO 8601 date-time.
           schema:
             type: string
             format: date-time
         - name: to
           in: query
           required: true
-          description: Exclusive upper bound of the replacement range; must be later than from.
+          description: Exclusive range end as a timezone-qualified ISO 8601 date-time.
           schema:
             type: string
             format: date-time
@@ -1824,10 +1832,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Availability'
+              $ref: '#/components/schemas/ReplaceDriverAvailability'
       responses:
         '200':
-          description: Availability windows after replacing the requested range.
+          description: Full availability windows overlapping the requested range after replacement.
           content:
             application/json:
               schema:
@@ -1839,8 +1847,6 @@ paths:
         '403':
           $ref: '#/components/responses/ApiError'
         '404':
-          $ref: '#/components/responses/ApiError'
-        '409':
           $ref: '#/components/responses/ApiError'
 
         '500':
@@ -1859,25 +1865,30 @@ paths:
       x-vintra-roles: [ADMIN, OP]
       summary: Get crew-member availability
       description: |
-        Returns full persisted windows that overlap [from, to). Route schedules
-        are not used for staff availability.
+        Returns full availability windows overlapping [from, to); a window may
+        start before from or end after to. Both range boundaries must include a
+        timezone and from must be earlier than to. A crew member is available
+        for an assignment only when an isAvailable=true window covers the
+        entire assignment interval.
       x-vintra-implementation-status: implemented
       parameters:
         - name: from
           in: query
           required: true
+          description: Inclusive range start as a timezone-qualified ISO 8601 date-time.
           schema:
             type: string
             format: date-time
         - name: to
           in: query
           required: true
+          description: Exclusive range end as a timezone-qualified ISO 8601 date-time.
           schema:
             type: string
             format: date-time
       responses:
         '200':
-          description: Availability intervals.
+          description: Availability intervals for the requested crew member.
           content:
             application/json:
               schema:
@@ -1898,20 +1909,24 @@ paths:
       x-vintra-roles: [ADMIN, OP]
       summary: Replace crew-member availability
       description: |
-        Replaces windows in [from, to). Every supplied window must be within
-        that range; existing windows crossing a boundary are preserved outside
-        it. The body crewMemberId must match the path.
+        Replaces availability windows in [from, to). Both timezone-qualified
+        boundaries are required, from must be earlier than to, and each
+        submitted window must be contained in the requested range. The
+        crewMemberId in the body must match the path. Existing windows crossing
+        a boundary are preserved outside the range.
       x-vintra-implementation-status: implemented
       parameters:
         - name: from
           in: query
           required: true
+          description: Inclusive range start as a timezone-qualified ISO 8601 date-time.
           schema:
             type: string
             format: date-time
         - name: to
           in: query
           required: true
+          description: Exclusive range end as a timezone-qualified ISO 8601 date-time.
           schema:
             type: string
             format: date-time
@@ -1920,23 +1935,21 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CrewMemberAvailability'
+              $ref: '#/components/schemas/ReplaceCrewMemberAvailability'
       responses:
         '200':
-          description: Availability windows after replacing the requested range.
+          description: Full availability windows overlapping the requested range after replacement.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/CrewMemberAvailability'
         '400':
-          $ref: '#/components/responses/ApiError'
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/ApiError'
         '403':
           $ref: '#/components/responses/ApiError'
         '404':
-          $ref: '#/components/responses/ApiError'
-        '409':
           $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
@@ -1948,6 +1961,8 @@ paths:
       summary: List and filter assignments (contracted)
       description: |
         Supports operations filters by date, crew, vehicle, and microroute.
+        Results use 1-based pagination with a default page size of 20 and a
+        maximum limit of 100 items per page.
         The contracted response includes derived display data and conflict
         findings; conflict rules must be enforced by the service, not trusted
         from client state.
@@ -1956,14 +1971,12 @@ paths:
         - name: from
           in: query
           required: false
-          description: Inclusive lower bound for scheduledStartAt.
           schema:
             type: string
             format: date-time
         - name: to
           in: query
           required: false
-          description: Inclusive upper bound for scheduledStartAt.
           schema:
             type: string
             format: date-time
@@ -1985,9 +1998,27 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: page
+          in: query
+          required: false
+          description: 1-based page number; defaults to 1.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000000
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Number of assignments per page; defaults to 20 and cannot exceed 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         '200':
-          description: Assignment projections for the selected filters.
+          description: Assignments for the selected filters and requested page; each page contains at most 100 items.
           content:
             application/json:
               schema:
@@ -2012,12 +2043,13 @@ paths:
         driverId, microrouteScheduleId, and vehicleId; it must not send crewId
         or microrouteId in their place. scheduledStartAt and scheduledEndAt
         must fit the selected microroute schedule's weekday and time window in
-        America/Bogota. The response derives crew display data from the
-        selected driver's current crew. Validate resource conflicts
+        America/Bogota. If supplied, assignmentStatus must be SCHEDULED. The
+        response derives crew display data from the selected driver's current
+        crew. An isAvailable=true window must cover the entire assignment for
+        the driver and every active crew member; if there are no active members,
+        only the driver's availability is required. Validate resource conflicts
         transactionally and return 409 when the request conflicts with current
-        state. An isAvailable=true window must cover the entire assignment for
-        the driver and every active member of the driver's crew. If the crew
-        has no active members, only the driver's availability is required.
+        state.
       x-vintra-implementation-status: implemented
       requestBody:
         required: true
@@ -2057,8 +2089,8 @@ paths:
       operationId: getMyAssignments
       x-vintra-roles: [DRIVER]
       summary: Get the authenticated driver's assignments (contracted)
-      description: Supports the DriverPanel "Mi recorrido" screen; restrict results to the authenticated driver.
-      x-vintra-implementation-status: pending
+      description: Supports the DriverPanel "Mi recorrido" screen; restrict results to the authenticated driver. Results use 1-based pagination, defaulting to 20 items per page and capped at 100.
+      x-vintra-implementation-status: implemented
       parameters:
         - name: date
           in: query
@@ -2067,9 +2099,27 @@ paths:
           schema:
             type: string
             format: date
+        - name: page
+          in: query
+          required: false
+          description: 1-based page number; defaults to 1.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000000
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Number of assignments per page; defaults to 20 and cannot exceed 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         '200':
-          description: The driver's assignments for the selected service date.
+          description: The driver's assignments for the selected service date and requested page; each page contains at most 100 items.
           content:
             application/json:
               schema:
@@ -2122,8 +2172,8 @@ paths:
       operationId: updateAssignment
       x-vintra-roles: [ADMIN, OP]
       summary: Update assignment state or actual times (contracted)
-      description: ADMIN and OP may update assignment status and actual times. The DRIVER role is limited to its own assignment and may not change assignment status through this operation.
-      x-vintra-implementation-status: pending
+      description: Only ADMIN and OP may update assignment status and actual times. DRIVER cannot use this operation.
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -2157,7 +2207,7 @@ paths:
       x-vintra-roles: [ADMIN, OP]
       summary: Get assignment audit history (contracted)
       description: Reads assignment_log; actor attribution depends on setting app.current_user_id and app.request_ip on each write transaction.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: assignmentId
           in: path
@@ -3292,7 +3342,22 @@ components:
 
     Availability:
       type: object
-      description: Persisted driver availability representation. Windows use inclusive starts, exclusive ends, and may not overlap for one driver.
+      description: Driver availability windows for a requested time range.
+      required: [driverId, windows]
+      properties:
+        driverId:
+          type: string
+          format: uuid
+          description: Must match the driverId path parameter.
+        windows:
+          type: array
+          description: Full windows overlapping the requested range; a window may start before from or end after to.
+          items:
+            $ref: '#/components/schemas/AvailabilityWindow'
+
+    ReplaceDriverAvailability:
+      type: object
+      additionalProperties: false
       required: [driverId, windows]
       properties:
         driverId:
@@ -3300,24 +3365,13 @@ components:
           format: uuid
         windows:
           type: array
+          description: Each submitted window must be contained in the requested range [from, to).
           items:
-            type: object
-            required: [startAt, endAt, isAvailable]
-            properties:
-              startAt:
-                type: string
-                format: date-time
-                description: Inclusive instant; must be earlier than endAt and within the request range on replacement.
-              endAt:
-                type: string
-                format: date-time
-                description: Exclusive instant; intervals for one driver may not overlap.
-              isAvailable:
-                type: boolean
+            $ref: '#/components/schemas/AvailabilityWindow'
 
     CrewMemberAvailability:
       type: object
-      description: Availability windows for a crew member. Windows use inclusive starts, exclusive ends, and may not overlap for one member.
+      description: Availability windows for a crew member.
       required: [crewMemberId, windows]
       properties:
         crewMemberId:
@@ -3325,20 +3379,40 @@ components:
           format: uuid
         windows:
           type: array
+          description: Full windows overlapping the requested range; a window may start before from or end after to.
           items:
-            type: object
-            required: [startAt, endAt, isAvailable]
-            properties:
-              startAt:
-                type: string
-                format: date-time
-                description: Inclusive interval start.
-              endAt:
-                type: string
-                format: date-time
-                description: Exclusive interval end, later than startAt.
-              isAvailable:
-                type: boolean
+            $ref: '#/components/schemas/AvailabilityWindow'
+
+    ReplaceCrewMemberAvailability:
+      type: object
+      additionalProperties: false
+      required: [crewMemberId, windows]
+      properties:
+        crewMemberId:
+          type: string
+          format: uuid
+          description: Must match the crewMemberId path parameter.
+        windows:
+          type: array
+          description: Each submitted window must be contained in the requested range [from, to).
+          items:
+            $ref: '#/components/schemas/AvailabilityWindow'
+
+    AvailabilityWindow:
+      type: object
+      description: An availability interval with an inclusive start and exclusive end.
+      required: [startAt, endAt, isAvailable]
+      properties:
+        startAt:
+          type: string
+          format: date-time
+          description: Inclusive instant; must be earlier than endAt.
+        endAt:
+          type: string
+          format: date-time
+          description: Exclusive instant; must be later than startAt. Windows for one subject may not overlap.
+        isAvailable:
+          type: boolean
 
     AssignmentStatus:
       type: string
@@ -3367,8 +3441,10 @@ components:
           format: date-time
           description: Must be later than scheduledStartAt.
         assignmentStatus:
-          $ref: '#/components/schemas/AssignmentStatus'
+          type: string
+          enum: [SCHEDULED]
           default: SCHEDULED
+          description: New assignments must start in SCHEDULED.
 
     Assignment:
       type: object
@@ -3413,7 +3489,7 @@ components:
           type: array
           items:
             type: string
-            enum: [CREW_OVERLAP, VEHICLE_OVERLAP]
+            enum: [CREW_OVERLAP, DRIVER_OVERLAP, VEHICLE_OVERLAP]
 
     CrewSummary:
       type: object

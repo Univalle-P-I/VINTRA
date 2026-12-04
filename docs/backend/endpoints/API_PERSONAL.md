@@ -57,18 +57,23 @@ actualizado. Para reactivar, se usa `PATCH` con `isActive: true`.
 ## Operación de disponibilidad
 
 `GET` y `PUT /api/v1/drivers/{driverId}/availability` y
-`GET` y `PUT /api/v1/crew-members/{crewMemberId}/availability` están
-implementados con roles ADMIN y OP. La persistencia se administra por persona;
-no confundir disponibilidad laboral con los horarios operativos de microruta
+`/api/v1/crew-members/{crewMemberId}/availability` están contratados en
+OpenAPI y están implementados con roles ADMIN y OP. Ambos persisten ventanas
+individuales; no confundirlas con los horarios operativos de microruta
 documentados en [API_TURNOS.md](API_TURNOS.md).
 
 Ambas operaciones requieren los query parameters `from` y `to` en formato
-date-time. `GET` devuelve ventanas con `startAt`, `endAt` e `isAvailable`;
-`PUT` reemplaza las ventanas dentro del rango. Cada inicio debe preceder a su
-fin y las ventanas de una misma persona no pueden solaparse. Al crear una
-asignación, se requiere una ventana disponible que cubra todo el intervalo para
-el conductor y cada integrante activo de su cuadrilla; si no hay integrantes
-activos, basta la disponibilidad del conductor.
+date-time con zona horaria, y `from` debe ser anterior a `to`. `GET` devuelve las ventanas completas que se cruzan con `[from, to)`. `PUT`
+reemplaza las ventanas dentro de ese rango y preserva las porciones de ventanas
+existentes que lo cruzan; cada ventana enviada debe estar contenida en el rango.
+Los intervalos usan inicio inclusivo y fin exclusivo, deben tener duración
+positiva y no pueden solaparse para una misma persona.
+
+Al crear una asignación, una ventana `isAvailable: true` debe cubrir el
+intervalo completo para el conductor y cada integrante activo de su cuadrilla
+derivada. La ausencia de cobertura, o una ventana `isAvailable: false`, impide
+la creación con `409`. La comprobación y los reemplazos se serializan mediante
+bloqueos transaccionales de los recursos para evitar carreras concurrentes.
 
 Los esquemas, códigos HTTP y envelope de errores de estas operaciones están en
 [OpenAPI](../../openapi.yaml) y

@@ -1,36 +1,23 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CrewMember } from './entities/crew-member.entity';
-import { CrewMemberAvailability } from './entities/crew-member-availability.entity';
-import { DriverAvailability } from './entities/driver-availability.entity';
 import { Driver } from './entities/driver.entity';
-import { DriverAvailabilityController } from './driver-availability.controller';
-import { DriverAvailabilityService } from './driver-availability.service';
+import { StaffAvailability } from './entities/staff-availability.entity';
 import { CrewMemberAvailabilityController } from './crew-member-availability.controller';
-import { CrewMemberAvailabilityService } from './crew-member-availability.service';
+import { DriverAvailabilityController } from './driver-availability.controller';
 import { PersonalController } from './personal.controller';
 import { PersonalService } from './personal.service';
+import { StaffAvailabilityService } from './staff-availability.service';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([
-      Driver,
-      CrewMember,
-      DriverAvailability,
-      CrewMemberAvailability,
-    ]),
-  ],
+  imports: [TypeOrmModule.forFeature([Driver, CrewMember, StaffAvailability])],
   controllers: [
     PersonalController,
     DriverAvailabilityController,
     CrewMemberAvailabilityController,
   ],
-  providers: [
-    PersonalService,
-    DriverAvailabilityService,
-    CrewMemberAvailabilityService,
-  ],
+  providers: [PersonalService, StaffAvailabilityService],
   // Cuadrillas depende del personal operativo.
-  exports: [PersonalService, TypeOrmModule],
+  exports: [PersonalService, StaffAvailabilityService, TypeOrmModule],
 })
 export class PersonalModule {}

@@ -1,8 +1,8 @@
-import { IsEnum, IsOptional, IsUUID } from 'class-validator';
+import { Equals, IsOptional, IsUUID } from 'class-validator';
 import { IsIsoDateTimeWithZone } from '../../personal/validators/is-iso-date-time-with-zone';
-import { EstadoAsignacion } from '../asignaciones.constants';
+import { AssignmentStatus } from '../entities/assignment.entity';
 
-export class CrearAsignacionDto {
+export class CreateAssignmentDto {
   @IsUUID()
   driverId!: string;
 
@@ -19,6 +19,8 @@ export class CrearAsignacionDto {
   scheduledEndAt!: string;
 
   @IsOptional()
-  @IsEnum(EstadoAsignacion)
-  assignmentStatus?: EstadoAsignacion;
+  @Equals(AssignmentStatus.SCHEDULED, {
+    message: 'Una asignación nueva debe iniciar en SCHEDULED.',
+  })
+  assignmentStatus?: AssignmentStatus;
 }

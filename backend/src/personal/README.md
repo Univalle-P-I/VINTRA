@@ -3,32 +3,35 @@
 Módulo del personal operativo de VINTRA: conductores y miembros de cuadrilla.
 Estructura inicial en la tarjeta #127 y CRUD en la tarjeta #76 (VIN-024).
 
-**Estado:** CRUD de conductores y miembros de cuadrilla, más consulta y
-reemplazo por rango de la disponibilidad laboral de ambos perfiles.
+**Estado:** CRUD de conductores y miembros de cuadrilla, más disponibilidad
+individual para ambos conforme a OpenAPI v1. La creación de asignaciones valida
+la disponibilidad del conductor y de todos los miembros activos de su cuadrilla.
 
 ## Estructura
 
 ```text
 personal/
 ├── dto/
-│   ├── driver-availability.dto.ts
-│   ├── crew-member-availability.dto.ts
+│   ├── availability-range-query.dto.ts
 │   ├── create-crew-member.dto.ts
 │   ├── create-driver.dto.ts
 │   ├── list-crew-members-query.dto.ts
 │   ├── list-drivers-query.dto.ts
+│   ├── availability-window.dto.ts
+│   ├── replace-crew-member-availability.dto.ts
+│   ├── replace-driver-availability.dto.ts
 │   ├── update-crew-member.dto.ts
 │   └── update-driver.dto.ts
+├── domain/
+│   └── availability.rules.ts
 ├── entities/
 │   ├── crew-member.entity.ts
-│   ├── crew-member-availability.entity.ts
-│   ├── driver-availability.entity.ts
-│   └── driver.entity.ts
-├── database-errors.ts
-├── driver-availability.controller.ts
-├── driver-availability.service.ts
+│   ├── driver.entity.ts
+│   └── staff-availability.entity.ts
 ├── crew-member-availability.controller.ts
-├── crew-member-availability.service.ts
+├── driver-availability.controller.ts
+├── staff-availability.service.ts
+├── database-errors.ts
 ├── personal.controller.spec.ts
 ├── personal.controller.ts
 ├── personal.module.spec.ts
@@ -55,10 +58,8 @@ flowchart LR
 
 ## Endpoints
 
-Las rutas CRUD usan el prefijo `/personal`; las de disponibilidad usan
-`/api/v1/drivers/:driverId/availability` y
-`/api/v1/crew-members/:crewMemberId/availability`. Las respuestas devuelven
-campos en `camelCase`.
+Rutas bajo el prefijo `/personal`. Las respuestas devuelven la entidad con sus
+campos en `camelCase` (`id`, `crewId`, `isActive`, `createdAt`, etc.).
 
 | Método | Ruta | Descripción | Respuestas |
 | --- | --- | --- | --- |
@@ -72,10 +73,6 @@ campos en `camelCase`.
 | `GET` | `/personal/crew-members/:id` | Consulta un miembro | `200`, `400`, `404` |
 | `PATCH` | `/personal/crew-members/:id` | Actualiza nombre, cuadrilla o estado | `200`, `400`, `404` |
 | `DELETE` | `/personal/crew-members/:id` | Baja lógica del miembro | `200`, `400`, `404` |
-| `GET` | `/api/v1/drivers/:driverId/availability` | Consulta ventanas que se cruzan con el rango solicitado | `200`, `400`, `404` |
-| `PUT` | `/api/v1/drivers/:driverId/availability` | Reemplaza ventanas dentro del rango y conserva los tramos externos | `200`, `400`, `404`, `409` |
-| `GET` | `/api/v1/crew-members/:crewMemberId/availability` | Consulta ventanas que se cruzan con el rango solicitado | `200`, `400`, `404` |
-| `PUT` | `/api/v1/crew-members/:crewMemberId/availability` | Reemplaza ventanas dentro del rango y conserva los tramos externos | `200`, `400`, `404`, `409` |
 
 ## Reglas del CRUD
 
@@ -87,7 +84,7 @@ campos en `camelCase`.
 | Validación | Se rechazan propiedades desconocidas en el cuerpo y en los filtros. Los identificadores deben ser UUID y las fechas ISO 8601 con zona horaria. Solo `crewId` y `endedAt` admiten `null`; en el resto de campos se rechaza. `fullName` admite hasta 120 caracteres y se recortan los espacios. |
 | Fechas del conductor | `endedAt` no puede ser anterior a `startedAt`. |
 | Errores | Id inexistente: `404`. Cuadrilla o cuenta de usuario inexistente (clave foránea) y fechas inválidas: `400`. El filtro global devuelve el envelope v1 definido en `docs/openapi.yaml` e incluye `X-Request-Id`. |
-| Seguridad | El guard global requiere Bearer JWT. La disponibilidad requiere rol `ADMIN` u `OP`; el estado de autorización de las rutas CRUD se mantiene como se describe en OpenAPI. |
+| Seguridad | El guard global requiere Bearer JWT. Los roles por operación están definidos en `docs/openapi.yaml`; este módulo aún no aplica guards específicos por rol y requiere una corrección de autorización posterior a su integración. |
 
 ## Contrato de entrada
 
@@ -233,8 +230,6 @@ Recurso inexistente (`404`):
 | --- | --- | --- |
 | `Driver` | `driver` | `016_create_driver.sql` |
 | `CrewMember` | `crew_member` | `015_create_crew_member.sql` |
-| `DriverAvailability` | `driver_availability` | `039_create_driver_availability.sql` |
-| `CrewMemberAvailability` | `crew_member_availability` | `040_create_crew_member_availability.sql` |
 
 Columnas de `driver`: `id`, `user_account_id`, `crew_id`, `started_at`,
 `ended_at`, `is_active`, `created_at` y `updated_at`.
@@ -242,20 +237,9 @@ Columnas de `driver`: `id`, `user_account_id`, `crew_id`, `started_at`,
 Columnas de `crew_member`: `id`, `crew_id`, `full_name`, `is_active`,
 `created_at` y `updated_at`.
 
-Columnas de `crew_member_availability`: `id`, `crew_member_id`, `start_at`,
-`end_at`, `is_available`, `created_at` y `updated_at`.
-
 `created_at` y `updated_at` los asigna la base de datos (valor por defecto
 `now()` y trigger de `updated_at`), por lo que las entidades los declaran con
 `insert: false` y `update: false`.
-
-Las entidades de disponibilidad registran `created_at` y `updated_at` con los
-decoradores de fecha de TypeORM; el trigger mantiene `updated_at` en cada
-actualización.
-
-Las ventanas de disponibilidad usan intervalos `[startAt, endAt)`, deben tener
-duración positiva y no pueden solaparse para una misma persona. Al reemplazar
-un rango se conservan las partes de ventanas que quedan fuera de él.
 
 ## Relaciones provisionales
 
@@ -273,13 +257,14 @@ esquema de la PR #115 no esté fusionado en `develop`.
 Incluye:
 
 - CRUD de conductores y de miembros de cuadrilla con baja lógica.
+- `GET/PUT` de disponibilidad de conductores e integrantes de cuadrilla.
+- Validación de disponibilidad de toda la cuadrilla activa al crear asignaciones.
 - Validación de los DTO y traducción de errores de base de datos a `400`.
 - Pruebas HTTP de los endpoints con repositorios en memoria.
 
 No incluye (queda para PR posteriores de #76):
 
 - Composición de cuadrillas con reglas (asignar y quitar personal).
-- Turnos y disponibilidad.
 - Autenticación y permisos.
 
 ## Verificación
