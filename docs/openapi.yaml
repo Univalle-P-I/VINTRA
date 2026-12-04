@@ -1808,8 +1808,9 @@ paths:
       description: |
         Replaces availability windows in [from, to). Both timezone-qualified
         boundaries are required, from must be earlier than to, and each
-        submitted window must be contained in the requested range. Existing
-        windows crossing a boundary are preserved outside the range.
+        submitted window must be contained in the requested range. The driverId
+        in the body must match the path. Existing windows crossing a boundary
+        are preserved outside the range.
       x-vintra-implementation-status: implemented
       parameters:
         - name: from
@@ -3342,6 +3343,7 @@ components:
         driverId:
           type: string
           format: uuid
+          description: Must match the driverId path parameter.
         windows:
           type: array
           description: Full windows overlapping the requested range; a window may start before from or end after to.
