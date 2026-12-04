@@ -18,7 +18,6 @@ import { UsersModule } from './users/users.module';
 import { VehiculosModule } from './vehiculos/vehiculos.module';
 import { SeguimientoModule } from './seguimiento/seguimiento.module';
 import { HorariosModule } from './horarios/horarios.module';
-import { AsignacionesModule } from './asignaciones/asignaciones.module';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 import { createApiValidationPipe } from './common/pipes/api-validation.pipe';
 
@@ -60,7 +59,6 @@ export function createDatabaseOptions(
     VehiculosModule,
     SeguimientoModule,
     HorariosModule,
-    AsignacionesModule,
   ],
   controllers: [AppController, HealthController],
   providers: [
