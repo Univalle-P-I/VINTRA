@@ -256,7 +256,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     )) as { microroute_id: string; day_of_week: number }[];
     const horarioSolapado = await insertar(
       `INSERT INTO schedule (name, start_time, end_time)
-       VALUES ('E2E microroute overlap', '08:00', '10:00') RETURNING id`,
+       VALUES ('E2E overlap', '08:00', '10:00') RETURNING id`,
       [],
     );
     creados.horarios.push(horarioSolapado);
