@@ -80,6 +80,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     }
 
     const conductores: string[] = [];
+    const cuadrillas: string[] = [];
     const usuarios: string[] = [];
     for (const letra of ['A', 'B']) {
       const usuario = await insertar(
@@ -94,6 +95,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
         [`E2E ${letra} ${etiqueta}`],
       );
       creados.cuadrillas.push(cuadrilla);
+      cuadrillas.push(cuadrilla);
       const conductor = await insertar(
         'INSERT INTO driver (user_account_id, crew_id) VALUES ($1, $2) RETURNING id',
         [usuario, cuadrilla],
