@@ -651,9 +651,9 @@ El orden respeta las dependencias entre tablas: primero las entidades base, desp
 | 034 | `034_create_microroute_schedule_log.sql` | `microroute_schedule`, `user_account` |
 | 035 | `035_create_microroute_neighborhood_log.sql` | `microroute_neighborhood`, `user_account` |
 | 036 | `036_create_vehicle_position_log.sql` | `vehicle_position`, `user_account` |
-| 038 | `038_allow_reassignment_after_release.sql` | `assignment` (libera la franja tras completar o cancelar) |
 | 038 | `038_create_staff_availability.sql` | `driver`, `crew_member` |
 | 039 | `039_create_staff_availability_log.sql` | `staff_availability`, `user_account` |
+| 040 | `040_allow_reassignment_after_release.sql` | `assignment` (libera la franja tras completar o cancelar) |
 
 #### 3.2.2. Seeders
 

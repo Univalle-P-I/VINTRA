@@ -25,6 +25,7 @@ interface Escenario {
   vehiculoB: string;
   conductorA: string;
   conductorB: string;
+  cuadrillaA: string;
   usuarioA: string;
   usuarioB: string;
   progA: string;
@@ -140,6 +141,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
       vehiculoB: vehiculos[1],
       conductorA: conductores[0],
       conductorB: conductores[1],
+      cuadrillaA: cuadrillas[0],
       usuarioA: usuarios[0],
       usuarioB: usuarios[1],
       progA: programaciones[0],
@@ -310,6 +312,49 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     });
     expect(await contarPorVehiculo(e.vehiculoA)).toBe(0);
   });
+
+  it.each([
+    ['no tiene ventana registrada', null],
+    [
+      'solo tiene una ventana parcial',
+      {
+        startAt: '2027-03-01T07:00:00-05:00',
+        endAt: '2027-03-01T09:00:00-05:00',
+      },
+    ],
+  ])(
+    'rechaza la asignación si un integrante activo de la cuadrilla %s',
+    async (_descripcion, ventana) => {
+      const e = await prepararEscenario();
+      const integrante = await insertar(
+        'INSERT INTO crew_member (crew_id, full_name) VALUES ($1, $2) RETURNING id',
+        [e.cuadrillaA, `E2E Integrante ${sufijo}`],
+      );
+
+      if (ventana) {
+        await db.query(
+          `INSERT INTO staff_availability (crew_member_id, start_at, end_at, is_available)
+           VALUES ($1, $2, $3, TRUE)`,
+          [integrante, ventana.startAt, ventana.endAt],
+        );
+      }
+
+      const respuesta = await crear({
+        driverId: e.conductorA,
+        microrouteScheduleId: e.progA,
+        vehicleId: e.vehiculoA,
+        scheduledStartAt: '2027-03-01T06:00:00-05:00',
+        scheduledEndAt: '2027-03-01T10:00:00-05:00',
+      }).expect(409);
+
+      expect(respuesta.body.details).toContainEqual({
+        field: 'crewMemberId',
+        reason:
+          'Todos los integrantes activos de la cuadrilla deben tener una ventana disponible que cubra toda la asignación.',
+      });
+      expect(await contarPorVehiculo(e.vehiculoA)).toBe(0);
+    },
+  );
 
   it('reemplaza ventanas dentro del rango y conserva los tramos externos', async () => {
     const e = await prepararEscenario();
