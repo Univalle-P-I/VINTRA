@@ -19,7 +19,8 @@
     "test:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
     "test:debug": "node --inspect-brk --experimental-vm-modules -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "node --env-file-if-exists=../.env.e2e --import ./scripts/assert-e2e-database.mjs --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
-    "test:e2e:prepare": "node --env-file-if-exists=../.env.e2e ./scripts/prepare-e2e-database.mjs"
+    "test:e2e:prepare": "node --env-file-if-exists=../.env.e2e ./scripts/prepare-e2e-database.mjs",
+    "test:migrations": "node --env-file-if-exists=../.env.e2e ./scripts/test-clean-migrations.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

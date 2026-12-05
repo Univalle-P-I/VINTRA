@@ -72,7 +72,7 @@ Las operaciones están agrupadas por recurso en `src/api/resources.ts`. Cada pan
 | --- | --- | --- |
 | Gestión de flota | `GET/POST /vehicles`, `PATCH /vehicles/{id}/status`, `GET /vehicle-types`, `GET /vehicles/statuses` | Registrar: `ADMIN`. Cambiar estado: `ADMIN` y `OP`, solo hacia las transiciones que devuelve `/vehicles/statuses`. |
 | Gestión de personal | `GET/POST /cuadrillas`, `GET/POST /personal/crew-members`, `GET /personal/drivers`, `PATCH /personal/drivers/{id}` | `ADMIN` |
-| Gestión de rutas | `GET/POST /macrorutas`, `GET/POST /microrutas`, `GET /barrios`, `GET /microrutas/{id}/barrios` | `ADMIN` |
+| Gestión de rutas | `GET/POST /macrorutas`, `GET/POST /microrutas`, `GET /barrios`, `GET /microrutas/{id}/barrios`, `GET/POST /schedules` | `ADMIN` y `OP` para horarios; `ADMIN` para rutas. |
 
 Los permisos de la interfaz (`CAN_MANAGE` en `navigation.ts`) siguen `x-vintra-roles` del contrato; el backend los vuelve a validar.
 
@@ -80,7 +80,7 @@ Las macro y microrrutas exigen su trazado como GeoJSON `MultiLineString` en EPSG
 
 La sección **Cuentas de usuario** muestra un aviso hasta que el backend publique `GET/POST /users`; sin ese módulo los conductores se identifican por los últimos caracteres del id de su cuenta.
 
-Los horarios, las asignaciones, el resumen y la vista del conductor todavía usan el estado local (`store.tsx`) porque sus operaciones están pendientes en el backend.
+Las asignaciones, el resumen y la vista del conductor todavía usan el estado local (`store.tsx`); sus operaciones no están conectadas en esta PR.
 
 ## Ejecución y validación
 
