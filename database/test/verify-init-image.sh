@@ -87,7 +87,27 @@ verify_case() {
         return 1
     fi
 
-    docker exec "$name" pg_isready --username "$DATABASE_USER" --dbname "$DATABASE"
+    attempts=0
+    while [ "$attempts" -lt 60 ]; do
+        if docker exec "$name" pg_isready --username "$DATABASE_USER" --dbname "$DATABASE"; then
+            break
+        fi
+
+        if [ "$(docker inspect --format '{{.State.Running}}' "$name")" != "true" ]; then
+            docker logs "$name"
+            echo "ERROR: el contenedor dejó de ejecutarse antes de aceptar conexiones ($mode)." >&2
+            return 1
+        fi
+
+        attempts=$((attempts + 1))
+        sleep 2
+    done
+
+    if [ "$attempts" -ge 60 ]; then
+        docker logs "$name"
+        echo "ERROR: PostgreSQL no aceptó conexiones a tiempo ($mode)." >&2
+        return 1
+    fi
 
     required_tables="$(query "$name" "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('user_account', 'profile', 'driver', 'vehicle', 'vehicle_type', 'assignment', 'microroute_schedule')")"
     if [ "$required_tables" -ne 7 ]; then
