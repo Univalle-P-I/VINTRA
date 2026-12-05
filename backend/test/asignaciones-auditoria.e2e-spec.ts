@@ -11,11 +11,52 @@ import { AppModule } from '../src/app.module';
 const TEST_JWT_SECRET = 'vintra-e2e-test-secret-at-least-32-characters';
 
 const DRIVER_ID = '00000000-0000-4000-8000-000000000d02';
+const AVAILABILITY_SEARCH_WEEKS = 5200;
 
-const START = '2027-01-04T08:30:00-05:00';
-const END = '2027-01-04T09:30:00-05:00';
-const RANGE_FROM = '2027-01-04T00:00:00-05:00';
-const RANGE_TO = '2027-01-05T00:00:00-05:00';
+async function findUnusedAvailabilityRange(
+  dataSource: DataSource,
+  crewMemberIds: string[],
+) {
+  const weekMs = 7 * 24 * 60 * 60 * 1000;
+  const dayMs = 24 * 60 * 60 * 1000;
+  const baseMonday = Date.UTC(2027, 0, 4);
+  const firstWeek =
+    Number.parseInt(randomUUID().replace(/-/g, '').slice(0, 8), 16) %
+    AVAILABILITY_SEARCH_WEEKS;
+
+  // PUT replaces the requested range; use a Monday without existing windows.
+  for (
+    let offset = 0;
+    offset < AVAILABILITY_SEARCH_WEEKS;
+    offset += 1
+  ) {
+    const monday = new Date(
+      baseMonday +
+        ((firstWeek + offset) % AVAILABILITY_SEARCH_WEEKS) * weekMs,
+    );
+    const date = monday.toISOString().slice(0, 10);
+    const nextDate = new Date(monday.getTime() + dayMs)
+      .toISOString()
+      .slice(0, 10);
+    const from = `${date}T00:00:00-05:00`;
+    const to = `${nextDate}T00:00:00-05:00`;
+    const overlap = await dataSource.query(
+      `SELECT 1
+       FROM staff_availability
+       WHERE (driver_id = $1 OR crew_member_id = ANY($2::uuid[]))
+       AND start_at < $4
+       AND end_at > $3
+       LIMIT 1`,
+      [DRIVER_ID, crewMemberIds, from, to],
+    );
+
+    if (overlap.length === 0) {
+      return { date, from, to };
+    }
+  }
+
+  throw new Error('No se encontró un lunes libre para los recursos de prueba.');
+}
 
 const GEOMETRY = {
   type: 'MultiLineString',
@@ -38,6 +79,8 @@ describe('Auditoría de asignaciones (e2e)', () => {
   let vehicleId: string | undefined;
   let assignmentId: string | undefined;
   let crewMemberIds: string[] = [];
+  let availabilityStartAt: string | undefined;
+  let availabilityEndAt: string | undefined;
 
   const originalJwtSecret = process.env.JWT_SECRET;
   const suffix = randomUUID().replace(/-/g, '').slice(0, 5).toUpperCase();
@@ -84,22 +127,24 @@ describe('Auditoría de asignaciones (e2e)', () => {
           );
         }
 
-        await dataSource.query(
-          `DELETE FROM staff_availability
-           WHERE driver_id = $1
-           AND start_at < $3
-           AND end_at > $2`,
-          [DRIVER_ID, RANGE_FROM, RANGE_TO],
-        );
-
-        if (crewMemberIds.length > 0) {
+        if (availabilityStartAt && availabilityEndAt) {
           await dataSource.query(
             `DELETE FROM staff_availability
-             WHERE crew_member_id = ANY($1::uuid[])
-             AND start_at < $3
-             AND end_at > $2`,
-            [crewMemberIds, RANGE_FROM, RANGE_TO],
+             WHERE driver_id = $1
+             AND start_at = $2
+             AND end_at = $3`,
+            [DRIVER_ID, availabilityStartAt, availabilityEndAt],
           );
+
+          if (crewMemberIds.length > 0) {
+            await dataSource.query(
+              `DELETE FROM staff_availability
+               WHERE crew_member_id = ANY($1::uuid[])
+               AND start_at = $2
+               AND end_at = $3`,
+              [crewMemberIds, availabilityStartAt, availabilityEndAt],
+            );
+          }
         }
 
         if (scheduleId) {
@@ -153,6 +198,19 @@ describe('Auditoría de asignaciones (e2e)', () => {
     )) as { id: string }[];
 
     crewMemberIds = members.map((member) => member.id);
+    const availabilityRange = await findUnusedAvailabilityRange(
+      dataSource,
+      crewMemberIds,
+    );
+    const scheduledStartAt = `${availabilityRange.date}T08:30:00-05:00`;
+    const scheduledEndAt = `${availabilityRange.date}T09:30:00-05:00`;
+    const availabilityWindow = {
+      startAt: `${availabilityRange.date}T08:00:00-05:00`,
+      endAt: `${availabilityRange.date}T10:00:00-05:00`,
+      isAvailable: true,
+    };
+    availabilityStartAt = availabilityWindow.startAt;
+    availabilityEndAt = availabilityWindow.endAt;
 
     // 2. Crear macroruta.
     const macro = await request(app.getHttpServer())
@@ -234,15 +292,9 @@ describe('Auditoría de asignaciones (e2e)', () => {
     vehicleId = vehicle.body.id;
 
     // 7. Registrar disponibilidad del conductor.
-    const availabilityWindow = {
-      startAt: '2027-01-04T08:00:00-05:00',
-      endAt: '2027-01-04T10:00:00-05:00',
-      isAvailable: true,
-    };
-
     await request(app.getHttpServer())
       .put(`/api/v1/drivers/${DRIVER_ID}/availability`)
-      .query({ from: RANGE_FROM, to: RANGE_TO })
+      .query({ from: availabilityRange.from, to: availabilityRange.to })
       .set('Authorization', authorization)
       .send({
         driverId: DRIVER_ID,
@@ -254,7 +306,7 @@ describe('Auditoría de asignaciones (e2e)', () => {
     for (const crewMemberId of crewMemberIds) {
       await request(app.getHttpServer())
         .put(`/api/v1/crew-members/${crewMemberId}/availability`)
-        .query({ from: RANGE_FROM, to: RANGE_TO })
+        .query({ from: availabilityRange.from, to: availabilityRange.to })
         .set('Authorization', authorization)
         .send({
           crewMemberId,
@@ -271,8 +323,8 @@ describe('Auditoría de asignaciones (e2e)', () => {
         driverId: DRIVER_ID,
         microrouteScheduleId: link.id,
         vehicleId,
-        scheduledStartAt: START,
-        scheduledEndAt: END,
+        scheduledStartAt,
+        scheduledEndAt,
       })
       .expect(201);
 
