@@ -5,7 +5,8 @@ Guía de la aplicación web de VINTRA y de su integración con el backend.
 ## Stack y requisitos
 
 - React con Vite y componentes en JavaScript/TypeScript.
-- Axios para consultar la API.
+- `fetch` a través de un cliente propio (`src/api/client.ts`) para consultar la API; Axios solo se usa en el indicador de conexión.
+- TypeScript con verificación estricta (`npm run typecheck`) y tipos de la API generados desde el contrato.
 - Node.js 22.13 o superior; CI usa Node.js 22 y el Dockerfile usa Node.js 22 Alpine.
 - npm con las versiones fijadas en [frontend/package-lock.json](../../frontend/package-lock.json).
 
@@ -22,9 +23,15 @@ frontend/
     ├── main.jsx            # Punto de entrada
     ├── App.jsx             # Navegación entre landing, acceso y consola
     ├── LandingPage.tsx
-    ├── LoginPage.tsx
+    ├── LoginPage.tsx       # Inicio de sesión real contra la API
     ├── Shell.tsx           # Navegación administrativa
-    ├── AdminPanel.tsx
+    ├── api/
+    │   ├── schema.d.ts     # GENERADO desde docs/openapi.yaml (no editar)
+    │   ├── types.ts        # Alias legibles de los esquemas del contrato
+    │   └── client.ts       # fetch + token + errores + renovación de sesión
+    ├── auth/
+    │   ├── auth-api.ts     # login, me, logout y equivalencia de roles
+    │   └── session-store.ts
     ├── FleetPanel.tsx
     ├── PeoplePanel.tsx
     ├── RoutePanel.tsx
@@ -41,7 +48,39 @@ La separación en carpetas `components/`, `views/`, `context/` y `services/` es 
 
 [ConnectionStatus.jsx](../../frontend/src/ConnectionStatus.jsx) lee `VITE_API_URL` y consulta `GET /health` y `GET /health/db` mediante Axios. El contrato normativo de rutas, requests, responses, errores y roles está en [OpenAPI v1](../openapi.yaml) y en la [especificación común](../API_SPECIFICATION.md). `x-vintra-implementation-status` distingue operaciones disponibles en runtime de las que las PR posteriores deben implementar.
 
-El acceso de la consola es una simulación visual: todavía no autentica contra la API. Los registros de flota, personal, rutas y recorridos se mantienen en el estado local de cada pantalla y no tienen persistencia. El mapa, el seguimiento y las notificaciones requieren integración posterior.
+### Tipos del contrato
+
+Los tipos de requests y responses **no se escriben a mano**: `npm run api:types` los genera desde [OpenAPI v1](../openapi.yaml) en `src/api/schema.d.ts`, y las pantallas los importan desde `src/api/types.ts`. Si el contrato cambia:
+
+1. Ejecuta `npm run api:types`.
+2. Ejecuta `npm run typecheck`: TypeScript señala cada pantalla que usa un campo que ya no existe o con otro tipo.
+3. Incluye el `schema.d.ts` regenerado en la misma PR.
+
+La CI regenera el archivo y falla si no coincide con el contrato, y también ejecuta la verificación de tipos.
+
+### Autenticación
+
+`LoginPage` envía email y contraseña a `POST /api/v1/auth/login`. El rol de la consola lo entrega el backend según los perfiles de la cuenta (`ADMIN` → Administrador, `OP` → Jefe de operaciones, `DRIVER` → Conductor); la pantalla no permite elegirlo. Los tokens se guardan en `sessionStorage`. El cliente HTTP agrega el token a cada petición y, ante un `401`, intenta renovar la sesión una vez con `POST /auth/refresh`; si no puede, vuelve al login con un aviso. El rol Ciudadano no existe en v1: la consulta pública de rutas queda en la página de inicio, sin cuenta.
+
+Mientras el backend no publique `GET /auth/me`, `POST /auth/refresh` y `POST /auth/logout`, la sesión no se recupera al recargar la página y se cierra cuando vence el access token (15 minutos).
+
+### Pantallas conectadas
+
+Las operaciones están agrupadas por recurso en `src/api/resources.ts`. Cada pantalla consulta con `useApiQuery` (estados de carga, error con reintento y recarga después de guardar) y traduce los `details` de un error `400` a los campos del formulario con `fieldErrors`.
+
+| Pantalla | Operaciones | Quién escribe |
+| --- | --- | --- |
+| Gestión de flota | `GET/POST /vehicles`, `PATCH /vehicles/{id}/status`, `GET /vehicle-types`, `GET /vehicles/statuses` | Registrar: `ADMIN`. Cambiar estado: `ADMIN` y `OP`, solo hacia las transiciones que devuelve `/vehicles/statuses`. |
+| Gestión de personal | `GET/POST /cuadrillas`, `GET/POST /personal/crew-members`, `GET /personal/drivers`, `PATCH /personal/drivers/{id}` | `ADMIN` |
+| Gestión de rutas | `GET/POST /macrorutas`, `GET/POST /microrutas`, `GET /barrios`, `GET /microrutas/{id}/barrios` | `ADMIN` |
+
+Los permisos de la interfaz (`CAN_MANAGE` en `navigation.ts`) siguen `x-vintra-roles` del contrato; el backend los vuelve a validar.
+
+Las macro y microrrutas exigen su trazado como GeoJSON `MultiLineString` en EPSG:4326. El formulario acepta pegar un `LineString`, `MultiLineString`, `Feature` o `FeatureCollection` de líneas (por ejemplo, exportado desde geojson.io) y `geometry.ts` lo convierte y valida antes de enviarlo.
+
+La sección **Cuentas de usuario** muestra un aviso hasta que el backend publique `GET/POST /users`; sin ese módulo los conductores se identifican por los últimos caracteres del id de su cuenta.
+
+Los horarios, las asignaciones, el resumen y la vista del conductor todavía usan el estado local (`store.tsx`) porque sus operaciones están pendientes en el backend.
 
 ## Ejecución y validación
 
@@ -56,6 +95,7 @@ Para validar y compilar:
 
 ```bash
 npm run lint
+npm run typecheck
 npm test
 npm run build
 npm run preview

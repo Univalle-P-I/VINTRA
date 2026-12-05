@@ -21,7 +21,7 @@ describe("RouteMap", () => {
   it("con datos oculta el estado vacío", () => {
     const data: MapData = {
       ...NO_MAP_DATA,
-      positions: [{ id: "p1", microrouteId: "m1", lat: 3.88, lng: -77.03, createdAt: "2026-11-14T10:00:00Z" }],
+      positions: [{ id: "p1", assignmentId: "a1", lat: 3.88, lng: -77.03, recordedAt: "2026-11-14T10:00:00Z" }],
     }
     render(<RouteMap data={data} />)
 

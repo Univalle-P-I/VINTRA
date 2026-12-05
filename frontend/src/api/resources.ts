@@ -1,0 +1,74 @@
+/**
+ * Operaciones de la API implementadas en el backend, agrupadas por recurso.
+ * Rutas, métodos y cuerpos siguen `docs/openapi.yaml`; los tipos vienen de
+ * `./types`, generados desde ese contrato.
+ */
+import { apiRequest } from "./client"
+import type {
+  CreateCrew,
+  CreateCrewMember,
+  CreateMacroroute,
+  CreateMicroroute,
+  CreateVehicle,
+  Crew,
+  CrewMember,
+  Driver,
+  Macroroute,
+  Microroute,
+  Neighborhood,
+  UpdateDriver,
+  UpdateVehicleStatus,
+  Vehicle,
+  VehicleType,
+} from "./types"
+import type { components } from "./schema"
+
+type Schemas = components["schemas"]
+export type VehicleStatusRule = Schemas["VehicleStatusRule"]
+export type MicrorouteNeighborhood = Schemas["MicrorouteNeighborhood"]
+
+/** Arma `?a=1&b=2` omitiendo los valores vacíos. */
+function query(params: Record<string, string | boolean | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") search.set(key, String(value))
+  }
+  const text = search.toString()
+  return text ? `?${text}` : ""
+}
+
+const post = <T>(path: string, body: unknown) => apiRequest<T>(path, { method: "POST", body })
+const patch = <T>(path: string, body: unknown) => apiRequest<T>(path, { method: "PATCH", body })
+
+// ── Flota (HU2/HU3) ──────────────────────────────────────────────
+export const fleetApi = {
+  listVehicles: () => apiRequest<Vehicle[]>("/vehicles"),
+  createVehicle: (body: CreateVehicle) => post<Vehicle>("/vehicles", body),
+  changeVehicleStatus: (id: string, body: UpdateVehicleStatus) =>
+    patch<Vehicle>(`/vehicles/${id}/status`, body),
+  listVehicleTypes: (isActive?: boolean) =>
+    apiRequest<VehicleType[]>(`/vehicle-types${query({ isActive })}`),
+  listStatusRules: () => apiRequest<VehicleStatusRule[]>("/vehicles/statuses"),
+}
+
+// ── Personal y cuadrillas (HU4) ──────────────────────────────────
+export const peopleApi = {
+  listCrews: () => apiRequest<Crew[]>("/cuadrillas"),
+  createCrew: (body: CreateCrew) => post<Crew>("/cuadrillas", body),
+  listCrewMembers: () => apiRequest<CrewMember[]>("/personal/crew-members"),
+  createCrewMember: (body: CreateCrewMember) => post<CrewMember>("/personal/crew-members", body),
+  listDrivers: () => apiRequest<Driver[]>("/personal/drivers"),
+  updateDriver: (id: string, body: UpdateDriver) => patch<Driver>(`/personal/drivers/${id}`, body),
+}
+
+// ── Rutas y barrios (HU7–HU9) ────────────────────────────────────
+export const routesApi = {
+  listMacroroutes: () => apiRequest<Macroroute[]>("/macrorutas"),
+  createMacroroute: (body: CreateMacroroute) => post<Macroroute>("/macrorutas", body),
+  listMicroroutes: (macrorouteId?: string) =>
+    apiRequest<Microroute[]>(`/microrutas${query({ macrorouteId })}`),
+  createMicroroute: (body: CreateMicroroute) => post<Microroute>("/microrutas", body),
+  listNeighborhoods: () => apiRequest<Neighborhood[]>("/barrios"),
+  listMicrorouteNeighborhoods: (microrouteId: string) =>
+    apiRequest<MicrorouteNeighborhood[]>(`/microrutas/${microrouteId}/barrios`),
+}

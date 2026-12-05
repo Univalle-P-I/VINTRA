@@ -7,9 +7,11 @@ import PeoplePanel from './PeoplePanel'
 import RoutePanel from './RoutePanel'
 import OperationsPanel from './OperationsPanel'
 import OverviewPanel from './OverviewPanel'
-import { MapPage, DriverPanel, CitizenPanel } from './RolePanels'
+import { MapPage, DriverPanel } from './RolePanels'
 import { DataProvider } from './store'
 import { CAN_MANAGE, homeFor, navFor } from './navigation'
+import { onSessionExpired } from './api/client'
+import { fetchCurrentUser, logout, uiRoleFor } from './auth/auth-api'
 import './styles/app.css'
 
 const EXIT_MS = 220
@@ -35,21 +37,55 @@ function App() {
   }
   const [role, setRole] = useState('admin')
   const [page, setPage] = useState('overview')
+  const [notice, setNotice] = useState('')
+  // Pantalla actual para los callbacks asíncronos (sesión restaurada o expirada).
+  const screenRef = useRef(screen)
+  useEffect(() => { screenRef.current = screen }, [screen])
 
   const top = () => window.scrollTo({ top: 0, behavior: 'smooth' })
   const goToHome = () => transition(() => { setScreen('landing'); top() })
   const goToLogin = () => transition(() => { setScreen('login'); top() })
   const navigate = (id) => { setPage(id); top() }
 
-  // La autenticación real aún no existe: el rol elegido en el login solo simula
-  // qué parte de la interfaz se muestra. Los permisos reales los define el backend.
-  const handleLogin = (selectedRole = 'admin') =>
-    transition(() => {
-      setRole(selectedRole)
-      setPage(homeFor(selectedRole))
-      setScreen('app')
-      top()
+  const enterApp = (signedRole) => {
+    setRole(signedRole)
+    setPage(homeFor(signedRole))
+    setNotice('')
+    setScreen('app')
+    top()
+  }
+
+  // El rol lo entrega el backend según los perfiles de la cuenta (POST /auth/login).
+  const handleLogin = ({ role: signedRole }) => transition(() => enterApp(signedRole))
+
+  const handleLogout = async () => {
+    await logout()
+    goToLogin()
+  }
+
+  // Si hay una sesión guardada (por ejemplo, tras recargar la página), se recupera.
+  useEffect(() => {
+    let active = true
+    fetchCurrentUser()
+      .then((user) => {
+        const restoredRole = user && uiRoleFor(user.roles)
+        if (active && restoredRole && screenRef.current !== 'app') enterApp(restoredRole)
+      })
+      .catch(() => {
+        // Sin sesión válida: se queda en la página pública.
+      })
+    return () => { active = false }
+  }, [])
+
+  // Cuando la sesión ya no se puede renovar, se vuelve al login con un aviso.
+  useEffect(() => {
+    onSessionExpired(() => {
+      if (screenRef.current !== 'app') return
+      setNotice('Tu sesión expiró. Vuelve a iniciar sesión.')
+      setScreen('login')
     })
+    return () => onSessionExpired(null)
+  }, [])
 
   const stage = (node) => (
     <div className={leaving ? 'screen screen-leaving' : 'screen'} key={screen}>
@@ -58,22 +94,21 @@ function App() {
   )
 
   if (screen === 'landing') return stage(<LandingPage onLogin={goToLogin} />)
-  if (screen === 'login') return stage(<LoginPage onHome={goToHome} onLogin={handleLogin} />)
+  if (screen === 'login') return stage(<LoginPage notice={notice} onHome={goToHome} onLogin={handleLogin} />)
 
   const allowed = navFor(role).some((i) => i.id === page) ? page : homeFor(role)
   const can = (k) => CAN_MANAGE[k].includes(role)
 
   return stage(
     <DataProvider>
-      <AppShell role={role} screen={allowed} onNavigate={navigate} onLogout={goToLogin} onHome={goToHome}>
+      <AppShell role={role} screen={allowed} onNavigate={navigate} onLogout={handleLogout} onHome={goToHome}>
         {allowed === 'overview' && <OverviewPanel role={role} onNavigate={navigate} />}
-        {allowed === 'fleet' && <FleetPanel canManage={can('fleet')} />}
+        {allowed === 'fleet' && <FleetPanel canManage={can('fleet')} canChangeStatus={can('fleetStatus')} />}
         {allowed === 'people' && <PeoplePanel canManage={can('people')} />}
         {allowed === 'routes' && <RoutePanel canManage={can('routes')} />}
         {allowed === 'operations' && <OperationsPanel canManage={can('operations')} />}
         {allowed === 'map' && <MapPage />}
         {allowed === 'myroute' && <DriverPanel />}
-        {allowed === 'schedules' && <CitizenPanel />}
       </AppShell>
     </DataProvider>
   )

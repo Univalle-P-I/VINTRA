@@ -1,46 +1,72 @@
 import { FormEvent, useState } from "react"
 
 import { Logo } from "./BrandMark"
+import { ApiError } from "./api/client"
+import { login, uiRoleFor } from "./auth/auth-api"
+import type { AuthUser } from "./auth/auth-api"
 import type { Role } from "./domain"
 import "./login-page.css"
 
-const accountTypes: { role: Role; title: string; description: string; soon?: boolean }[] = [
-  { role: "admin", title: "Administrador", description: "Visión completa de la plataforma." },
-  { role: "ops", title: "Jefe de operaciones", description: "Organiza y supervisa cada jornada." },
-  { role: "driver", title: "Conductor", description: "Solo lo necesario para hacer su recorrido." },
-  { role: "citizen", title: "Ciudadano", description: "Consulta de rutas y horarios.", soon: true },
-]
+export type SignedInUser = { role: Role; user: AuthUser }
+
+/** Texto para el usuario según cómo falló el inicio de sesión. */
+function loginErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return "Correo o contraseña incorrectos."
+    if (error.status === 400) return "Revisa que el correo tenga un formato válido."
+    return error.message
+  }
+  return "No se pudo iniciar sesión. Intenta de nuevo."
+}
 
 export default function LoginPage({
   onHome,
   onLogin,
+  notice,
 }: {
   onHome: () => void
-  onLogin: (role: Role) => void
+  onLogin: (signedIn: SignedInUser) => void
+  /** Aviso informativo, por ejemplo cuando la sesión anterior expiró. */
+  notice?: string
 }) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [role, setRole] = useState<Role>("admin")
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState("")
+  const [missingFields, setMissingFields] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (submitting) return
 
     if (!email.trim() || !password) {
+      setMissingFields(true)
       setMessage("Ingresa tu correo y contraseña para continuar.")
-
       return
     }
 
+    setMissingFields(false)
     setMessage("")
-
-    onLogin(role)
+    setSubmitting(true)
+    try {
+      // El rol lo decide el backend a partir de los perfiles de la cuenta.
+      const user = await login(email, password)
+      const role = uiRoleFor(user.roles)
+      if (!role) {
+        setMessage("Tu cuenta no tiene un perfil habilitado. Contacta al administrador.")
+        return
+      }
+      onLogin({ role, user })
+    } catch (error) {
+      setMessage(loginErrorMessage(error))
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  const selected = accountTypes.find((a) => a.role === role) ?? accountTypes[0]
-  const emailInvalid = Boolean(message) && !email.trim()
-  const passwordInvalid = Boolean(message) && !password
+  const emailInvalid = missingFields && !email.trim()
+  const passwordInvalid = missingFields && !password
 
   return (
     <div className="login-page">
@@ -62,47 +88,21 @@ export default function LoginPage({
         <div className="login-panel">
           <div className="login-heading">
             <h1>Inicio de sesión</h1>
-            <p>Elige tu perfil para continuar.</p>
+            <p>Ingresa con el correo de tu cuenta.</p>
           </div>
 
           <form className="login-form" noValidate onSubmit={submit}>
-            <fieldset className="login-profiles">
-              <legend>Tipo de cuenta</legend>
-              <div className="role-chips" role="radiogroup" aria-label="Tipo de cuenta">
-                {accountTypes.map((account) => (
-                  <label
-                    className="role-chip"
-                    data-disabled={account.soon ? true : undefined}
-                    data-selected={role === account.role}
-                    key={account.title}
-                  >
-                    <input
-                      checked={role === account.role}
-                      className="sr-only"
-                      disabled={account.soon}
-                      name="account-role"
-                      onChange={() => setRole(account.role)}
-                      type="radio"
-                      value={account.role}
-                    />
-                    <span>{account.title}</span>
-                    {account.soon && <small>Próximamente</small>}
-                  </label>
-                ))}
-              </div>
-              <p className="role-desc" key={role}>{selected.description}</p>
-            </fieldset>
-
             <label className="login-field">
-              <span>Usuario o correo</span>
+              <span>Correo electrónico</span>
               <input
                 aria-invalid={emailInvalid || undefined}
                 aria-describedby={emailInvalid ? "login-error" : undefined}
                 autoComplete="username"
+                inputMode="email"
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="usuario.ejemplo@example.org"
                 required
-                type="text"
+                type="email"
                 value={email}
               />
             </label>
@@ -131,16 +131,21 @@ export default function LoginPage({
               </span>
             </label>
 
+            {notice && !message && (
+              <p className="login-message" role="status">
+                {notice}
+              </p>
+            )}
+
             {message && (
               <p className="login-message" id="login-error" role="alert">
                 {message}
               </p>
             )}
 
-            <button className="login-submit" type="submit">
-              Iniciar sesión
+            <button aria-busy={submitting || undefined} className="login-submit" disabled={submitting} type="submit">
+              {submitting ? "Ingresando…" : "Iniciar sesión"}
             </button>
-            <p className="login-hint">Modo demostración: cualquier credencial permite entrar.</p>
           </form>
         </div>
       </main>

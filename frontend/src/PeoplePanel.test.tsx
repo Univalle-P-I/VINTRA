@@ -1,0 +1,109 @@
+import { render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import PeoplePanel from "./PeoplePanel"
+import { peopleApi } from "./api/resources"
+
+vi.mock("./api/resources", () => ({
+  peopleApi: {
+    listCrews: vi.fn(),
+    createCrew: vi.fn(),
+    listCrewMembers: vi.fn(),
+    createCrewMember: vi.fn(),
+    listDrivers: vi.fn(),
+    updateDriver: vi.fn(),
+  },
+}))
+
+const api = vi.mocked(peopleApi)
+const stamps = { createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" }
+const CREW = { id: "c-1", name: "Cuadrilla del Cascajal", isActive: true, ...stamps }
+const MEMBER = { id: "m-1", crewId: "c-1", fullName: "Julio Garavito", isActive: true, ...stamps }
+const DRIVER = { id: "d-1", userAccountId: "00000003-aaaa-4000-8000-000000000003", crewId: "c-1", startedAt: "2026-12-01T00:00:00Z", endedAt: null, isActive: true, ...stamps }
+
+describe("PeoplePanel conectado a la API", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.listCrews.mockResolvedValue([CREW])
+    api.listCrewMembers.mockResolvedValue([MEMBER])
+    api.listDrivers.mockResolvedValue([DRIVER])
+  })
+
+  it("muestra cuadrillas, integrantes y conductores del backend", async () => {
+    render(<PeoplePanel />)
+
+    const crewRow = (await screen.findByText("Cuadrilla del Cascajal", { selector: "strong" })).closest("tr") as HTMLElement
+    expect(within(crewRow).getAllByText("1")).toHaveLength(2)
+    expect(await screen.findByText("Julio Garavito")).toBeInTheDocument()
+    expect(screen.getByText("00000003")).toBeInTheDocument()
+    expect(screen.getByLabelText("Cuadrillas activas: 1")).toBeInTheDocument()
+  })
+
+  it("crea una cuadrilla y evita nombres repetidos", async () => {
+    api.createCrew.mockResolvedValue({ ...CREW, id: "c-2", name: "Cuadrilla Norte" })
+    const user = userEvent.setup()
+    render(<PeoplePanel />)
+    await screen.findByText("Julio Garavito")
+
+    await user.click(screen.getByRole("button", { name: "Crear cuadrilla" }))
+    const dialog = screen.getByRole("dialog")
+    await user.type(within(dialog).getByLabelText("Nombre de la cuadrilla"), "cuadrilla del cascajal")
+    await user.click(within(dialog).getByRole("button", { name: "Crear cuadrilla" }))
+    expect(within(dialog).getByText("Ya existe una cuadrilla con ese nombre.")).toBeInTheDocument()
+
+    await user.clear(within(dialog).getByLabelText("Nombre de la cuadrilla"))
+    await user.type(within(dialog).getByLabelText("Nombre de la cuadrilla"), "  Cuadrilla Norte ")
+    await user.click(within(dialog).getByRole("button", { name: "Crear cuadrilla" }))
+
+    expect(api.createCrew).toHaveBeenCalledWith({ name: "Cuadrilla Norte" })
+    expect(await screen.findByRole("status")).toHaveTextContent("Cuadrilla Cuadrilla Norte creada.")
+  })
+
+  it("registra un integrante con cuadrilla o sin ella", async () => {
+    api.createCrewMember.mockResolvedValue(MEMBER)
+    const user = userEvent.setup()
+    render(<PeoplePanel />)
+    await screen.findByText("Julio Garavito")
+
+    await user.click(screen.getByRole("button", { name: "Registrar integrante" }))
+    const dialog = screen.getByRole("dialog")
+    await user.type(within(dialog).getByLabelText("Nombre completo"), "Ana Ríos")
+    await user.selectOptions(within(dialog).getByLabelText("Cuadrilla"), "")
+    await user.click(within(dialog).getByRole("button", { name: "Registrar integrante" }))
+
+    expect(api.createCrewMember).toHaveBeenCalledWith({ fullName: "Ana Ríos", crewId: null })
+  })
+
+  it("mueve a un conductor de cuadrilla con PATCH", async () => {
+    api.updateDriver.mockResolvedValue({ ...DRIVER, crewId: null })
+    const user = userEvent.setup()
+    render(<PeoplePanel />)
+
+    await user.click(await screen.findByRole("button", { name: "Cambiar cuadrilla" }))
+    const dialog = screen.getByRole("dialog")
+    await user.selectOptions(within(dialog).getByLabelText("Cuadrilla"), "")
+    await user.click(within(dialog).getByRole("button", { name: "Guardar" }))
+
+    expect(api.updateDriver).toHaveBeenCalledWith("d-1", { crewId: null })
+  })
+
+  it("filtra integrantes por nombre y cuadrilla", async () => {
+    api.listCrewMembers.mockResolvedValue([MEMBER, { ...MEMBER, id: "m-2", fullName: "Jostein Gaarder", crewId: null }])
+    const user = userEvent.setup()
+    render(<PeoplePanel />)
+    await screen.findByText("Jostein Gaarder")
+
+    await user.selectOptions(screen.getByLabelText("Cuadrilla"), "Sin cuadrilla")
+    expect(screen.queryByText("Julio Garavito")).not.toBeInTheDocument()
+    expect(screen.getByText("Jostein Gaarder")).toBeInTheDocument()
+  })
+
+  it("indica que la gestión de cuentas espera el backend y oculta acciones sin permisos", async () => {
+    render(<PeoplePanel canManage={false} />)
+
+    expect(await screen.findByText("La gestión de cuentas aún no está disponible")).toBeInTheDocument()
+    expect(screen.getByText("GET /users")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Crear cuadrilla" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Cambiar cuadrilla" })).not.toBeInTheDocument()
+  })
+})
