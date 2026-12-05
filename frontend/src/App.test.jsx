@@ -3,20 +3,32 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import axios from 'axios'
 import App from './App'
+import { login, logout } from './auth/auth-api'
 
 vi.mock('./LandingMap', () => ({ default: () => null }))
+// El login real se prueba en LoginPage.test.tsx; aquí se simula la respuesta de la API.
+vi.mock('./auth/auth-api', async (importOriginal) => ({
+  ...(await importOriginal()),
+  login: vi.fn(),
+  logout: vi.fn(),
+}))
 vi.mock('axios', () => ({
   default: {
     get: vi.fn(),
   },
 }))
 
-async function signIn(user, account) {
+const API_ROLES = { Administrador: 'ADMIN', 'Jefe de operaciones': 'OP', Conductor: 'DRIVER' }
+
+async function signIn(user, account = 'Administrador') {
+  // El backend decide el rol según los perfiles de la cuenta.
+  vi.mocked(login).mockResolvedValue({
+    id: 'u-1', firstName: 'Demo', lastName: 'Vintra', roles: [API_ROLES[account]],
+  })
   const [enter] = await screen.findAllByRole('button', { name: /iniciar sesión/i })
   await user.click(enter)
-  await user.type(await screen.findByLabelText(/usuario o correo/i), 'demo@example.org')
+  await user.type(await screen.findByLabelText(/correo electrónico/i), 'demo@vintra.test')
   await user.type(screen.getByLabelText(/contraseña/i), 'clave')
-  if (account) await user.click(screen.getByRole('radio', { name: new RegExp(account) }))
   await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
   // La pantalla actual sale con una animación breve antes de mostrar la siguiente.
   await screen.findByRole('navigation', { name: 'Navegación de módulos' })
@@ -103,7 +115,7 @@ describe('App connection smoke test', () => {
     const [enter] = await screen.findAllByRole('button', { name: /iniciar sesión/i })
     await user.click(enter)
 
-    expect(await screen.findByLabelText(/usuario o correo/i)).toBeInTheDocument()
+    expect(await screen.findByLabelText(/correo electrónico/i)).toBeInTheDocument()
 
     await user.click(
       screen.getByRole('button', { name: /volver|inicio|regresar/i })
@@ -178,6 +190,7 @@ describe('App connection smoke test', () => {
     await signIn(user)
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
 
-    expect(await screen.findByLabelText(/usuario o correo/i)).toBeInTheDocument()
+    expect(await screen.findByLabelText(/correo electrónico/i)).toBeInTheDocument()
+    expect(logout).toHaveBeenCalledOnce()
   })
 })
