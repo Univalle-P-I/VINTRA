@@ -15,11 +15,14 @@ import {
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import { roles } from '../common/enums/roles.enum';
 import { Crew } from '../cuadrillas/entities/crew.entity';
+import { CrewMember } from '../personal/entities/crew-member.entity';
 import { MicrorouteSchedule } from '../horarios/entities/microroute-schedule.entity';
 import { Schedule } from '../horarios/entities/schedule.entity';
 import { Driver } from '../personal/entities/driver.entity';
 import { StaffAvailabilityService } from '../personal/staff-availability.service';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
+import { MicrorutasService } from '../rutas/microrutas/microrutas.service';
+import { UserAccount } from '../users/entities/user-account.entity';
 import {
   assertAssignmentMatchesSchedule,
   assertAssignmentStatusTransition,
@@ -33,10 +36,12 @@ import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { ListAssignmentsQueryDto } from './dto/list-assignments-query.dto';
 import { MyAssignmentsQueryDto } from './dto/my-assignments-query.dto';
 import { UpdateAssignmentDto } from './dto/update-assignment.dto';
+import { WorkOrderDTO } from './dto/work-order.dto';
 import { Assignment, AssignmentStatus } from './entities/assignment.entity';
 import { AssignmentLog } from './entities/assignment-log.entity';
 import { Vehiculo } from '../vehiculos/entidades/vehiculo.entity';
 import { isVehicleAssignable } from '../vehiculos/domain/estado-vehiculo.rules';
+import { TipoVehiculo } from '../vehiculos/entidades/tipo-vehiculo.entity';
 
 type AssignmentRelations = {
   driver: Driver & { crew?: Crew | null };
@@ -45,6 +50,17 @@ type AssignmentRelations = {
     schedule?: Schedule;
   };
   vehicle: Vehiculo;
+};
+
+type WorkOrderRelations = {
+  driver: Driver & { crew?: (Crew & { members: CrewMember[] }) | null };
+  microrouteSchedule: MicrorouteSchedule & {
+    microroute: Microruta & {
+      macroruta: { id: string; nombre: string; codigo: string };
+    };
+    schedule: Schedule;
+  };
+  vehicle: Vehiculo & { tipoVehiculo: TipoVehiculo };
 };
 
 interface AssignmentConflictRequest {
@@ -64,8 +80,11 @@ export class AsignacionesService {
     private readonly assignmentRepository: Repository<Assignment>,
     @InjectRepository(AssignmentLog)
     private readonly assignmentLogRepository: Repository<AssignmentLog>,
+    @InjectRepository(UserAccount)
+    private readonly userAccountRepository: Repository<UserAccount>,
     private readonly dataSource: DataSource,
     private readonly staffAvailabilityService: StaffAvailabilityService,
+    private readonly microrutasService: MicrorutasService,
   ) {}
 
   async listar(query: ListAssignmentsQueryDto = {}) {
@@ -211,6 +230,115 @@ export class AsignacionesService {
     const assignment = await this.loadAssignment(this.dataSource.manager, id);
     this.assertDriverOwnsAssignment(assignment, actor);
     return this.toResponse(assignment);
+  }
+
+  async obtenerOrdenTrabajo(
+    id: string,
+    actor: AuthenticatedUser,
+  ): Promise<WorkOrderDTO> {
+    const assignment = await this.assignmentRepository.findOne({
+      where: { id },
+      relations: {
+        driver: { crew: { members: true } },
+        microrouteSchedule: {
+          microroute: { macroruta: true },
+          schedule: true,
+        },
+        vehicle: { tipoVehiculo: true },
+      },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException('La asignación no existe.');
+    }
+
+    const relations = assignment as Assignment & WorkOrderRelations;
+    this.assertDriverOwnsAssignment(relations, actor);
+    if (
+      !assignment.isActive ||
+      assignment.assignmentStatus === AssignmentStatus.CANCELLED
+    ) {
+      throw new ConflictException(
+        'No se puede consultar la orden de una asignación cancelada o inactiva.',
+      );
+    }
+
+    const driverAccount = await this.userAccountRepository.findOne({
+      where: { id: relations.driver.userAccountId },
+    });
+    if (!driverAccount) {
+      throw new NotFoundException('La cuenta del conductor no existe.');
+    }
+
+    const { microrouteSchedule } = relations;
+    const { microroute, schedule } = microrouteSchedule;
+    const crew = relations.driver.crew;
+    const routeDetails = await this.microrutasService.obtenerContrato(
+      microroute.id,
+    );
+
+    return {
+      id: assignment.id,
+      assignmentStatus: assignment.assignmentStatus,
+      schedule: {
+        date: this.toServiceDate(assignment.scheduledStartAt),
+        dayOfWeek: microrouteSchedule.dayOfWeek,
+        shift: {
+          id: schedule.id,
+          name: schedule.name,
+          startTime: schedule.startTime,
+          endTime: schedule.endTime,
+        },
+      },
+      execution: {
+        scheduledStartAt: this.toIsoString(assignment.scheduledStartAt),
+        scheduledEndAt: this.toIsoString(assignment.scheduledEndAt),
+        startedAt: assignment.startedAt
+          ? this.toIsoString(assignment.startedAt)
+          : null,
+        endedAt: assignment.endedAt
+          ? this.toIsoString(assignment.endedAt)
+          : null,
+      },
+      driver: {
+        id: relations.driver.id,
+        fullName: `${driverAccount.firstName} ${driverAccount.lastName}`.trim(),
+      },
+      vehicle: {
+        id: relations.vehicle.id,
+        plate: relations.vehicle.placa.trim(),
+        type: {
+          id: relations.vehicle.tipoVehiculo.id,
+          code: relations.vehicle.tipoVehiculo.codigo,
+          name: relations.vehicle.tipoVehiculo.nombre,
+        },
+        capacityKg: relations.vehicle.capacidadKg,
+        capacityYd3: relations.vehicle.capacidadYd3,
+      },
+      crew: crew
+        ? {
+            id: crew.id,
+            name: crew.name,
+            members: crew.members
+              .filter((member) => member.isActive)
+              .map((member) => ({
+                id: member.id,
+                fullName: member.fullName,
+              })),
+          }
+        : null,
+      route: {
+        microrouteScheduleId: microrouteSchedule.id,
+        id: microroute.id,
+        name: microroute.nombre,
+        code: microroute.codigo,
+        macroRouteId: microroute.macroruta.id,
+        macroRouteName: microroute.macroruta.nombre,
+        macroRouteCode: microroute.macroruta.codigo,
+        geometry: routeDetails.geom,
+        neighborhoods: routeDetails.neighborhoods,
+      },
+    };
   }
 
   async obtenerMias(actor: AuthenticatedUser, query: MyAssignmentsQueryDto) {
@@ -563,9 +691,8 @@ export class AsignacionesService {
         driverId: item.driver.id,
         crewId: item.driver.crewId,
         vehicleId: item.vehicle.id,
-        microrouteId:
-          (item as Assignment & AssignmentRelations).microrouteSchedule
-            .microroute!.id,
+        microrouteId: (item as Assignment & AssignmentRelations)
+          .microrouteSchedule.microroute!.id,
       })),
     );
     return { codes };
@@ -688,7 +815,10 @@ export class AsignacionesService {
         .createQueryBuilder('assignment')
         .leftJoinAndSelect('assignment.driver', 'driver')
         .leftJoinAndSelect('driver.crew', 'crew')
-        .leftJoinAndSelect('assignment.microrouteSchedule', 'microrouteSchedule')
+        .leftJoinAndSelect(
+          'assignment.microrouteSchedule',
+          'microrouteSchedule',
+        )
         .leftJoinAndSelect('microrouteSchedule.microroute', 'microroute')
         .leftJoinAndSelect('assignment.vehicle', 'vehicle')
         .where('assignment.isActive = true')
@@ -746,7 +876,7 @@ export class AsignacionesService {
             candidate.microrouteSchedule.microroute!.id,
           ) ?? []),
           ...(candidate.driver.crewId
-            ? assignmentsByCrewId.get(candidate.driver.crewId) ?? []
+            ? (assignmentsByCrewId.get(candidate.driver.crewId) ?? [])
             : []),
         ]);
         const conflicts = [...relatedAssignments].filter(
@@ -775,8 +905,7 @@ export class AsignacionesService {
                 driverId: relations.driver.id,
                 crewId: relations.driver.crewId,
                 vehicleId: relations.vehicle.id,
-                microrouteId:
-                  relations.microrouteSchedule.microroute!.id,
+                microrouteId: relations.microrouteSchedule.microroute!.id,
               };
             }),
           ),
@@ -875,6 +1004,19 @@ export class AsignacionesService {
     return value instanceof Date
       ? value.toISOString()
       : new Date(value).toISOString();
+  }
+
+  private toServiceDate(value: Date | string): string {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Bogota',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(value instanceof Date ? value : new Date(value));
+    const values = Object.fromEntries(
+      parts.map(({ type, value: partValue }) => [type, partValue]),
+    );
+    return `${values.year}-${values.month}-${values.day}`;
   }
 
   private mapDatabaseError(error: unknown): void {
