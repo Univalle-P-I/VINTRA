@@ -30,14 +30,14 @@ const START = new Date('2026-12-07T11:00:00.000Z');
 const END = new Date('2026-12-07T15:00:00.000Z');
 
 function createAssignmentFixture() {
-const crew = {
-  id: 'crew-1',
-  name: 'Cuadrilla Norte',
-  isActive: true,
-  members: [],
-  createdAt: new Date('2026-12-01T00:00:00.000Z'),
-  updatedAt: new Date('2026-12-01T00:00:00.000Z'),
-  }as Crew;
+  const crew = {
+    id: 'crew-1',
+    name: 'Cuadrilla Norte',
+    isActive: true,
+    members: [],
+    createdAt: new Date('2026-12-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+  } as Crew;
   const driver = {
     id: DRIVER_ID,
     userAccountId: ACTOR_ID,
@@ -640,6 +640,29 @@ describe('AsignacionesService', () => {
     await expect(
       harness.service.obtenerOrdenTrabajo(ASSIGNMENT_ID, admin),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('reports a missing assignment when the update lock cannot be acquired', async () => {
+    const harness = createHarness();
+    harness.conflictsBuilder.getOne.mockResolvedValueOnce(null);
+
+    await expect(
+      harness.service.actualizar(
+        ASSIGNMENT_ID,
+        { assignmentStatus: AssignmentStatus.CANCELLED },
+        ACTOR_ID,
+        '',
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(harness.conflictsBuilder.setLock).toHaveBeenCalledWith(
+      'pessimistic_write',
+    );
+    expect(harness.conflictsBuilder.where).toHaveBeenCalledWith(
+      'assignment.id = :id',
+      { id: ASSIGNMENT_ID },
+    );
+    expect(harness.managerAssignmentRepository.save).not.toHaveBeenCalled();
   });
 
   it('updates non-reserving assignments and rejects empty or inconsistent updates', async () => {
