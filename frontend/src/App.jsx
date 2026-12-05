@@ -103,7 +103,7 @@ function App() {
     <DataProvider>
       <AppShell role={role} screen={allowed} onNavigate={navigate} onLogout={handleLogout} onHome={goToHome}>
         {allowed === 'overview' && <OverviewPanel role={role} onNavigate={navigate} />}
-        {allowed === 'fleet' && <FleetPanel canManage={can('fleet')} />}
+        {allowed === 'fleet' && <FleetPanel canManage={can('fleet')} canChangeStatus={can('fleetStatus')} />}
         {allowed === 'people' && <PeoplePanel canManage={can('people')} />}
         {allowed === 'routes' && <RoutePanel canManage={can('routes')} />}
         {allowed === 'operations' && <OperationsPanel canManage={can('operations')} />}
