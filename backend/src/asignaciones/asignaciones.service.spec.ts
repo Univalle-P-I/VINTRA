@@ -8,6 +8,7 @@ import { roles } from '../common/enums/roles.enum';
 import { Crew } from '../cuadrillas/entities/crew.entity';
 import { MicrorouteSchedule } from '../horarios/entities/microroute-schedule.entity';
 import { Schedule } from '../horarios/entities/schedule.entity';
+import { CrewMember } from '../personal/entities/crew-member.entity';
 import { Driver } from '../personal/entities/driver.entity';
 import { StaffAvailabilityService } from '../personal/staff-availability.service';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
@@ -33,6 +34,7 @@ function createAssignmentFixture() {
     id: 'crew-1',
     name: 'Cuadrilla Norte',
     isActive: true,
+    members: [],
   } as Crew;
   const driver = {
     id: DRIVER_ID,
@@ -52,6 +54,8 @@ function createAssignmentFixture() {
   const microroute = {
     id: ROUTE_ID,
     nombre: 'Ruta Centro',
+    codigo: 'MR-01',
+    macroruta: { id: 'macro-1', nombre: 'Macroruta Centro', codigo: 'MAC-01' },
     activo: true,
   } as Microruta;
   const microrouteSchedule = {
@@ -67,6 +71,9 @@ function createAssignmentFixture() {
   const vehicle = {
     id: VEHICLE_ID,
     placa: 'ABC123',
+    tipoVehiculo: { id: 'type-1', codigo: 'COMPACT', nombre: 'Compactador' },
+    capacidadKg: '1200',
+    capacidadYd3: '15',
     activo: true,
     estado: EstadoVehiculo.DISPONIBLE,
   } as Vehiculo;
@@ -114,6 +121,31 @@ function createHarness() {
   const listingBuilder = createQueryBuilder([fixture.assignment]);
   const assignmentRepository = {
     createQueryBuilder: jest.fn().mockReturnValue(listingBuilder),
+    findOne: jest.fn().mockResolvedValue(fixture.assignment),
+  };
+  const userAccountRepository = {
+    findOne: jest.fn().mockResolvedValue({
+      id: ACTOR_ID,
+      firstName: 'Ana',
+      lastName: 'García',
+    }),
+  };
+  const microrutasService = {
+    obtenerContrato: jest.fn().mockResolvedValue({
+      geom: {
+        type: 'MultiLineString',
+        coordinates: [[[-77.0, 3.8], [-77.1, 3.9]]],
+      },
+      neighborhoods: [
+        {
+          id: 'route-neighborhood-1',
+          microrouteId: ROUTE_ID,
+          neighborhoodId: 'neighborhood-1',
+          orderVisit: 1,
+          neighborhood: { id: 'neighborhood-1', name: 'Centro' },
+        },
+      ],
+    }),
   };
   const managerAssignmentRepository = {
     createQueryBuilder: jest.fn().mockReturnValue(conflictsBuilder),
@@ -170,14 +202,18 @@ function createHarness() {
   const service = new AsignacionesService(
     assignmentRepository as never,
     logRepository as never,
+    userAccountRepository as never,
     dataSource as never,
     staffAvailabilityService as unknown as StaffAvailabilityService,
+    microrutasService as never,
   );
 
   return {
     service,
     fixture,
     assignmentRepository,
+    userAccountRepository,
+    microrutasService,
     managerAssignmentRepository,
     driverRepository,
     microrouteScheduleRepository,
@@ -474,6 +510,130 @@ describe('AsignacionesService', () => {
         roles: [roles.DRIVER],
       } as AuthenticatedUser),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('builds a work order from the current assignment relations without checking resource availability', async () => {
+    const harness = createHarness();
+    const crewMember = {
+      id: 'member-1',
+      fullName: 'Luis Operario',
+      isActive: true,
+    } as CrewMember;
+    const inactiveMember = {
+      id: 'member-2',
+      fullName: 'Miembro Inactivo',
+      isActive: false,
+    } as CrewMember;
+    harness.fixture.crew.members = [crewMember, inactiveMember];
+    harness.fixture.driver.crewId = harness.fixture.crew.id;
+    harness.fixture.driver.crew = harness.fixture.crew;
+    harness.fixture.assignment.assignmentStatus = AssignmentStatus.IN_PROGRESS;
+
+    await expect(
+      harness.service.obtenerOrdenTrabajo(ASSIGNMENT_ID, admin),
+    ).resolves.toMatchObject({
+      id: ASSIGNMENT_ID,
+      assignmentStatus: AssignmentStatus.IN_PROGRESS,
+      schedule: {
+        date: '2026-12-07',
+        dayOfWeek: 1,
+        shift: {
+          name: 'Mañana',
+          startTime: '06:00:00',
+          endTime: '10:00:00',
+        },
+      },
+      execution: {
+        scheduledStartAt: START.toISOString(),
+        scheduledEndAt: END.toISOString(),
+      },
+      driver: { id: DRIVER_ID, fullName: 'Ana García' },
+      vehicle: {
+        id: VEHICLE_ID,
+        plate: 'ABC123',
+        type: { id: 'type-1', code: 'COMPACT', name: 'Compactador' },
+        capacityKg: '1200',
+        capacityYd3: '15',
+      },
+      crew: {
+        id: 'crew-1',
+        name: 'Cuadrilla Norte',
+        members: [{ id: 'member-1', fullName: 'Luis Operario' }],
+      },
+      route: {
+        microrouteScheduleId: LINK_ID,
+        id: ROUTE_ID,
+        name: 'Ruta Centro',
+        code: 'MR-01',
+        macroRouteId: 'macro-1',
+        macroRouteName: 'Macroruta Centro',
+        macroRouteCode: 'MAC-01',
+        geometry: {
+          type: 'MultiLineString',
+          coordinates: [[[-77.0, 3.8], [-77.1, 3.9]]],
+        },
+        neighborhoods: [
+          {
+            id: 'route-neighborhood-1',
+            microrouteId: ROUTE_ID,
+            neighborhoodId: 'neighborhood-1',
+            orderVisit: 1,
+            neighborhood: { id: 'neighborhood-1', name: 'Centro' },
+          },
+        ],
+      },
+    });
+
+    expect(harness.assignmentRepository.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        relations: {
+          driver: { crew: { members: true } },
+          microrouteSchedule: {
+            microroute: { macroruta: true },
+            schedule: true,
+          },
+          vehicle: { tipoVehiculo: true },
+        },
+      }),
+    );
+    expect(harness.conflictsBuilder.getMany).not.toHaveBeenCalled();
+    expect(
+      harness.staffAvailabilityService.assertAssignmentAvailable,
+    ).not.toHaveBeenCalled();
+    expect(harness.microrutasService.obtenerContrato).toHaveBeenCalledWith(
+      ROUTE_ID,
+    );
+  });
+
+  it('returns not found for missing or unauthorized work orders', async () => {
+    const harness = createHarness();
+    harness.assignmentRepository.findOne.mockResolvedValueOnce(null);
+
+    await expect(
+      harness.service.obtenerOrdenTrabajo(ASSIGNMENT_ID, admin),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      harness.service.obtenerOrdenTrabajo(ASSIGNMENT_ID, {
+        id: 'other-user',
+        roles: [roles.DRIVER],
+      } as AuthenticatedUser),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(harness.userAccountRepository.findOne).not.toHaveBeenCalled();
+  });
+
+  it('does not expose orders for cancelled or inactive assignments', async () => {
+    const harness = createHarness();
+
+    harness.fixture.assignment.assignmentStatus = AssignmentStatus.CANCELLED;
+    await expect(
+      harness.service.obtenerOrdenTrabajo(ASSIGNMENT_ID, admin),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    harness.fixture.assignment.assignmentStatus = AssignmentStatus.COMPLETED;
+    harness.fixture.assignment.isActive = false;
+    await expect(
+      harness.service.obtenerOrdenTrabajo(ASSIGNMENT_ID, admin),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('updates non-reserving assignments and rejects empty or inconsistent updates', async () => {

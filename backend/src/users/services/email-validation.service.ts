@@ -21,12 +21,17 @@ export class EmailValidationService {
     return Promise.resolve(this.tokenHasherService.generateToken());
   }
 
-  async saveHashEmailToken(email: string,requestIp?: string,): Promise<string | null> {
+  async saveHashEmailToken(
+    email: string,
+    requestIp?: string,
+  ): Promise<string | null> {
     const user = await this.userService.findUserAccount(email, {
       includeInactive: true,
     });
     if (!user) throw new ApiNotFoundException();
-    if (user.emailVerifiedAt) {return null;}
+    if (user.emailVerifiedAt) {
+      return null;
+    }
 
     await this.emailValidationTokenRepo.update(
       { userAccountId: user.id, isActive: true },
@@ -38,6 +43,7 @@ export class EmailValidationService {
     const tokenRecord = this.emailValidationTokenRepo.create({
       userAccountId: user.id,
       userAccount: user,
+      email: user.email,
       tokenHash: this.tokenHasherService.hashToken(token),
       requestIp: requestIp ?? null,
       isActive: true,

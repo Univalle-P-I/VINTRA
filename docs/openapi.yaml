@@ -16,7 +16,7 @@ tags:
   - name: Health
     description: Implemented public availability checks.
   - name: Authentication
-    description: Normative session contract; handlers are pending implementation.
+    description: Normative session contract; login is implemented and the remaining handlers are pending implementation.
   - name: Users
     description: Normative account/profile contract; handlers are pending implementation.
   - name: Personal
@@ -948,7 +948,7 @@ paths:
         email; the selected UI role is never an authorization claim. Roles come
         from the authenticated account's profile.
       security: []
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -2198,6 +2198,46 @@ paths:
         '409':
           $ref: '#/components/responses/ApiError'
 
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/assignments/{assignmentId}/work-order:
+    get:
+      tags: [Assignments]
+      operationId: getAssignmentWorkOrder
+      x-vintra-roles: [ADMIN, OP, DRIVER]
+      summary: Get the work order derived from an assignment
+      description: |
+        Returns a live operational view of the assignment and its current
+        relations; no work-order record is persisted. Drivers may read only
+        their own assignment. Orders are available while an assignment is
+        active and in SCHEDULED, IN_PROGRESS, or COMPLETED status. Cancelled or
+        inactive assignments return 409. This read does not revalidate
+        resource availability or conflicts.
+      x-vintra-implementation-status: implemented
+      parameters:
+        - name: assignmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Work order with assignment, execution, crew, vehicle, driver, and route data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkOrder'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
   /api/v1/assignments/{assignmentId}/history:
@@ -3494,6 +3534,145 @@ components:
               - DRIVER_OVERLAP
               - MICROROUTE_OVERLAP
               - VEHICLE_OVERLAP
+
+    WorkOrder:
+      type: object
+      required: [id, assignmentStatus, schedule, execution, driver, vehicle, crew, route]
+      properties:
+        id:
+          type: string
+          format: uuid
+        assignmentStatus:
+          $ref: '#/components/schemas/AssignmentStatus'
+        schedule:
+          type: object
+          required: [date, dayOfWeek, shift]
+          properties:
+            date:
+              type: string
+              format: date
+              description: Service date in America/Bogota.
+            dayOfWeek:
+              type: integer
+              minimum: 1
+              maximum: 7
+              description: ISO weekday, Monday is 1 and Sunday is 7.
+            shift:
+              type: object
+              required: [id, name, startTime, endTime]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: [string, 'null']
+                startTime:
+                  type: string
+                  format: time
+                endTime:
+                  type: string
+                  format: time
+        execution:
+          type: object
+          required: [scheduledStartAt, scheduledEndAt, startedAt, endedAt]
+          properties:
+            scheduledStartAt:
+              type: string
+              format: date-time
+            scheduledEndAt:
+              type: string
+              format: date-time
+            startedAt:
+              type: [string, 'null']
+              format: date-time
+            endedAt:
+              type: [string, 'null']
+              format: date-time
+        driver:
+          type: object
+          required: [id, fullName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            fullName:
+              type: string
+        vehicle:
+          type: object
+          required: [id, plate, type, capacityKg, capacityYd3]
+          properties:
+            id:
+              type: string
+              format: uuid
+            plate:
+              type: string
+            type:
+              type: object
+              required: [id, code, name]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                code:
+                  type: string
+                name:
+                  type: string
+            capacityKg:
+              type: string
+            capacityYd3:
+              type: string
+        crew:
+          oneOf:
+            - $ref: '#/components/schemas/WorkOrderCrew'
+            - type: 'null'
+        route:
+          type: object
+          required: [microrouteScheduleId, id, name, code, macroRouteId, macroRouteName, macroRouteCode, geometry, neighborhoods]
+          properties:
+            microrouteScheduleId:
+              type: string
+              format: uuid
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            code:
+              type: string
+            macroRouteId:
+              type: string
+              format: uuid
+            macroRouteName:
+              type: string
+            macroRouteCode:
+              type: string
+            geometry:
+              $ref: '#/components/schemas/MultiLineString'
+            neighborhoods:
+              type: array
+              items:
+                $ref: '#/components/schemas/MicrorouteNeighborhood'
+
+    WorkOrderCrew:
+      type: object
+      required: [id, name, members]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        members:
+          type: array
+          items:
+            type: object
+            required: [id, fullName]
+            properties:
+              id:
+                type: string
+                format: uuid
+              fullName:
+                type: string
 
     CrewSummary:
       type: object

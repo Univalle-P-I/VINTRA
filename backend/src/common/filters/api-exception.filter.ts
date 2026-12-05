@@ -53,6 +53,8 @@ function getErrorCode(status: number): ApiErrorCode {
       return 'NOT_FOUND';
     case HttpStatus.CONFLICT:
       return 'CONFLICT';
+    case HttpStatus.SERVICE_UNAVAILABLE:
+      return 'REQUEST_ERROR';
     default:
       return status >= HttpStatus.INTERNAL_SERVER_ERROR
         ? 'INTERNAL_ERROR'
