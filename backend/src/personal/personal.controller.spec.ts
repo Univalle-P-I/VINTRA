@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { ROLES_KEY } from '../common/decorators/roles.decorator';
+import { roles } from '../common/enums/roles.enum';
 import { InMemoryRepository } from '../testing/in-memory.repository';
 import { callApi } from '../testing/http-client';
 import { CrewMember } from './entities/crew-member.entity';
@@ -39,6 +41,28 @@ describe('PersonalController (HTTP)', () => {
   let baseUrl: string;
   let drivers: InMemoryRepository<Driver>;
   let members: InMemoryRepository<CrewMember>;
+
+  it('declara los roles del contrato en cada operación', () => {
+    const readable = [roles.ADMIN, roles.OPERATOR];
+    const adminOnly = [roles.ADMIN];
+    const rolesFor = (methodName: string) =>
+      Reflect.getMetadata(
+        ROLES_KEY,
+        Object.getOwnPropertyDescriptor(PersonalController.prototype, methodName)
+          ?.value,
+      );
+
+    expect(rolesFor('findDrivers')).toEqual(readable);
+    expect(rolesFor('findDriver')).toEqual(readable);
+    expect(rolesFor('findCrewMembers')).toEqual(readable);
+    expect(rolesFor('findCrewMember')).toEqual(readable);
+    expect(rolesFor('createDriver')).toEqual(adminOnly);
+    expect(rolesFor('updateDriver')).toEqual(adminOnly);
+    expect(rolesFor('deactivateDriver')).toEqual(adminOnly);
+    expect(rolesFor('createCrewMember')).toEqual(adminOnly);
+    expect(rolesFor('updateCrewMember')).toEqual(adminOnly);
+    expect(rolesFor('deactivateCrewMember')).toEqual(adminOnly);
+  });
 
   beforeEach(async () => {
     drivers = new InMemoryRepository<Driver>();

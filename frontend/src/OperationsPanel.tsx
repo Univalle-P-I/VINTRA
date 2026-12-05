@@ -1,123 +1,96 @@
-import { FormEvent, useMemo, useState } from "react"
-import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField } from "./ui"
+import { useMemo, useState } from "react"
+import { Badge, Button, DataTable, EmptyState, Field, Figure, PageHeading, Section, SelectField } from "./ui"
 import type { Column } from "./ui"
-import { isVehicleAssignable, localDateKey } from "./domain"
-import type { Assignment } from "./domain"
-import { useData } from "./store-context"
-import { useToast } from "./useToast"
-import MapView from "./MapView"
-import { assignmentConflict, findConflicts } from "./conflicts"
+import { ASSIGNMENTS_PAGE_LIMIT, fleetApi, operationsApi, peopleApi, routesApi } from "./api/resources"
+import type { AssignmentFilters } from "./api/resources"
+import type { Assignment } from "./api/types"
+import { CONFLICT_LABEL, STATUS_LABEL, STATUS_TONE, dayRange } from "./assignments"
+import { useApiQuery } from "./api/useApiQuery"
+import { PendingService, QueryView } from "./QueryFeedback"
+import { useOperationalMapData } from "./route-map"
+import { figureFrom } from "./figures"
+import { OperationalMapView } from "./RolePanels"
 
 const fmt = (iso: string) => new Date(iso).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })
-const blank = { crew: "", microrouteId: "", vehicle: "", startAt: "", endAt: "" }
 
 export default function OperationsPanel({ canManage = true }: { canManage?: boolean }) {
-  const { assignments, crews, microroutes, vehicles, add } = useData()
-  const [filters, setFilters] = useState({ date: "", crew: "Todas", vehicle: "Todos", microrouteId: "Todas" })
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState(blank)
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const { show, toast } = useToast()
+  const [filters, setFilters] = useState({ date: "", crewId: "", vehicleId: "", microrouteId: "" })
+  const query = useMemo<AssignmentFilters>(() => ({
+    ...(filters.date ? dayRange(filters.date) : {}),
+    crewId: filters.crewId || undefined,
+    vehicleId: filters.vehicleId || undefined,
+    microrouteId: filters.microrouteId || undefined,
+  }), [filters])
+  const assignmentsQuery = useApiQuery(() => operationsApi.listAssignments(query), JSON.stringify(query))
+  const crews = useApiQuery(peopleApi.listCrews).data ?? []
+  const vehicles = useApiQuery(fleetApi.listVehicles).data ?? []
+  const microroutes = useApiQuery(() => routesApi.listMicroroutes()).data ?? []
+  const map = useOperationalMapData()
 
-  const conflicts = useMemo(() => findConflicts(assignments), [assignments])
-  const usable = vehicles.filter(isVehicleAssignable)
-  const activeMicroroutes = microroutes.filter((m) => m.isActive)
-  const rows = useMemo(() => assignments.filter((a) =>
-    (!filters.date || a.startAt.slice(0, 10) === filters.date) &&
-    (filters.crew === "Todas" || a.crew === filters.crew) &&
-    (filters.vehicle === "Todos" || a.vehicle === filters.vehicle) &&
-    (filters.microrouteId === "Todas" || a.microrouteId === filters.microrouteId)
-  ), [assignments, filters])
-
-  const [today] = useState(() => localDateKey())
-  const canCreate = crews.length > 0 && activeMicroroutes.length > 0 && usable.length > 0
+  const listed = figureFrom(assignmentsQuery, (rows) => rows.length)
+  const inProgress = figureFrom(assignmentsQuery, (rows) => rows.filter((a) => a.assignmentStatus === "IN_PROGRESS").length)
+  const withConflicts = figureFrom(assignmentsQuery, (rows) => rows.filter((a) => a.conflicts?.length).length)
   const set = (k: keyof typeof filters) => (v: string) => setFilters((f) => ({ ...f, [k]: v }))
-  const close = () => { setOpen(false); setDraft(blank); setErrors({}) }
-  const openForm = () => setOpen(true) as void
-
-  function save(e: FormEvent) {
-    e.preventDefault()
-    const next: Record<string, string> = {}
-    if (!draft.crew) next.crew = "Selecciona una cuadrilla."
-    if (!draft.microrouteId) next.microroute = "Selecciona una microrruta."
-    if (!draft.vehicle) next.vehicle = "Selecciona un vehículo."
-    if (!draft.startAt) next.startAt = "Indica cuándo inicia."
-    if (!draft.endAt) next.endAt = "Indica cuándo termina."
-    else if (draft.startAt && draft.endAt <= draft.startAt) next.endAt = "El fin debe ser posterior al inicio."
-    setErrors(next)
-    if (Object.keys(next).length) return
-    const selectedMicroroute = activeMicroroutes.find((m) => m.id === draft.microrouteId)
-    if (!selectedMicroroute) {
-      setErrors({ microroute: "Selecciona una microrruta activa." })
-      return
-    }
-    const candidate = { ...draft, microroute: selectedMicroroute.name }
-    const conflict = assignmentConflict(candidate, assignments)
-    if (conflict) {
-      setErrors({ conflict: `No se puede guardar: ${conflict.toLowerCase()} en el horario seleccionado.` })
-      return
-    }
-    add.assignment(candidate); close(); show("Asignación guardada.")
-  }
 
   const columns: Column<Assignment>[] = [
-    { header: "Microrruta", render: (a) => <strong>{a.microroute}</strong> },
-    { header: "Cuadrilla", render: (a) => a.crew },
-    { header: "Vehículo", render: (a) => a.vehicle },
-    { header: "Inicio", render: (a) => fmt(a.startAt) },
-    { header: "Fin", render: (a) => fmt(a.endAt) },
-    { header: "Revisión", render: (a) => conflicts.has(a.id) ? <Badge tone="warn">{conflicts.get(a.id)}</Badge> : <Badge tone="ok">Sin conflictos</Badge> },
+    { header: "Microrruta", render: (a) => <strong>{a.microroute?.name ?? "—"}</strong> },
+    { header: "Cuadrilla", render: (a) => a.crew?.name ?? "Sin cuadrilla" },
+    { header: "Vehículo", render: (a) => a.vehicle?.plate ?? "—" },
+    { header: "Inicio", render: (a) => fmt(a.scheduledStartAt) },
+    { header: "Fin", render: (a) => fmt(a.scheduledEndAt) },
+    { header: "Estado", render: (a) => <Badge tone={STATUS_TONE[a.assignmentStatus]}>{STATUS_LABEL[a.assignmentStatus]}</Badge> },
+    {
+      header: "Revisión",
+      render: (a) => a.conflicts?.length
+        ? <div className="actions">{a.conflicts.map((c) => <Badge key={c} tone="warn">{CONFLICT_LABEL[c] ?? c}</Badge>)}</div>
+        : <Badge tone="ok">Sin conflictos</Badge>,
+    },
   ]
-
-  const blocker = !crews.length ? "Crea una cuadrilla en Gestión de personal." : !activeMicroroutes.length ? "Activa una microrruta en Gestión de rutas." : !usable.length ? "Registra un vehículo activo y disponible en Gestión de flota." : ""
 
   return <>
     <PageHeading
       title="Gestión de operación"
-      description="Cada asignación une una cuadrilla, una microrruta y un vehículo en una fecha y hora."
-      action={canManage ? <Button disabled={!canCreate} icon="plus" primary onClick={openForm}>Nueva asignación</Button> : undefined}
+      description="Cada asignación une a un conductor (y su cuadrilla), un horario de microrruta y un vehículo."
+      action={canManage ? <Button disabled icon="plus" primary>Nueva asignación</Button> : undefined}
     />
-    {canManage && blocker && <div className="attention"><strong>Antes de asignar</strong>{blocker}</div>}
+    {canManage && (
+      <div className="attention">
+        <strong>Crear asignaciones aún no está disponible</strong>
+        Para crear una asignación hay que elegir el día concreto del horario de la microrruta, y el servicio de horarios todavía no lo entrega.
+      </div>
+    )}
 
     <div className="figures">
-      <Figure lead label="Asignaciones de hoy" value={assignments.filter((a) => a.startAt.slice(0, 10) === today).length} />
-      <Figure label="Asignaciones registradas" value={assignments.length} />
-      <Figure label="Con conflictos" value={conflicts.size} note={conflicts.size ? "Revisa los horarios repetidos" : undefined} />
+      <Figure lead label="Asignaciones listadas" {...listed} />
+      <Figure label="En curso" {...inProgress} />
+      <Figure label="Con conflictos" value={withConflicts.value} note={withConflicts.value ? "Revisa los horarios repetidos" : withConflicts.note} />
     </div>
 
     <Section title="Asignaciones">
       <div className="filters">
         <Field label="Fecha" type="date" value={filters.date} onChange={set("date")} />
-        <SelectField label="Cuadrilla" value={filters.crew} onChange={set("crew")}><option>Todas</option>{crews.map((c) => <option key={c.id}>{c.name}</option>)}</SelectField>
-        <SelectField label="Vehículo" value={filters.vehicle} onChange={set("vehicle")}><option>Todos</option>{vehicles.map((v) => <option key={v.id}>{v.plate}</option>)}</SelectField>
-        <SelectField label="Microrruta" value={filters.microrouteId} onChange={set("microrouteId")}><option>Todas</option>{microroutes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField>
+        <SelectField label="Cuadrilla" value={filters.crewId} onChange={set("crewId")}><option value="">Todas</option>{crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</SelectField>
+        <SelectField label="Vehículo" value={filters.vehicleId} onChange={set("vehicleId")}><option value="">Todos</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</SelectField>
+        <SelectField label="Microrruta" value={filters.microrouteId} onChange={set("microrouteId")}><option value="">Todas</option>{microroutes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField>
       </div>
-      <DataTable caption="Asignaciones de operación" columns={columns} rows={rows} empty={
-        <EmptyState title={assignments.length ? "Ninguna asignación coincide con los filtros" : "Todavía no hay asignaciones"}>
-          <p>{assignments.length ? "Cambia o limpia los filtros para ver más resultados." : "Las asignaciones aparecerán aquí cuando se creen o se consulten desde el sistema."}</p>
-        </EmptyState>} />
+      <QueryView query={assignmentsQuery} what="las asignaciones" pending={<PendingService title="Las asignaciones aún no están disponibles" operations={["GET /assignments", "POST /assignments"]} />}>
+        {(rows) => <>
+          {rows.length >= ASSIGNMENTS_PAGE_LIMIT && (
+            <p className="muted" role="status">Se muestran las primeras {ASSIGNMENTS_PAGE_LIMIT} asignaciones. Usa los filtros para acotar la búsqueda.</p>
+          )}
+          <DataTable caption="Asignaciones de operación" columns={columns} rows={rows} empty={
+            <EmptyState title={Object.values(filters).some(Boolean) ? "Ninguna asignación coincide con los filtros" : "Todavía no hay asignaciones"}>
+              <p>{Object.values(filters).some(Boolean) ? "Cambia o limpia los filtros para ver más resultados." : "Las asignaciones aparecerán aquí cuando se creen."}</p>
+            </EmptyState>} />
+        </>}
+      </QueryView>
     </Section>
 
-    <Section title="Seguimiento en el mapa" subtitle="Cada posición pertenece a una asignación; la API puede mostrar su vehículo y microrruta asociados.">
-      <MapView label="Mapa de seguimiento de Buenaventura" />
+    <Section
+      title="Seguimiento en el mapa"
+      subtitle={map.live ? "Rutas, barrios y posiciones registradas de las asignaciones." : "Trazados de las rutas. Las posiciones en vivo llegarán con GET /map-data."}
+    >
+      <OperationalMapView map={map} label="Mapa de seguimiento de Buenaventura" />
     </Section>
-
-    {open && (
-      <Modal title="Nueva asignación" onClose={close}>
-        <form noValidate onSubmit={save}>
-          <div className="form-grid">
-          <SelectField error={errors.crew} label="Cuadrilla" required value={draft.crew} onChange={(v) => setDraft((d) => ({ ...d, crew: v }))}><option value="">Seleccionar</option>{crews.map((c) => <option key={c.id}>{c.name}</option>)}</SelectField>
-          <SelectField error={errors.microroute} label="Microrruta" required value={draft.microrouteId} onChange={(v) => setDraft((d) => ({ ...d, microrouteId: v }))}><option value="">Seleccionar</option>{activeMicroroutes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField>
-          <SelectField error={errors.vehicle} label="Vehículo" required value={draft.vehicle} onChange={(v) => setDraft((d) => ({ ...d, vehicle: v }))}><option value="">Seleccionar</option>{usable.map((v) => <option key={v.id}>{v.plate}</option>)}</SelectField>
-            <span />
-          <Field label="Inicio" required type="datetime-local" value={draft.startAt} onChange={(v) => setDraft((d) => ({ ...d, startAt: v }))} error={errors.startAt} />
-          <Field label="Fin" required type="datetime-local" value={draft.endAt} onChange={(v) => setDraft((d) => ({ ...d, endAt: v }))} error={errors.endAt} />
-          </div>
-        {errors.conflict && <p className="form-alert" role="alert" style={{ marginTop: 12 }}>{errors.conflict}</p>}
-          <p className="muted" style={{ marginTop: 12 }}>Solo se listan vehículos activos y disponibles.</p>
-          <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit">Guardar asignación</Button><Button onClick={close}>Cancelar</Button></div>
-        </form>
-      </Modal>)}
-    {toast}
   </>
 }
