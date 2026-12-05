@@ -296,6 +296,9 @@ describe('Auditoría de asignaciones (e2e)', () => {
     expect(createLog).toBeDefined();
     expect(createLog.actorId).toBe(actorId);
     expect(createLog.entityId).toBe(assignmentId);
+    expect(createLog.createdAt).toBe(
+      new Date(createLog.createdAt).toISOString(),
+    );
     expect(createLog.old).toBeNull();
     expect(createLog.new).toMatchObject({
       id: assignmentId,
@@ -330,8 +333,14 @@ describe('Auditoría de asignaciones (e2e)', () => {
     expect(updateLog).toBeDefined();
     expect(updateLog.actorId).toBe(actorId);
     expect(updateLog.entityId).toBe(assignmentId);
+    expect(updateLog.createdAt).toBe(
+      new Date(updateLog.createdAt).toISOString(),
+    );
     expect(updateLog.old).toMatchObject({ assignment_status: 'SCHEDULED' });
     expect(updateLog.new).toMatchObject({ assignment_status: 'CANCELLED' });
+    expect(Date.parse(createLog.createdAt)).toBeLessThanOrEqual(
+      Date.parse(updateLog.createdAt),
+    );
 
     expect(
       history.body.map((entry: { action: string }) => entry.action),
