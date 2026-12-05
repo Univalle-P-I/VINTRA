@@ -16,7 +16,7 @@ tags:
   - name: Health
     description: Implemented public availability checks.
   - name: Authentication
-    description: Normative session contract; handlers are pending implementation.
+    description: Normative session contract; login is implemented and the remaining handlers are pending implementation.
   - name: Users
     description: Normative account/profile contract; handlers are pending implementation.
   - name: Personal
@@ -948,7 +948,7 @@ paths:
         email; the selected UI role is never an authorization claim. Roles come
         from the authenticated account's profile.
       security: []
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:

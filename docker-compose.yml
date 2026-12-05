@@ -53,7 +53,7 @@ services:
       context: ./frontend
       args:
         VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
-        VITE_API_URL: ${VITE_API_URL:-http://localhost:3002}
+        VITE_API_URL: ${VITE_API_URL:?Define VITE_API_URL para el entorno que se va a construir}
     ports:
       - "${IP:-127.0.0.1}:${FRONTEND_PORT:-5174}:80"
     depends_on:
