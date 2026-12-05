@@ -54,7 +54,7 @@ Los workflows [`production-deploy.yml`](../../.github/workflows/production-deplo
 
 Los workflows requieren los secretos de GitHub `HOST`, `USERNAME` y `SSH_KEY`. Configúrados en la sección de secretos del repositorio.
 
-Cada directorio de despliegue tiene su propio archivo `.env`, con valores distintos donde corresponda. En particular, configurados con la IP `127.0.0.1` y los puertos de cada entorno indicados abajo. Las variables `VITE_API_URL` y `VITE_BASE_PATH` se incorporan durante la compilación del frontend; el valor local de `.env.example` no debe copiarse sin revisar en el VPS.
+Cada directorio de despliegue tiene su propio archivo `.env`, con valores distintos donde corresponda. En particular, configurados con la IP `127.0.0.1` y los puertos de cada entorno indicados abajo. Docker Compose lee ese `.env` al ejecutar `up --build`; `VITE_API_URL` se incorpora durante la compilación del frontend. Debe coincidir con la URL pública de la tabla anterior: producción usa `https://vintra.qsuene.com/api` y staging usa `https://vintra.qsuene.com/dev/api`. Compose exige que la variable esté definida y falla el build si falta, en lugar de generar una imagen apuntando accidentalmente a `localhost`. El valor local de `.env.example` no debe copiarse sin revisar en el VPS.
 
 ## Puertos y exposición de red
 
@@ -96,7 +96,7 @@ El `docker-compose.yml` de la raíz necesita credenciales de PostgreSQL y `JWT_S
 - `JWT_SECRET`, generado como un valor aleatorio y mantenido en privado.
 - `IP`, `POSTGRES_PORT`, `BACKEND_PORT` y `FRONTEND_PORT`, con `IP=127.0.0.1`.
 - `CORS_ORIGIN`, correspondiente al origen público del frontend.
-- `VITE_API_URL`, la URL pública correcta de la API una vez confirmada.
+- `VITE_API_URL`, `https://vintra.qsuene.com/api` en producción o `https://vintra.qsuene.com/dev/api` en staging.
 - `VITE_BASE_PATH`, cuando se requiera para servir el frontend bajo una ruta como `/dev`.
 
 No se deben de usar las credenciales de ejemplo como credenciales reales. El archivo `.env.example` solo funciona para desarrollo local.

@@ -1,23 +1,39 @@
-
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import LoginPage from './LoginPage'
+import { ApiError } from './api/client'
+import { login } from './auth/auth-api'
+
+vi.mock('./auth/auth-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./auth/auth-api')>()),
+  login: vi.fn(),
+}))
+
+const loginMock = vi.mocked(login)
+const operador = { id: 'u-1', firstName: 'Wainer', lastName: 'Arroyo', roles: ['OP' as const] }
+
+async function fillAndSubmit(email = 'operador@vintra.test', password = 'Clave-1!') {
+  const user = userEvent.setup()
+  if (email) await user.type(screen.getByLabelText(/correo electrónico/i), email)
+  if (password) await user.type(screen.getByLabelText(/contraseña/i), password)
+  await user.click(screen.getByRole('button', { name: /iniciar sesión/i }))
+  return user
+}
 
 describe('LoginPage', () => {
-  it('muestra el formulario y los tipos de cuenta', () => {
+  beforeEach(() => {
+    loginMock.mockReset()
+  })
+
+  it('muestra el formulario de correo y contraseña, sin selector de perfil', () => {
     render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
 
-    expect(
-      screen.getByRole('heading', { name: /inicio de sesión/i }),
-    ).toBeInTheDocument()
-
-    expect(screen.getByLabelText(/usuario o correo/i)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /inicio de sesión/i })).toBeInTheDocument()
+    expect(screen.getByLabelText(/correo electrónico/i)).toHaveAttribute('type', 'email')
     expect(screen.getByLabelText(/contraseña/i)).toBeInTheDocument()
-
-    expect(screen.getByText('Administrador')).toBeInTheDocument()
-    expect(screen.getByText('Conductor')).toBeInTheDocument()
-    expect(screen.getByText('Ciudadano')).toBeInTheDocument()
+    // El rol lo decide el backend: la pantalla ya no ofrece elegirlo.
+    expect(screen.queryAllByRole('radio')).toHaveLength(0)
   })
 
   it('no muestra errores antes de enviar el formulario', () => {
@@ -26,90 +42,89 @@ describe('LoginPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('ofrece tres perfiles activos y deja Ciudadano como próximamente', () => {
-    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
-
-    const radios = screen.getAllByRole('radio')
-    expect(radios).toHaveLength(4)
-    expect(screen.getByRole('radio', { name: /Jefe de operaciones/ })).toBeEnabled()
-    expect(screen.getByRole('radio', { name: /Ciudadano/ })).toBeDisabled()
-    expect(screen.getByText('Próximamente')).toBeInTheDocument()
-  })
-
-  it('envía el perfil elegido al iniciar sesión', async () => {
-    const user = userEvent.setup()
+  it('inicia sesión con la API y entrega el rol que devuelve el backend', async () => {
+    loginMock.mockResolvedValue(operador)
     const onLogin = vi.fn()
     render(<LoginPage onHome={vi.fn()} onLogin={onLogin} />)
 
-    await user.type(screen.getByLabelText(/usuario o correo/i), 'jefe@example.org')
-    await user.type(screen.getByLabelText(/contraseña/i), 'clave')
-    await user.click(screen.getByRole('radio', { name: /Jefe de operaciones/ }))
-    await user.click(screen.getByRole('button', { name: /iniciar sesión/i }))
+    await fillAndSubmit()
 
-    expect(onLogin).toHaveBeenCalledExactlyOnceWith('ops')
+    expect(loginMock).toHaveBeenCalledExactlyOnceWith('operador@vintra.test', 'Clave-1!')
+    expect(onLogin).toHaveBeenCalledExactlyOnceWith({ role: 'ops', user: operador })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('muestra un mensaje claro cuando las credenciales son incorrectas', async () => {
+    loginMock.mockRejectedValue(new ApiError(401, 'AUTHENTICATION_REQUIRED'))
+    const onLogin = vi.fn()
+    render(<LoginPage onHome={vi.fn()} onLogin={onLogin} />)
+
+    await fillAndSubmit()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Correo o contraseña incorrectos.')
+    expect(onLogin).not.toHaveBeenCalled()
+  })
+
+  it('avisa cuando no hay conexión con el servidor', async () => {
+    loginMock.mockRejectedValue(new ApiError(0, 'NETWORK_ERROR'))
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
+
+    await fillAndSubmit()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no se pudo conectar/i)
+  })
+
+  it('rechaza una cuenta sin perfiles habilitados', async () => {
+    loginMock.mockResolvedValue({ ...operador, roles: [] })
+    const onLogin = vi.fn()
+    render(<LoginPage onHome={vi.fn()} onLogin={onLogin} />)
+
+    await fillAndSubmit()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no tiene un perfil habilitado/i)
+    expect(onLogin).not.toHaveBeenCalled()
+  })
+
+  it('deshabilita el botón mientras espera la respuesta', async () => {
+    loginMock.mockReturnValue(new Promise(() => {}))
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
+
+    await fillAndSubmit()
+
+    expect(screen.getByRole('button', { name: /ingresando/i })).toBeDisabled()
   })
 
   it('muestra un mensaje cuando el correo está vacío', async () => {
-    const user = userEvent.setup()
-    const onLogin = vi.fn()
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
 
-    render(<LoginPage onHome={vi.fn()} onLogin={onLogin} />)
+    await fillAndSubmit('', 'Clave-1!')
 
-    await user.clear(screen.getByLabelText(/usuario o correo/i))
-    await user.click(screen.getByRole('button', { name: /iniciar sesión/i }))
-
-    expect(
-      screen.getByText(
-        'Ingresa tu correo y contraseña para continuar.',
-      ),
-    ).toBeInTheDocument()
-
-    expect(onLogin).not.toHaveBeenCalled()
+    expect(screen.getByText('Ingresa tu correo y contraseña para continuar.')).toBeInTheDocument()
+    expect(loginMock).not.toHaveBeenCalled()
   })
 
-  it('muestra un mensaje cuando la contraseña está vacía', async () => {
-    const user = userEvent.setup()
-    const onLogin = vi.fn()
+  it('marca como inválido solo el campo vacío', async () => {
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
 
-    render(<LoginPage onHome={vi.fn()} onLogin={onLogin} />)
+    await fillAndSubmit('alguien@example.org', '')
 
-    await user.clear(screen.getByLabelText(/contraseña/i))
-    await user.click(screen.getByRole('button', { name: /iniciar sesión/i }))
-
-    expect(
-      screen.getByText(
-        'Ingresa tu correo y contraseña para continuar.',
-      ),
-    ).toBeInTheDocument()
-
-    expect(onLogin).not.toHaveBeenCalled()
+    expect(screen.getByLabelText(/contraseña/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText(/correo electrónico/i)).not.toHaveAttribute('aria-invalid')
+    expect(loginMock).not.toHaveBeenCalled()
   })
 
-  it('ejecuta onLogin cuando ambos campos tienen contenido', async () => {
-    const user = userEvent.setup()
-    const onLogin = vi.fn()
+  it('muestra el aviso recibido, por ejemplo de sesión expirada', () => {
+    render(<LoginPage notice="Tu sesión expiró." onHome={vi.fn()} onLogin={vi.fn()} />)
 
-    render(<LoginPage onHome={vi.fn()} onLogin={onLogin} />)
-
-    await user.type(screen.getByLabelText(/usuario o correo/i), 'usuario@example.org')
-    await user.type(screen.getByLabelText(/contraseña/i), 'clave')
-    await user.click(screen.getByRole('button', { name: /iniciar sesión/i }))
-
-    expect(onLogin).toHaveBeenCalledExactlyOnceWith('admin')
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Tu sesión expiró.')
   })
 
   it('ejecuta onHome al pulsar el botón de inicio', async () => {
     const user = userEvent.setup()
     const onHome = vi.fn()
-
     render(<LoginPage onHome={onHome} onLogin={vi.fn()} />)
 
-    await user.click(
-      screen.getByRole('button', {
-        name: /volver a la página de inicio/i,
-      }),
-    )
+    await user.click(screen.getByRole('button', { name: /volver a la página de inicio/i }))
 
     expect(onHome).toHaveBeenCalledOnce()
   })
@@ -126,16 +141,5 @@ describe('LoginPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ocultar' }))
     expect(input).toHaveAttribute('type', 'password')
-  })
-
-  it('marca como inválido el campo vacío al fallar la validación', async () => {
-    const user = userEvent.setup()
-    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
-
-    await user.type(screen.getByLabelText(/usuario o correo/i), 'alguien@example.org')
-    await user.click(screen.getByRole('button', { name: /iniciar sesión/i }))
-
-    expect(screen.getByLabelText(/contraseña/i)).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByLabelText(/usuario o correo/i)).not.toHaveAttribute('aria-invalid')
   })
 })

@@ -29,6 +29,16 @@ jobs:
       - name: Run lint
         run: npm run lint
 
+      # Los tipos de la API se generan desde docs/openapi.yaml. Si alguien cambia
+      # el contrato sin regenerarlos, este paso falla y muestra la diferencia.
+      - name: Check API types match the contract
+        run: |
+          npm run api:types
+          git diff --exit-code -- src/api/schema.d.ts
+
+      - name: Type check
+        run: npm run typecheck
+
       - name: Run tests
         run: npm test
 
