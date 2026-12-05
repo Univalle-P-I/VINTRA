@@ -1,6 +1,6 @@
 # Diccionario de Datos
 
-Documentación de las 36 tablas: 18 entidades del modelo y 18 tablas de auditoría `*_log`. No se incluye la tabla de sistema `spatial_ref_sys` de PostGIS.
+Documentación del esquema operativo y sus tablas de auditoría `*_log`. No se incluye la tabla de sistema `spatial_ref_sys` de PostGIS.
 
 ## Índice
 
@@ -23,6 +23,7 @@ Documentación de las 36 tablas: 18 entidades del modelo y 18 tablas de auditor�
   - [crew](#crew)
   - [crew\_member](#crew_member)
   - [driver](#driver)
+  - [staff\_availability](#staff_availability)
   - [assignment](#assignment)
   - [vehicle\_position](#vehicle_position)
   - [user\_account\_log](#user_account_log)
@@ -30,6 +31,7 @@ Documentación de las 36 tablas: 18 entidades del modelo y 18 tablas de auditor�
   - [crew\_log](#crew_log)
   - [crew\_member\_log](#crew_member_log)
   - [driver\_log](#driver_log)
+  - [staff\_availability\_log](#staff_availability_log)
   - [macroroute\_log](#macroroute_log)
   - [microroute\_log](#microroute_log)
   - [assignment\_log](#assignment_log)
@@ -330,6 +332,24 @@ conductor asignado a una cuadrilla
 - user_account_id referencia user_account(id): una cuenta de usuario puede corresponder a varios registros de conductor; cada registro de conductor pertenece a una cuenta de usuario.
 - crew_id referencia crew(id): una cuadrilla puede tener varios conductores; cada registro de conductor pertenece a una sola cuadrilla.
 
+## staff_availability
+
+Ventanas laborales persistidas para conductores e integrantes de cuadrilla.
+
+| Atributo | Descripción | Tipo | Longitud | Mandatorio | Único | Clave | Restricciones | Índice |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | Identificador único de la ventana. | UUID | N/A | SI | SI | PK | DEFAULT gen_random_uuid() | staff_availability_pkey (id) |
+| driver_id | Conductor al que pertenece la ventana; NULL si es de un integrante. | UUID | N/A | NO | NO | FK | FK driver(id); ON DELETE CASCADE; exactamente uno de driver_id/crew_member_id debe informarse | idx_staff_availability_driver_window |
+| crew_member_id | Integrante al que pertenece la ventana; NULL si es de un conductor. | UUID | N/A | NO | NO | FK | FK crew_member(id); ON DELETE CASCADE; exactamente uno de driver_id/crew_member_id debe informarse | idx_staff_availability_crew_member_window |
+| start_at | Inicio inclusivo del intervalo. | TIMESTAMPTZ | N/A | SI | NO | N/A | Parte de intervalo semiabierto `[start_at, end_at)` | — |
+| end_at | Fin exclusivo del intervalo. | TIMESTAMPTZ | N/A | SI | NO | N/A | CHECK (end_at > start_at); no se solapa con otra ventana de la misma persona | — |
+| is_available | Indica si la persona está disponible en el intervalo. | BOOLEAN | N/A | SI | NO | N/A | — | — |
+| updated_at | Fecha y hora de última modificación. | TIMESTAMPTZ | N/A | SI | NO | N/A | DEFAULT now() | — |
+| created_at | Fecha y hora de creación. | TIMESTAMPTZ | N/A | SI | NO | N/A | DEFAULT now() | — |
+
+- Las dos FK son mutuamente excluyentes; la migración valida que haya exactamente un titular.
+- El trigger impide ventanas solapadas para la misma persona; dos ventanas adyacentes son válidas.
+
 ## assignment
 
 ejecución concreta de una programación de microrruta con conductor y vehículo
@@ -462,6 +482,25 @@ auditoría de cambios en driver
 
 - entity_id referencia driver(id): una entidad puede tener muchos registros de auditoría; cada registro pertenece a una sola entidad.
 - actor_id referencia user_account(id): un actor puede tener muchos registros de auditoría; cada registro pertenece a un solo actor.
+
+## staff_availability_log
+
+Auditoría de cambios en las ventanas laborales de conductores e integrantes.
+
+| Atributo | Descripción | Tipo | Longitud | Mandatorio | Único | Clave | Restricciones | Índice |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | Identificador único del evento de auditoría. | UUID | N/A | SI | SI | PK | DEFAULT gen_random_uuid() | staff_availability_log_pkey (id) |
+| entity_id | Identificador de la ventana afectada. | UUID | N/A | NO | NO | FK | FK staff_availability(id); ON DELETE SET NULL | idx_staff_availability_log_entity_id (entity_id) |
+| actor_id | Cuenta que realizó la acción, o NULL para un proceso automático. | UUID | N/A | NO | NO | FK | FK user_account(id); ON DELETE SET NULL | idx_staff_availability_log_actor_id (actor_id) |
+| action | Acción registrada. | ENUM | N/A | SI | NO | N/A | ENUM: CREATE, UPDATE, SOFT_DELETE, DELETE, RESTORE | — |
+| old | Valores anteriores al cambio en formato JSON. | JSONB | N/A | NO | NO | N/A | NULL permitido | — |
+| new | Valores actuales al cambio en formato JSON. | JSONB | N/A | NO | NO | N/A | NULL permitido | — |
+| request_ip | Dirección IP desde la que se originó la acción. | INET | N/A | NO | NO | N/A | NULL permitido | — |
+| is_active | Indica si el registro de auditoría está vigente. | BOOLEAN | N/A | SI | NO | N/A | DEFAULT TRUE | — |
+| created_at | Fecha y hora de creación del registro (UTC). | TIMESTAMPTZ | N/A | SI | NO | N/A | DEFAULT now() | idx_staff_availability_log_created_at (created_at) |
+
+- entity_id referencia staff_availability(id); borrar la ventana conserva el registro de auditoría con entity_id NULL.
+- actor_id referencia user_account(id); borrar la cuenta conserva el registro de auditoría con actor_id NULL.
 
 ## macroroute_log
 
