@@ -945,7 +945,14 @@ export class AsignacionesService {
         },
         vehicle: true,
       },
-      ...(lock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      ...(lock
+        ? {
+            lock: {
+              mode: 'pessimistic_write' as const,
+              tables: ['assignment'],
+            },
+          }
+        : {}),
     });
 
     if (!assignment) {
