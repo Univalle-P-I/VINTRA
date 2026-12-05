@@ -8,8 +8,9 @@ están **pendientes de runtime**. El contrato común ya fue aprobado bajo el
 issue #66; no debe seguir describiéndose como una decisión pendiente.
 
 En v1, `schedule` representa el horario operativo de una microruta, no un turno
-laboral del personal. La disponibilidad de conductores es un contrato separado
-documentado en [API_PERSONAL.md](API_PERSONAL.md).
+laboral del personal. La disponibilidad de conductores e integrantes de
+cuadrilla es un contrato separado documentado en
+[API_PERSONAL.md](API_PERSONAL.md).
 
 ## Endpoints contractuales
 
