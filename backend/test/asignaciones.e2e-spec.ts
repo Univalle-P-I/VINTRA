@@ -192,38 +192,17 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
   }, 30000);
 
   afterAll(async () => {
-    if (db?.isInitialized) {
-      if (creados.vehiculos.length > 0) {
-        await db.query(
-          `DELETE FROM assignment_log
-           WHERE entity_id IN (
-             SELECT id FROM assignment WHERE vehicle_id = ANY($1)
-           )`,
-          [creados.vehiculos],
-        );
-      }
-      // Las FK con ON DELETE CASCADE eliminan microrutas, programaciones y asignaciones.
-      if (creados.vehiculos.length > 0) {
-        await db.query('DELETE FROM assignment WHERE vehicle_id = ANY($1)', [
-          creados.vehiculos,
-        ]);
-      }
-      const tablas: [string, string[]][] = [
-        ['driver', creados.conductores],
-        ['crew', creados.cuadrillas],
-        ['vehicle', creados.vehiculos],
-        ['vehicle_type', creados.vehicleTypes],
-        ['macroroute', creados.macrorutas],
-        ['schedule', creados.horarios],
-        ['user_account', creados.usuarios],
-      ];
-      for (const [tabla, ids] of tablas) {
-        if (ids.length > 0) {
-          await db.query(`DELETE FROM ${tabla} WHERE id = ANY($1)`, [ids]);
     try {
       if (db?.isInitialized) {
-        // Las FK con ON DELETE CASCADE eliminan microrutas, programaciones y asignaciones.
         if (creados.vehiculos.length > 0) {
+          await db.query(
+            `DELETE FROM assignment_log
+             WHERE entity_id IN (
+               SELECT id FROM assignment WHERE vehicle_id = ANY($1)
+             )`,
+            [creados.vehiculos],
+          );
+          // Las FK con ON DELETE CASCADE eliminan microrutas, programaciones y asignaciones.
           await db.query('DELETE FROM assignment WHERE vehicle_id = ANY($1)', [
             creados.vehiculos,
           ]);
@@ -241,7 +220,6 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
           if (ids.length > 0) {
             await db.query(`DELETE FROM ${tabla} WHERE id = ANY($1)`, [ids]);
           }
-
         }
       }
     } finally {
