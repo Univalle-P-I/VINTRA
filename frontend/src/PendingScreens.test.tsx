@@ -65,7 +65,7 @@ describe("Resumen", () => {
     render(<OverviewPanel role="admin" onNavigate={vi.fn()} />)
 
     expect(await screen.findByLabelText("Vehículos disponibles: sin dato")).toHaveTextContent("—")
-    expect(screen.getByText("No se pudo cargar")).toBeInTheDocument()
+    expect(await screen.findByText("No se pudo cargar")).toBeInTheDocument()
     expect(screen.queryByLabelText("Vehículos disponibles: 0")).not.toBeInTheDocument()
     expect(screen.queryByText("Registrar los vehículos")).not.toBeInTheDocument()
   })

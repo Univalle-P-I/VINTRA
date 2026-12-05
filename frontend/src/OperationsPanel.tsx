@@ -7,7 +7,7 @@ import type { Assignment } from "./api/types"
 import { CONFLICT_LABEL, STATUS_LABEL, STATUS_TONE, dayRange } from "./assignments"
 import { useApiQuery } from "./api/useApiQuery"
 import { PendingService, QueryView } from "./QueryFeedback"
-import { useOperationalMapData } from "./routeMap"
+import { useOperationalMapData } from "./route-map"
 import { figureFrom } from "./figures"
 import { OperationalMapView } from "./RolePanels"
 
