@@ -4,6 +4,7 @@ import { Logo } from "./BrandMark"
 import { ApiError } from "./api/client"
 import { login, uiRoleFor } from "./auth/auth-api"
 import type { AuthUser } from "./auth/auth-api"
+import { clearTokens } from "./auth/session-store"
 import type { Role } from "./domain"
 import "./login-page.css"
 
@@ -54,6 +55,7 @@ export default function LoginPage({
       const user = await login(email, password)
       const role = uiRoleFor(user.roles)
       if (!role) {
+        clearTokens()
         setMessage("Tu cuenta no tiene un perfil habilitado. Contacta al administrador.")
         return
       }
