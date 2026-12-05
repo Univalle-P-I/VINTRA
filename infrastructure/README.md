@@ -5,6 +5,7 @@ Aquí se ubican los archivos que permiten ejecutar y desplegar los componentes d
 ## Archivos actuales
 
 - [`../docker-compose.yml`](../docker-compose.yml): inicia PostgreSQL, la API y el frontend en conjunto desde la raíz.
+- [`../Jenkinsfile`](../Jenkinsfile): pipeline de CI de Jenkins; ver [JENKINS.md](../docs/infraestructura/JENKINS.md#pipeline-de-ci).
 - Los workflows de GitHub permanecen en [`../.github/workflows/`](../.github/workflows/), que es la ubicación que GitHub Actions requiere.
 - La guía operativa y la documentación del VPS están en [`../docs/infraestructura/`](../docs/infraestructura/README.md).
 
