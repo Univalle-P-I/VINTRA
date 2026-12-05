@@ -1,0 +1,4 @@
+# Los scripts se ejecutan dentro de un contenedor Linux: con finales de línea
+# CRLF (Windows) el shell falla con errores como "set: Illegal option -".
+*.sh  text eol=lf
+*.sql text eol=lf
