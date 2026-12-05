@@ -699,16 +699,56 @@ export interface paths {
         };
         /**
          * Get driver availability (contracted)
-         * @description Returns the availability windows defined by the Availability schema.
-         *     The implementation PR must add persistence for staff availability;
-         *     route schedules are not reused for this purpose.
+         * @description Returns full availability windows overlapping [from, to); a window may
+         *     start before from or end after to. Both range boundaries must include a
+         *     timezone and from must be earlier than to. A driver is available for an
+         *     assignment only when an isAvailable=true window covers the entire
+         *     assignment interval. Route schedules are not used for staff availability.
          */
         get: operations["getDriverAvailability"];
         /**
          * Replace driver availability (contracted)
-         * @description Replaces all availability windows in the requested range. The implementation PR adds the required persistence migration.
+         * @description Replaces availability windows in [from, to). Both timezone-qualified
+         *     boundaries are required, from must be earlier than to, and each
+         *     submitted window must be contained in the requested range. The driverId
+         *     in the body must match the path. Existing windows crossing a boundary
+         *     are preserved outside the range.
          */
         put: operations["replaceDriverAvailability"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crew-members/{crewMemberId}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                crewMemberId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get crew-member availability
+         * @description Returns full availability windows overlapping [from, to); a window may
+         *     start before from or end after to. Both range boundaries must include a
+         *     timezone and from must be earlier than to. A crew member is available
+         *     for an assignment only when an isAvailable=true window covers the
+         *     entire assignment interval.
+         */
+        get: operations["getCrewMemberAvailability"];
+        /**
+         * Replace crew-member availability
+         * @description Replaces availability windows in [from, to). Both timezone-qualified
+         *     boundaries are required, from must be earlier than to, and each
+         *     submitted window must be contained in the requested range. The
+         *     crewMemberId in the body must match the path. Existing windows crossing
+         *     a boundary are preserved outside the range.
+         */
+        put: operations["replaceCrewMemberAvailability"];
         post?: never;
         delete?: never;
         options?: never;
@@ -726,6 +766,8 @@ export interface paths {
         /**
          * List and filter assignments (contracted)
          * @description Supports operations filters by date, crew, vehicle, and microroute.
+         *     Results use 1-based pagination with a default page size of 20 and a
+         *     maximum limit of 100 items per page.
          *     The contracted response includes derived display data and conflict
          *     findings; conflict rules must be enforced by the service, not trusted
          *     from client state.
@@ -736,8 +778,13 @@ export interface paths {
          * Create an assignment (contracted)
          * @description This request shape is binding for v1. The Frontend must select and send
          *     driverId, microrouteScheduleId, and vehicleId; it must not send crewId
-         *     or microrouteId in their place. The response derives crew display data
-         *     from the selected driver's current crew. Validate resource conflicts
+         *     or microrouteId in their place. scheduledStartAt and scheduledEndAt
+         *     must fit the selected microroute schedule's weekday and time window in
+         *     America/Bogota. If supplied, assignmentStatus must be SCHEDULED. The
+         *     response derives crew display data from the selected driver's current
+         *     crew. An isAvailable=true window must cover the entire assignment for
+         *     the driver and every active crew member; if there are no active members,
+         *     only the driver's availability is required. Validate resource conflicts
          *     transactionally and return 409 when the request conflicts with current
          *     state.
          */
@@ -757,7 +804,7 @@ export interface paths {
         };
         /**
          * Get the authenticated driver's assignments (contracted)
-         * @description Supports the DriverPanel "Mi recorrido" screen; restrict results to the authenticated driver.
+         * @description Supports the DriverPanel "Mi recorrido" screen; restrict results to the authenticated driver. Results use 1-based pagination, defaulting to 20 items per page and capped at 100.
          */
         get: operations["getMyAssignments"];
         put?: never;
@@ -789,9 +836,34 @@ export interface paths {
         head?: never;
         /**
          * Update assignment state or actual times (contracted)
-         * @description ADMIN and OP may update assignment status and actual times. The DRIVER role is limited to its own assignment and may not change assignment status through this operation.
+         * @description Only ADMIN and OP may update assignment status and actual times. DRIVER cannot use this operation.
          */
         patch: operations["updateAssignment"];
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignmentId}/work-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the work order derived from an assignment
+         * @description Returns a live operational view of the assignment and its current
+         *     relations; no work-order record is persisted. Drivers may read only
+         *     their own assignment. Orders are available while an assignment is
+         *     active and in SCHEDULED, IN_PROGRESS, or COMPLETED status. Cancelled or
+         *     inactive assignments return 409. This read does not revalidate
+         *     resource availability or conflicts.
+         */
+        get: operations["getAssignmentWorkOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/assignments/{assignmentId}/history": {
@@ -1302,23 +1374,51 @@ export interface components {
             daysOfWeek: number[];
             isActive: boolean;
         };
-        /** @description Normative v1 staff-availability representation. The implementation must add storage because current DDL has no staff-availability table. */
+        /** @description Driver availability windows for a requested time range. */
         Availability: {
+            /**
+             * Format: uuid
+             * @description Must match the driverId path parameter.
+             */
+            driverId: string;
+            /** @description Full windows overlapping the requested range; a window may start before from or end after to. */
+            windows: components["schemas"]["AvailabilityWindow"][];
+        };
+        ReplaceDriverAvailability: {
             /** Format: uuid */
             driverId: string;
-            windows: {
-                /**
-                 * Format: date-time
-                 * @description Inclusive instant; must be earlier than endAt.
-                 */
-                startAt: string;
-                /**
-                 * Format: date-time
-                 * @description Exclusive instant; intervals for one driver may not overlap.
-                 */
-                endAt: string;
-                isAvailable: boolean;
-            }[];
+            /** @description Each submitted window must be contained in the requested range [from, to). */
+            windows: components["schemas"]["AvailabilityWindow"][];
+        };
+        /** @description Availability windows for a crew member. */
+        CrewMemberAvailability: {
+            /** Format: uuid */
+            crewMemberId: string;
+            /** @description Full windows overlapping the requested range; a window may start before from or end after to. */
+            windows: components["schemas"]["AvailabilityWindow"][];
+        };
+        ReplaceCrewMemberAvailability: {
+            /**
+             * Format: uuid
+             * @description Must match the crewMemberId path parameter.
+             */
+            crewMemberId: string;
+            /** @description Each submitted window must be contained in the requested range [from, to). */
+            windows: components["schemas"]["AvailabilityWindow"][];
+        };
+        /** @description An availability interval with an inclusive start and exclusive end. */
+        AvailabilityWindow: {
+            /**
+             * Format: date-time
+             * @description Inclusive instant; must be earlier than endAt.
+             */
+            startAt: string;
+            /**
+             * Format: date-time
+             * @description Exclusive instant; must be later than startAt. Windows for one subject may not overlap.
+             */
+            endAt: string;
+            isAvailable: boolean;
         };
         /**
          * @description Values from the assignment_status SQL enum.
@@ -1339,8 +1439,12 @@ export interface components {
              * @description Must be later than scheduledStartAt.
              */
             scheduledEndAt: string;
-            /** @default SCHEDULED */
-            assignmentStatus: components["schemas"]["AssignmentStatus"];
+            /**
+             * @description New assignments must start in SCHEDULED.
+             * @default SCHEDULED
+             * @enum {string}
+             */
+            assignmentStatus: "SCHEDULED";
         };
         Assignment: {
             /** Format: uuid */
@@ -1365,7 +1469,83 @@ export interface components {
             crew?: components["schemas"]["CrewSummary"];
             microroute?: components["schemas"]["MicrorouteSummary"];
             vehicle?: components["schemas"]["VehicleSummary"];
-            conflicts?: ("CREW_OVERLAP" | "VEHICLE_OVERLAP")[];
+            conflicts?: ("CREW_OVERLAP" | "DRIVER_OVERLAP" | "MICROROUTE_OVERLAP" | "VEHICLE_OVERLAP")[];
+        };
+        WorkOrder: {
+            /** Format: uuid */
+            id: string;
+            assignmentStatus: components["schemas"]["AssignmentStatus"];
+            schedule: {
+                /**
+                 * Format: date
+                 * @description Service date in America/Bogota.
+                 */
+                date: string;
+                /** @description ISO weekday, Monday is 1 and Sunday is 7. */
+                dayOfWeek: number;
+                shift: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string | null;
+                    /** Format: time */
+                    startTime: string;
+                    /** Format: time */
+                    endTime: string;
+                };
+            };
+            execution: {
+                /** Format: date-time */
+                scheduledStartAt: string;
+                /** Format: date-time */
+                scheduledEndAt: string;
+                /** Format: date-time */
+                startedAt: string | null;
+                /** Format: date-time */
+                endedAt: string | null;
+            };
+            driver: {
+                /** Format: uuid */
+                id: string;
+                fullName: string;
+            };
+            vehicle: {
+                /** Format: uuid */
+                id: string;
+                plate: string;
+                type: {
+                    /** Format: uuid */
+                    id: string;
+                    code: string;
+                    name: string;
+                };
+                capacityKg: string;
+                capacityYd3: string;
+            };
+            crew: components["schemas"]["WorkOrderCrew"] | null;
+            route: {
+                /** Format: uuid */
+                microrouteScheduleId: string;
+                /** Format: uuid */
+                id: string;
+                name: string;
+                code: string;
+                /** Format: uuid */
+                macroRouteId: string;
+                macroRouteName: string;
+                macroRouteCode: string;
+                geometry: components["schemas"]["MultiLineString"];
+                neighborhoods: components["schemas"]["MicrorouteNeighborhood"][];
+            };
+        };
+        WorkOrderCrew: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            members: {
+                /** Format: uuid */
+                id: string;
+                fullName: string;
+            }[];
         };
         CrewSummary: {
             /** Format: uuid */
@@ -3081,7 +3261,9 @@ export interface operations {
     getDriverAvailability: {
         parameters: {
             query: {
+                /** @description Inclusive range start as a timezone-qualified ISO 8601 date-time. */
                 from: string;
+                /** @description Exclusive range end as a timezone-qualified ISO 8601 date-time. */
                 to: string;
             };
             header?: never;
@@ -3111,7 +3293,9 @@ export interface operations {
     replaceDriverAvailability: {
         parameters: {
             query: {
+                /** @description Inclusive range start as a timezone-qualified ISO 8601 date-time. */
                 from: string;
+                /** @description Exclusive range end as a timezone-qualified ISO 8601 date-time. */
                 to: string;
             };
             header?: never;
@@ -3122,11 +3306,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Availability"];
+                "application/json": components["schemas"]["ReplaceDriverAvailability"];
             };
         };
         responses: {
-            /** @description Availability windows replaced for the requested range. */
+            /** @description Full availability windows overlapping the requested range after replacement. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3142,6 +3326,74 @@ export interface operations {
             500: components["responses"]["ApiError"];
         };
     };
+    getCrewMemberAvailability: {
+        parameters: {
+            query: {
+                /** @description Inclusive range start as a timezone-qualified ISO 8601 date-time. */
+                from: string;
+                /** @description Exclusive range end as a timezone-qualified ISO 8601 date-time. */
+                to: string;
+            };
+            header?: never;
+            path: {
+                crewMemberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Availability intervals for the requested crew member. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrewMemberAvailability"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["ApiError"];
+            403: components["responses"]["ApiError"];
+            404: components["responses"]["ApiError"];
+            500: components["responses"]["ApiError"];
+        };
+    };
+    replaceCrewMemberAvailability: {
+        parameters: {
+            query: {
+                /** @description Inclusive range start as a timezone-qualified ISO 8601 date-time. */
+                from: string;
+                /** @description Exclusive range end as a timezone-qualified ISO 8601 date-time. */
+                to: string;
+            };
+            header?: never;
+            path: {
+                crewMemberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceCrewMemberAvailability"];
+            };
+        };
+        responses: {
+            /** @description Full availability windows overlapping the requested range after replacement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrewMemberAvailability"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["ApiError"];
+            403: components["responses"]["ApiError"];
+            404: components["responses"]["ApiError"];
+            500: components["responses"]["ApiError"];
+        };
+    };
     listAssignments: {
         parameters: {
             query?: {
@@ -3150,6 +3402,10 @@ export interface operations {
                 crewId?: string;
                 vehicleId?: string;
                 microrouteId?: string;
+                /** @description 1-based page number; defaults to 1. */
+                page?: number;
+                /** @description Number of assignments per page; defaults to 20 and cannot exceed 100. */
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -3157,7 +3413,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Assignment projections for the selected filters. */
+            /** @description Assignments for the selected filters and requested page; each page contains at most 100 items. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3216,6 +3472,10 @@ export interface operations {
             query?: {
                 /** @description Calendar service date in the America/Bogota timezone. */
                 date?: string;
+                /** @description 1-based page number; defaults to 1. */
+                page?: number;
+                /** @description Number of assignments per page; defaults to 20 and cannot exceed 100. */
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -3223,7 +3483,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The driver's assignments for the selected service date. */
+            /** @description The driver's assignments for the selected service date and requested page; each page contains at most 100 items. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3290,6 +3550,34 @@ export interface operations {
                 };
             };
             400: components["responses"]["ApiError"];
+            401: components["responses"]["ApiError"];
+            403: components["responses"]["ApiError"];
+            404: components["responses"]["ApiError"];
+            409: components["responses"]["ApiError"];
+            500: components["responses"]["ApiError"];
+        };
+    };
+    getAssignmentWorkOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Work order with assignment, execution, crew, vehicle, driver, and route data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["ApiError"];
             403: components["responses"]["ApiError"];
             404: components["responses"]["ApiError"];

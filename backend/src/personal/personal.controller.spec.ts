@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { ROLES_KEY } from '../common/decorators/roles.decorator';
+import { roles } from '../common/enums/roles.enum';
 import { InMemoryRepository } from '../testing/in-memory.repository';
 import { callApi } from '../testing/http-client';
 import { CrewMember } from './entities/crew-member.entity';
@@ -11,6 +13,7 @@ import { PersonalService } from './personal.service';
 
 const USER_ID = '3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
 const CREW_ID = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+const OTHER_CREW_ID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const MISSING_ID = '11111111-2222-4333-8444-555555555555';
 
 type DriverBody = {
@@ -39,6 +42,28 @@ describe('PersonalController (HTTP)', () => {
   let drivers: InMemoryRepository<Driver>;
   let members: InMemoryRepository<CrewMember>;
 
+  it('declara los roles del contrato en cada operación', () => {
+    const readable = [roles.ADMIN, roles.OPERATOR];
+    const adminOnly = [roles.ADMIN];
+    const rolesFor = (methodName: string) =>
+      Reflect.getMetadata(
+        ROLES_KEY,
+        Object.getOwnPropertyDescriptor(PersonalController.prototype, methodName)
+          ?.value,
+      );
+
+    expect(rolesFor('findDrivers')).toEqual(readable);
+    expect(rolesFor('findDriver')).toEqual(readable);
+    expect(rolesFor('findCrewMembers')).toEqual(readable);
+    expect(rolesFor('findCrewMember')).toEqual(readable);
+    expect(rolesFor('createDriver')).toEqual(adminOnly);
+    expect(rolesFor('updateDriver')).toEqual(adminOnly);
+    expect(rolesFor('deactivateDriver')).toEqual(adminOnly);
+    expect(rolesFor('createCrewMember')).toEqual(adminOnly);
+    expect(rolesFor('updateCrewMember')).toEqual(adminOnly);
+    expect(rolesFor('deactivateCrewMember')).toEqual(adminOnly);
+  });
+
   beforeEach(async () => {
     drivers = new InMemoryRepository<Driver>();
     members = new InMemoryRepository<CrewMember>();
@@ -61,9 +86,14 @@ describe('PersonalController (HTTP)', () => {
 
   describe('conductores', () => {
     it('crea un conductor activo y sin cuadrilla', async () => {
-      const res = await callApi<DriverBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-      });
+      const res = await callApi<DriverBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+        },
+      );
 
       expect(res.status).toBe(201);
       expect(res.body).toMatchObject({
@@ -75,33 +105,52 @@ describe('PersonalController (HTTP)', () => {
     });
 
     it('rechaza una cuenta de usuario que no es UUID', async () => {
-      const res = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: 'abc',
-      });
+      const res = await callApi<ErrorBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: 'abc',
+        },
+      );
 
       expect(res.status).toBe(400);
     });
 
     it('rechaza propiedades desconocidas', async () => {
-      const res = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-        isAdmin: true,
-      });
+      const res = await callApi<ErrorBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+          isAdmin: true,
+        },
+      );
 
       expect(res.status).toBe(400);
       expect(drivers.rows).toHaveLength(0);
     });
 
     it('lista solo los activos por defecto y permite pedir los inactivos', async () => {
-      const first = await callApi<DriverBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-      });
+      const first = await callApi<DriverBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+        },
+      );
       await callApi(baseUrl, 'POST', '/personal/drivers', {
         userAccountId: MISSING_ID,
       });
       await callApi(baseUrl, 'DELETE', `/personal/drivers/${first.body.id}`);
 
-      const active = await callApi<DriverBody[]>(baseUrl, 'GET', '/personal/drivers');
+      const active = await callApi<DriverBody[]>(
+        baseUrl,
+        'GET',
+        '/personal/drivers',
+      );
       const inactive = await callApi<DriverBody[]>(
         baseUrl,
         'GET',
@@ -143,7 +192,11 @@ describe('PersonalController (HTTP)', () => {
     });
 
     it('responde 400 con un id mal formado y 404 con uno inexistente', async () => {
-      const malformed = await callApi<ErrorBody>(baseUrl, 'GET', '/personal/drivers/123');
+      const malformed = await callApi<ErrorBody>(
+        baseUrl,
+        'GET',
+        '/personal/drivers/123',
+      );
       const missing = await callApi<ErrorBody>(
         baseUrl,
         'GET',
@@ -155,9 +208,14 @@ describe('PersonalController (HTTP)', () => {
     });
 
     it('actualiza la cuadrilla y permite quitarla con null', async () => {
-      const created = await callApi<DriverBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-      });
+      const created = await callApi<DriverBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+        },
+      );
       const path = `/personal/drivers/${created.body.id}`;
 
       const assigned = await callApi<DriverBody>(baseUrl, 'PATCH', path, {
@@ -173,10 +231,15 @@ describe('PersonalController (HTTP)', () => {
     });
 
     it('rechaza una fecha de fin anterior a la de inicio', async () => {
-      const created = await callApi<DriverBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-        startedAt: '2026-11-19T08:00:00Z',
-      });
+      const created = await callApi<DriverBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+          startedAt: '2026-11-19T08:00:00Z',
+        },
+      );
 
       const res = await callApi<ErrorBody>(
         baseUrl,
@@ -196,10 +259,15 @@ describe('PersonalController (HTTP)', () => {
     });
 
     it('acepta una fecha de fin posterior', async () => {
-      const created = await callApi<DriverBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-        startedAt: '2026-11-19T08:00:00Z',
-      });
+      const created = await callApi<DriverBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+          startedAt: '2026-11-19T08:00:00Z',
+        },
+      );
 
       const res = await callApi<DriverBody>(
         baseUrl,
@@ -213,9 +281,14 @@ describe('PersonalController (HTTP)', () => {
     });
 
     it('da de baja con DELETE y restaura con PATCH', async () => {
-      const created = await callApi<DriverBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-      });
+      const created = await callApi<DriverBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+        },
+      );
       const path = `/personal/drivers/${created.body.id}`;
 
       const removed = await callApi<DriverBody>(baseUrl, 'DELETE', path);
@@ -234,10 +307,15 @@ describe('PersonalController (HTTP)', () => {
         driverError: { code: '23503', constraint: 'fk_driver_crew' },
       };
 
-      const res = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-        crewId: CREW_ID,
-      });
+      const res = await callApi<ErrorBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+          crewId: CREW_ID,
+        },
+      );
 
       expect(res.status).toBe(400);
       expect(res.body.details).toEqual([
@@ -248,9 +326,14 @@ describe('PersonalController (HTTP)', () => {
     it('no oculta los errores inesperados de la base de datos', async () => {
       drivers.failWith = new Error('conexión perdida');
 
-      const res = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-      });
+      const res = await callApi<ErrorBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+        },
+      );
 
       expect(res.status).toBe(500);
     });
@@ -258,10 +341,15 @@ describe('PersonalController (HTTP)', () => {
 
   describe('miembros de cuadrilla', () => {
     it('crea un miembro y recorta los espacios del nombre', async () => {
-      const res = await callApi<MemberBody>(baseUrl, 'POST', '/personal/crew-members', {
-        fullName: '  Ana Pérez  ',
-        crewId: CREW_ID,
-      });
+      const res = await callApi<MemberBody>(
+        baseUrl,
+        'POST',
+        '/personal/crew-members',
+        {
+          fullName: '  Ana Pérez  ',
+          crewId: CREW_ID,
+        },
+      );
 
       expect(res.status).toBe(201);
       expect(res.body).toMatchObject({
@@ -272,12 +360,22 @@ describe('PersonalController (HTTP)', () => {
     });
 
     it('rechaza nombres vacíos o de más de 120 caracteres', async () => {
-      const empty = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/crew-members', {
-        fullName: '   ',
-      });
-      const long = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/crew-members', {
-        fullName: 'a'.repeat(121),
-      });
+      const empty = await callApi<ErrorBody>(
+        baseUrl,
+        'POST',
+        '/personal/crew-members',
+        {
+          fullName: '   ',
+        },
+      );
+      const long = await callApi<ErrorBody>(
+        baseUrl,
+        'POST',
+        '/personal/crew-members',
+        {
+          fullName: 'a'.repeat(121),
+        },
+      );
 
       expect(empty.status).toBe(400);
       expect(long.status).toBe(400);
@@ -293,7 +391,11 @@ describe('PersonalController (HTTP)', () => {
       );
       const path = `/personal/crew-members/${created.body.id}`;
 
-      const listed = await callApi<MemberBody[]>(baseUrl, 'GET', '/personal/crew-members');
+      const listed = await callApi<MemberBody[]>(
+        baseUrl,
+        'GET',
+        '/personal/crew-members',
+      );
       const fetched = await callApi<MemberBody>(baseUrl, 'GET', path);
       const renamed = await callApi<MemberBody>(baseUrl, 'PATCH', path, {
         fullName: 'Luis A. Mora',
@@ -339,10 +441,15 @@ describe('PersonalController (HTTP)', () => {
     ];
 
     async function createDriver(): Promise<DriverBody> {
-      const res = await callApi<DriverBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-        startedAt: '2026-11-19T08:00:00Z',
-      });
+      const res = await callApi<DriverBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+          startedAt: '2026-11-19T08:00:00Z',
+        },
+      );
       return res.body;
     }
 
@@ -364,10 +471,15 @@ describe('PersonalController (HTTP)', () => {
     });
 
     it('rechaza null en startedAt al registrar un conductor', async () => {
-      const res = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-        startedAt: null,
-      });
+      const res = await callApi<ErrorBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+          startedAt: null,
+        },
+      );
 
       expect(res.status).toBe(400);
       expect(drivers.rows).toHaveLength(0);
@@ -394,10 +506,15 @@ describe('PersonalController (HTTP)', () => {
     it.each(INVALID_DATES)(
       'rechaza %s al registrar y al actualizar sin guardar nada',
       async (_description, value) => {
-        const created = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/drivers', {
-          userAccountId: USER_ID,
-          startedAt: value,
-        });
+        const created = await callApi<ErrorBody>(
+          baseUrl,
+          'POST',
+          '/personal/drivers',
+          {
+            userAccountId: USER_ID,
+            startedAt: value,
+          },
+        );
         expect(created.status).toBe(400);
         expect(drivers.rows).toHaveLength(0);
 
@@ -418,24 +535,39 @@ describe('PersonalController (HTTP)', () => {
     );
 
     it('convierte a UTC una fecha con desfase horario', async () => {
-      const res = await callApi<DriverBody>(baseUrl, 'POST', '/personal/drivers', {
-        userAccountId: USER_ID,
-        startedAt: '2026-11-19T03:00:00-05:00',
-      });
+      const res = await callApi<DriverBody>(
+        baseUrl,
+        'POST',
+        '/personal/drivers',
+        {
+          userAccountId: USER_ID,
+          startedAt: '2026-11-19T03:00:00-05:00',
+        },
+      );
 
       expect(res.status).toBe(201);
       expect(res.body.startedAt).toBe('2026-11-19T08:00:00.000Z');
     });
 
     it('rechaza null en fullName e isActive de un miembro sin modificarlo', async () => {
-      const created = await callApi<MemberBody>(baseUrl, 'POST', '/personal/crew-members', {
-        fullName: 'Ana Pérez',
-      });
+      const created = await callApi<MemberBody>(
+        baseUrl,
+        'POST',
+        '/personal/crew-members',
+        {
+          fullName: 'Ana Pérez',
+        },
+      );
       const path = `/personal/crew-members/${created.body.id}`;
 
-      const onCreate = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/crew-members', {
-        fullName: null,
-      });
+      const onCreate = await callApi<ErrorBody>(
+        baseUrl,
+        'POST',
+        '/personal/crew-members',
+        {
+          fullName: null,
+        },
+      );
       const fullNameNull = await callApi<ErrorBody>(baseUrl, 'PATCH', path, {
         fullName: null,
       });
@@ -444,18 +576,28 @@ describe('PersonalController (HTTP)', () => {
       });
       const after = await callApi<MemberBody>(baseUrl, 'GET', path);
 
-      expect([onCreate.status, fullNameNull.status, isActiveNull.status]).toEqual([
-        400, 400, 400,
-      ]);
+      expect([
+        onCreate.status,
+        fullNameNull.status,
+        isActiveNull.status,
+      ]).toEqual([400, 400, 400]);
       expect(members.rows).toHaveLength(1);
-      expect(after.body).toMatchObject({ fullName: 'Ana Pérez', isActive: true });
+      expect(after.body).toMatchObject({
+        fullName: 'Ana Pérez',
+        isActive: true,
+      });
     });
 
     it('permite sacar a un miembro de su cuadrilla con crewId null', async () => {
-      const created = await callApi<MemberBody>(baseUrl, 'POST', '/personal/crew-members', {
-        fullName: 'Luis Mora',
-        crewId: CREW_ID,
-      });
+      const created = await callApi<MemberBody>(
+        baseUrl,
+        'POST',
+        '/personal/crew-members',
+        {
+          fullName: 'Luis Mora',
+          crewId: CREW_ID,
+        },
+      );
 
       const res = await callApi<MemberBody>(
         baseUrl,
@@ -466,6 +608,28 @@ describe('PersonalController (HTTP)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.crewId).toBeNull();
+    });
+
+    it('bloquea en orden estable las cuadrillas al mover un integrante', async () => {
+      const created = await callApi<MemberBody>(
+        baseUrl,
+        'POST',
+        '/personal/crew-members',
+        { fullName: 'Ana Mora', crewId: CREW_ID },
+      );
+      const query = jest.spyOn(members.manager, 'query');
+
+      const updated = await callApi<MemberBody>(
+        baseUrl,
+        'PATCH',
+        `/personal/crew-members/${created.body.id}`,
+        { crewId: OTHER_CREW_ID },
+      );
+
+      expect(updated.status).toBe(200);
+      expect(query.mock.calls.map(([, parameters]) => parameters?.[0])).toEqual(
+        [OTHER_CREW_ID, CREW_ID],
+      );
     });
   });
 });
