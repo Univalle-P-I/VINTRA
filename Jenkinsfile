@@ -83,14 +83,16 @@ pipeline {
       }
     }
 
-    stage('Backend: pruebas unitarias') {
+    stage('Backend: pruebas unitarias y cobertura') {
       environment {
         JEST_JUNIT_OUTPUT_NAME = 'backend-unit.xml'
       }
       steps {
         script {
+          // Mismo comando que backend.yml (npm run test:cov -- --runInBand),
+          // más los reporters para publicar el resultado en Jenkins.
           enNode(env.BACKEND_NODE_IMAGE, 'backend',
-            'npm test -- --runInBand --ci --reporters=default --reporters=jest-junit', '')
+            'npm run test:cov -- --runInBand --ci --reporters=default --reporters=jest-junit', '')
         }
       }
       post {

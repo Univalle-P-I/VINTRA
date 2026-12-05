@@ -49,7 +49,7 @@ Las etapas se ejecutan en este orden. Si un comando falla, la etapa queda en roj
 | Checkout | `checkout scm` y comprobación de que `HEAD` es el commit del build | — |
 | Backend: instalar dependencias | `npm ci` | `node:24-bookworm` |
 | Backend: lint | `npm run lint` | `node:24-bookworm` |
-| Backend: pruebas unitarias | `npm test -- --runInBand` | `node:24-bookworm` |
+| Backend: pruebas unitarias y cobertura | `npm run test:cov -- --runInBand` | `node:24-bookworm` |
 | Backend: pruebas e2e | `npm run test:e2e:prepare` y `npm run test:e2e -- --runInBand` | `node:24-bookworm` + `postgis/postgis:16-3.6` |
 | Backend: build | `npm run build` | `node:24-bookworm` |
 | Frontend: instalar dependencias | `npm ci` | `node:22-bookworm` |
