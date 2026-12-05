@@ -23,6 +23,7 @@ import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { ListAssignmentsQueryDto } from './dto/list-assignments-query.dto';
 import { MyAssignmentsQueryDto } from './dto/my-assignments-query.dto';
 import { UpdateAssignmentDto } from './dto/update-assignment.dto';
+import { WorkOrderDTO } from './dto/work-order.dto';
 import { AsignacionesService } from './asignaciones.service';
 
 @ApiTags('Assignments')
@@ -57,6 +58,19 @@ export class AsignacionesController {
     @Query() query: MyAssignmentsQueryDto,
   ) {
     return this.asignacionesService.obtenerMias(actor, query);
+  }
+
+  @Get(':assignmentId/work-order')
+  @Roles(roles.ADMIN, roles.OPERATOR, roles.DRIVER)
+  @ApiOkResponse({
+    type: WorkOrderDTO,
+    description: 'Orden de trabajo construida desde la asignación.',
+  })
+  obtenerOrdenTrabajo(
+    @Param('assignmentId', ParseUUIDPipe) assignmentId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.asignacionesService.obtenerOrdenTrabajo(assignmentId, actor);
   }
 
   @Get(':assignmentId/history')
