@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import L from "leaflet"
-import type { FeatureCollection } from "geojson"
+import type { FeatureCollection, GeoJsonProperties } from "geojson"
 import "leaflet/dist/leaflet.css"
 import { Button } from "./ui"
 import { BUENAVENTURA_CENTER, DEFAULT_ZOOM, NO_MAP_DATA, OSM_ATTRIBUTION, OSM_URL } from "./mapData"
@@ -44,7 +44,7 @@ export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaven
     if (!map || !layers.macro) return
     Object.values(layers).forEach((g) => g.clearLayers())
     const bounds = L.latLngBounds([])
-    const pick = (kind: string) => (feature?: { properties?: Record<string, unknown> }, extra?: string) =>
+    const pick = (kind: string) => (feature?: { properties?: GeoJsonProperties }, extra?: string) =>
       setSelected({ kind, name: String(feature?.properties?.name ?? "Sin nombre"), extra })
 
     const add = (group: L.LayerGroup, fc: FeatureCollection, kind: string, style: (i: number) => L.PathOptions) =>

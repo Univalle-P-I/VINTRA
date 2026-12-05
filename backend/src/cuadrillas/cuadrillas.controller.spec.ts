@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { ROLES_KEY } from '../common/decorators/roles.decorator';
+import { roles } from '../common/enums/roles.enum';
 import { PersonalService } from '../personal/personal.service';
 import { callApi } from '../testing/http-client';
 import { InMemoryRepository } from '../testing/in-memory.repository';
@@ -18,6 +20,23 @@ describe('CuadrillasController (HTTP)', () => {
   let app: INestApplication;
   let baseUrl: string;
   let crews: InMemoryRepository<Crew>;
+
+  it('declara los roles del contrato en cada operación', () => {
+    const readable = [roles.ADMIN, roles.OPERATOR];
+    const adminOnly = [roles.ADMIN];
+    const rolesFor = (methodName: string) =>
+      Reflect.getMetadata(
+        ROLES_KEY,
+        Object.getOwnPropertyDescriptor(CuadrillasController.prototype, methodName)
+          ?.value,
+      );
+
+    expect(rolesFor('findCrews')).toEqual(readable);
+    expect(rolesFor('findCrew')).toEqual(readable);
+    expect(rolesFor('createCrew')).toEqual(adminOnly);
+    expect(rolesFor('updateCrew')).toEqual(adminOnly);
+    expect(rolesFor('deactivateCrew')).toEqual(adminOnly);
+  });
 
   beforeEach(async () => {
     crews = new InMemoryRepository<Crew>();
