@@ -30,12 +30,14 @@ const START = new Date('2026-12-07T11:00:00.000Z');
 const END = new Date('2026-12-07T15:00:00.000Z');
 
 function createAssignmentFixture() {
-  const crew = {
-    id: 'crew-1',
-    name: 'Cuadrilla Norte',
-    isActive: true,
-    members: [],
-  } as Crew;
+const crew = {
+  id: 'crew-1',
+  name: 'Cuadrilla Norte',
+  isActive: true,
+  members: [],
+  createdAt: new Date('2026-12-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+  }as Crew;
   const driver = {
     id: DRIVER_ID,
     userAccountId: ACTOR_ID,
@@ -112,12 +114,16 @@ function createQueryBuilder(rows: Assignment[] = []) {
     skip: jest.fn().mockReturnThis(),
     take: jest.fn().mockReturnThis(),
     getMany: jest.fn().mockResolvedValue(rows),
+    setLock: jest.fn().mockReturnThis(),
+    getOne: jest.fn().mockResolvedValue(rows[0] ?? null),
   };
 }
 
 function createHarness() {
   const fixture = createAssignmentFixture();
   const conflictsBuilder = createQueryBuilder();
+  conflictsBuilder.getOne = jest.fn().mockResolvedValue(fixture.assignment);
+
   const listingBuilder = createQueryBuilder([fixture.assignment]);
   const assignmentRepository = {
     createQueryBuilder: jest.fn().mockReturnValue(listingBuilder),

@@ -151,7 +151,7 @@ export class AsignacionesService {
         details: [
           {
             field: 'assignmentStatus',
-            reason: 'Una asignación nueva debe iniciar en SCHEDULED.',
+            reason: 'Una asignaciÃ³n nueva debe iniciar en SCHEDULED.',
           },
         ],
       });
@@ -249,7 +249,7 @@ export class AsignacionesService {
     });
 
     if (!assignment) {
-      throw new NotFoundException('La asignación no existe.');
+      throw new NotFoundException('La asignaciÃ³n no existe.');
     }
 
     const relations = assignment as Assignment & WorkOrderRelations;
@@ -259,7 +259,7 @@ export class AsignacionesService {
       assignment.assignmentStatus === AssignmentStatus.CANCELLED
     ) {
       throw new ConflictException(
-        'No se puede consultar la orden de una asignación cancelada o inactiva.',
+        'No se puede consultar la orden de una asignaciÃ³n cancelada o inactiva.',
       );
     }
 
@@ -509,9 +509,9 @@ export class AsignacionesService {
 
     if (!driver) throw new NotFoundException('El conductor no existe.');
     if (!microrouteSchedule) {
-      throw new NotFoundException('La programación de microruta no existe.');
+      throw new NotFoundException('La programaciÃ³n de microruta no existe.');
     }
-    if (!vehicle) throw new NotFoundException('El vehículo no existe.');
+    if (!vehicle) throw new NotFoundException('El vehÃ­culo no existe.');
 
     return { driver, microrouteSchedule, vehicle };
   }
@@ -567,7 +567,7 @@ export class AsignacionesService {
         details: [
           {
             field: 'driverId',
-            reason: 'El conductor no está activo.',
+            reason: 'El conductor no estÃ¡ activo.',
           },
         ],
       });
@@ -580,7 +580,7 @@ export class AsignacionesService {
         details: [
           {
             field: 'driverId',
-            reason: 'La cuadrilla asociada al conductor no está activa.',
+            reason: 'La cuadrilla asociada al conductor no estÃ¡ activa.',
           },
         ],
       });
@@ -595,7 +595,7 @@ export class AsignacionesService {
         details: [
           {
             field: 'vehicleId',
-            reason: 'El vehículo debe estar activo y disponible.',
+            reason: 'El vehÃ­culo debe estar activo y disponible.',
           },
         ],
       });
@@ -609,7 +609,7 @@ export class AsignacionesService {
         details: [
           {
             field: 'microrouteScheduleId',
-            reason: 'La programación y la microruta deben estar activas.',
+            reason: 'La programaciÃ³n y la microruta deben estar activas.',
           },
         ],
       });
@@ -930,11 +930,26 @@ export class AsignacionesService {
     return this.findAssignment(manager.getRepository(Assignment), id);
   }
 
+
   private async findAssignment(
     repository: Repository<Assignment>,
     id: string,
     lock = false,
   ): Promise<Assignment & AssignmentRelations> {
+    // Bloquear únicamente la fila principal.
+    if (lock) {
+      const lockedAssignment = await repository
+        .createQueryBuilder('assignment')
+        .setLock('pessimistic_write')
+        .where('assignment.id = :id', { id })
+        .getOne();
+
+      if (!lockedAssignment) {
+        throw new NotFoundException('La asignación no existe.');
+      }
+    }
+
+    // Cargar las relaciones sin aplicarles bloqueo.
     const assignment = await repository.findOne({
       where: { id },
       relations: {
@@ -945,14 +960,16 @@ export class AsignacionesService {
         },
         vehicle: true,
       },
-      ...(lock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
     });
 
     if (!assignment) {
       throw new NotFoundException('La asignación no existe.');
     }
+
     return assignment as Assignment & AssignmentRelations;
   }
+
+
 
   private assertDriverOwnsAssignment(
     assignment: Assignment & AssignmentRelations,
@@ -965,7 +982,7 @@ export class AsignacionesService {
       actor.roles.includes(roles.DRIVER) &&
       assignment.driver.userAccountId !== actor.id
     ) {
-      throw new NotFoundException('La asignación no existe.');
+      throw new NotFoundException('La asignaciÃ³n no existe.');
     }
   }
 
@@ -1031,14 +1048,14 @@ export class AsignacionesService {
         details: [
           {
             field: 'resources',
-            reason: 'La asignación entra en conflicto con una existente.',
+            reason: 'La asignaciÃ³n entra en conflicto con una existente.',
           },
         ],
       });
     }
     if (driverError.code === '23503') {
       throw new NotFoundException(
-        'Uno de los recursos de la asignación ya no existe.',
+        'Uno de los recursos de la asignaciÃ³n ya no existe.',
       );
     }
     if (driverError.code === '23514') {
