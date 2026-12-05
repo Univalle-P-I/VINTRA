@@ -15,10 +15,35 @@
 set -eu
 
 SQL_DIR="${VINTRA_SQL_DIR:-/database}"
+VINTRA_ENABLE_DEV_SEEDERS="${VINTRA_ENABLE_DEV_SEEDERS:-false}"
+
+case "$VINTRA_ENABLE_DEV_SEEDERS" in
+    true|false) ;;
+    *)
+        echo "VINTRA_ENABLE_DEV_SEEDERS debe ser true o false" >&2
+        exit 1
+        ;;
+esac
+
+es_usuario_de_desarrollo() {
+    case "$(basename "$1")" in
+        001_insert_user_account.sql|003_insert_profile.sql|015_insert_crew.sql|016_insert_crew_member.sql|017_insert_driver.sql)
+            return 0
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
 
 for carpeta in migrations seeders triggers; do
     echo "VINTRA: aplicando $carpeta"
     for archivo in $(find "$SQL_DIR/$carpeta" -maxdepth 1 -name '*.sql' | sort); do
+        if [ "$carpeta" = "seeders" ] && es_usuario_de_desarrollo "$archivo" && [ "$VINTRA_ENABLE_DEV_SEEDERS" != "true" ]; then
+            echo "  - omitido seeder de desarrollo: $(basename "$archivo")"
+            continue
+        fi
+
         echo "  - $(basename "$archivo")"
         psql -v ON_ERROR_STOP=1 \
              --username "$POSTGRES_USER" \

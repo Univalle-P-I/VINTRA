@@ -46,6 +46,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify database image initialization with an empty volume
+        working-directory: .
+        run: sh database/test/verify-init-image.sh
+
       - name: Run lint
         run: npm run lint
 

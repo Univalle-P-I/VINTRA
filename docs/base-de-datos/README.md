@@ -770,6 +770,8 @@ El contenedor `database` aplica migraciones, seeders y triggers **automáticamen
 
 ```bash
 cp .env.example .env
+# Solo en una base local desechable, cambia VINTRA_ENABLE_DEV_SEEDERS a true
+# si necesitas las cuentas y datos de prueba. El valor predeterminado es false.
 docker compose up -d --build
 ```
 
