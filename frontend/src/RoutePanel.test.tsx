@@ -119,6 +119,7 @@ describe("RoutePanel conectado a la API", () => {
   })
 
   it("mientras /schedules no exista, lo indica y bloquea programar horarios", async () => {
+    vi.mocked(schedulesApi.listSchedules).mockRejectedValue(new ApiError(404, "NOT_FOUND"))
     renderPanel()
 
     expect(await screen.findByText("Los horarios aún no están disponibles")).toBeInTheDocument()
