@@ -11,6 +11,8 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
+import { Roles } from '../common/decorators/roles.decorator';
+import { roles } from '../common/enums/roles.enum';
 import { CreateCrewMemberDto } from './dto/create-crew-member.dto';
 import { CreateDriverDto } from './dto/create-driver.dto';
 import { ListCrewMembersQueryDto } from './dto/list-crew-members-query.dto';
@@ -22,8 +24,8 @@ import { PersonalService } from './personal.service';
 /**
  * Endpoints de personal (VIN-024, #76). Rechaza propiedades desconocidas en el
  * cuerpo y en los filtros, según docs/API_SPECIFICATION.md.
- * El guard JWT es global; los roles por operación se fijan en docs/openapi.yaml
- * y deben aplicarse al completar la autorización de este módulo.
+ * El guard JWT y el guard de roles son globales; cada operación declara aquí
+ * los permisos correspondientes a docs/openapi.yaml.
  */
 @Controller('personal')
 @UsePipes(
@@ -37,21 +39,25 @@ export class PersonalController {
   constructor(private readonly personalService: PersonalService) {}
 
   @Post('drivers')
+  @Roles(roles.ADMIN)
   createDriver(@Body() dto: CreateDriverDto) {
     return this.personalService.createDriver(dto);
   }
 
   @Get('drivers')
+  @Roles(roles.ADMIN, roles.OPERATOR)
   findDrivers(@Query() query: ListDriversQueryDto) {
     return this.personalService.findDrivers(query);
   }
 
   @Get('drivers/:id')
+  @Roles(roles.ADMIN, roles.OPERATOR)
   findDriver(@Param('id', ParseUUIDPipe) id: string) {
     return this.personalService.findDriver(id);
   }
 
   @Patch('drivers/:id')
+  @Roles(roles.ADMIN)
   updateDriver(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateDriverDto,
@@ -60,26 +66,31 @@ export class PersonalController {
   }
 
   @Delete('drivers/:id')
+  @Roles(roles.ADMIN)
   deactivateDriver(@Param('id', ParseUUIDPipe) id: string) {
     return this.personalService.deactivateDriver(id);
   }
 
   @Post('crew-members')
+  @Roles(roles.ADMIN)
   createCrewMember(@Body() dto: CreateCrewMemberDto) {
     return this.personalService.createCrewMember(dto);
   }
 
   @Get('crew-members')
+  @Roles(roles.ADMIN, roles.OPERATOR)
   findCrewMembers(@Query() query: ListCrewMembersQueryDto) {
     return this.personalService.findCrewMembers(query);
   }
 
   @Get('crew-members/:id')
+  @Roles(roles.ADMIN, roles.OPERATOR)
   findCrewMember(@Param('id', ParseUUIDPipe) id: string) {
     return this.personalService.findCrewMember(id);
   }
 
   @Patch('crew-members/:id')
+  @Roles(roles.ADMIN)
   updateCrewMember(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCrewMemberDto,
@@ -88,6 +99,7 @@ export class PersonalController {
   }
 
   @Delete('crew-members/:id')
+  @Roles(roles.ADMIN)
   deactivateCrewMember(@Param('id', ParseUUIDPipe) id: string) {
     return this.personalService.deactivateCrewMember(id);
   }

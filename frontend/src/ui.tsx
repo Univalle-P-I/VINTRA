@@ -83,6 +83,38 @@ export function Field({
   )
 }
 
+export function TextAreaField({
+  label, value, onChange, placeholder, hint, error, required, rows = 5,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  hint?: string
+  error?: string
+  required?: boolean
+  rows?: number
+}) {
+  const id = useId()
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <textarea
+        aria-describedby={error ? `${id}-e` : hint ? `${id}-h` : undefined}
+        aria-invalid={error ? true : undefined}
+        id={id}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        required={required}
+        rows={rows}
+        spellCheck={false}
+        value={value}
+      />
+      {error ? <span className="error-text" id={`${id}-e`}>{error}</span> : hint ? <span className="hint" id={`${id}-h`}>{hint}</span> : null}
+    </div>
+  )
+}
+
 export function SelectField({
   label, value, onChange, children, required, error,
 }: { label: string; value: string; onChange: (value: string) => void; children: ReactNode; required?: boolean; error?: string }) {
