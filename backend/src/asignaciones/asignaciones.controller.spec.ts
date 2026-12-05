@@ -15,6 +15,7 @@ describe('AsignacionesController', () => {
       listar: jest.fn().mockReturnValue('listado'),
       obtener: jest.fn().mockReturnValue('detalle'),
       obtenerMias: jest.fn().mockReturnValue('mias'),
+      obtenerOrdenTrabajo: jest.fn().mockReturnValue('orden'),
       obtenerHistorial: jest.fn().mockReturnValue('historial'),
     };
     const controller = new AsignacionesController(
@@ -40,6 +41,8 @@ describe('AsignacionesController', () => {
     expect(servicio.obtener).toHaveBeenCalledWith('id', user);
     expect(controller.obtenerMias(user, myQuery)).toBe('mias');
     expect(servicio.obtenerMias).toHaveBeenCalledWith(user, myQuery);
+    expect(controller.obtenerOrdenTrabajo('id', user)).toBe('orden');
+    expect(servicio.obtenerOrdenTrabajo).toHaveBeenCalledWith('id', user);
     expect(controller.obtenerHistorial('id')).toBe('historial');
     expect(servicio.obtenerHistorial).toHaveBeenCalledWith('id');
   });
@@ -62,9 +65,11 @@ describe('AsignacionesController', () => {
       roles.DRIVER,
     ]);
     expect(rolesDe('obtenerMias')).toEqual([roles.DRIVER]);
-    expect(rolesDe('obtenerHistorial')).toEqual([
+    expect(rolesDe('obtenerOrdenTrabajo')).toEqual([
       roles.ADMIN,
       roles.OPERATOR,
+      roles.DRIVER,
     ]);
+    expect(rolesDe('obtenerHistorial')).toEqual([roles.ADMIN, roles.OPERATOR]);
   });
 });

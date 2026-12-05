@@ -6,6 +6,8 @@ import { Schedule } from '../horarios/entities/schedule.entity';
 import { Driver } from '../personal/entities/driver.entity';
 import { PersonalModule } from '../personal/personal.module';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
+import { RutasModule } from '../rutas/rutas.module';
+import { UserAccount } from '../users/entities/user-account.entity';
 import { Vehiculo } from '../vehiculos/entidades/vehiculo.entity';
 import { AsignacionesController } from './asignaciones.controller';
 import { AsignacionesService } from './asignaciones.service';
@@ -15,9 +17,11 @@ import { Assignment } from './entities/assignment.entity';
 @Module({
   imports: [
     PersonalModule,
+    RutasModule,
     TypeOrmModule.forFeature([
       Assignment,
       AssignmentLog,
+      UserAccount,
       Driver,
       Crew,
       MicrorouteSchedule,
