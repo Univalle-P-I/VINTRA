@@ -339,6 +339,15 @@ describe('Auditoría de asignaciones (e2e)', () => {
       .set('Authorization', authorization)
       .expect(200);
 
+    const driverToken = app.get(JwtService).sign({
+      sub: actorId,
+      roles: [roles.DRIVER],
+    });
+    await request(app.getHttpServer())
+      .get(`/api/v1/assignments/${assignmentId}/history`)
+      .set('Authorization', `Bearer ${driverToken}`)
+      .expect(403);
+
     const createLogs = createdHistory.body.filter(
       (entry: { action: string }) => entry.action === 'CREATE',
     );
