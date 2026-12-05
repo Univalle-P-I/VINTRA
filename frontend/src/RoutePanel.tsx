@@ -1,21 +1,12 @@
 import { FormEvent, useMemo, useState } from "react"
+import type { Feature, FeatureCollection } from "geojson"
 import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField, TextAreaField } from "./ui"
 import type { Column } from "./ui"
 import { ApiError, isPendingService } from "./api/client"
 import { routesApi, schedulesApi } from "./api/resources"
-import type { Macroroute } from "./api/types"
+import type { Macroroute, Neighborhood } from "./api/types"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
 import { PendingService, QueryView } from "./QueryFeedback"
-import { parseRouteGeometry } from "./geometry"
-import { useRouteMapData } from "./route-map"
-import type { Feature, FeatureCollection } from "geojson"
-import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField, TextAreaField } from "./ui"
-import type { Column } from "./ui"
-import { ApiError } from "./api/client"
-import { routesApi } from "./api/resources"
-import type { Macroroute, Microroute, Neighborhood } from "./api/types"
-import { fieldErrors, useApiQuery } from "./api/useApiQuery"
-import { QueryView } from "./QueryFeedback"
 import { parseRouteGeometry } from "./geometry"
 import { useToast } from "./useToast"
 import { ScheduleTable } from "./ScheduleTable"
@@ -30,7 +21,13 @@ const FIELD_MESSAGES: Record<string, string> = {
   name: "Escribe un nombre de hasta 120 caracteres.",
   geom: "El trazado no es un MultiLineString válido.",
   macrorouteId: "Selecciona una macrorruta existente.",
+  microrouteId: "Selecciona una microrruta existente.",
+  startTime: "Indica la hora de inicio (HH:MM).",
+  endTime: "La hora de finalización debe ser posterior a la de inicio.",
+  daysOfWeek: "Selecciona al menos un día.",
 }
+/** `CreateSchedule.name` admite máximo 20 caracteres. */
+const SCHEDULE_NAME_MAX = 20
 const GEOM_HINT = "GeoJSON en EPSG:4326 ([longitud, latitud]). Acepta LineString, MultiLineString, Feature o FeatureCollection."
 const GEOM_EXAMPLE = '{"type":"LineString","coordinates":[[-77.03,3.88],[-77.02,3.89]]}'
 
@@ -50,18 +47,11 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
   const macrosQuery = useApiQuery(routesApi.listMacroroutes)
   const microsQuery = useApiQuery(() => routesApi.listMicroroutes())
   const barriosQuery = useApiQuery(routesApi.listNeighborhoods)
-  const schedulesQuery = useApiQuery(routesApi.listSchedules)
+  const schedulesQuery = useApiQuery(schedulesApi.listSchedules)
+  const schedulesPending = isPendingService(schedulesQuery.error)
   const macroroutes = useMemo(() => macrosQuery.data ?? [], [macrosQuery.data])
   const microroutes = useMemo(() => microsQuery.data ?? [], [microsQuery.data])
-  const schedules = useMemo(() => (schedulesQuery.data ?? []).map((item) => ({
-    id: item.id,
-    name: item.name ?? "Horario",
-    start: item.startTime.slice(0, 5),
-    end: item.endTime.slice(0, 5),
-    microrouteId: item.microrouteId,
-    days: item.daysOfWeek,
-    active: item.isActive,
-  })), [schedulesQuery.data])
+  const schedules = schedulesQuery.data ?? []
 
   const [modal, setModal] = useState<ModalKind>(null)
   const [draft, setDraft] = useState({ code: "", name: "", geom: "", parent: "" })
@@ -209,8 +199,8 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
     </div>
 
     <Section title="Horarios de recolección" subtitle="Días y horas en que cada microrruta presta el servicio.">
-      <QueryView query={schedulesQuery} what="los horarios">
-        {() => <ScheduleTable schedules={schedules} microroutes={microroutes} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />}
+      <QueryView query={schedulesQuery} what="los horarios" pending={<PendingService title="Los horarios aún no están disponibles" operations={["GET /schedules", "POST /schedules"]} />}>
+        {(items) => <ScheduleTable schedules={items} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />}
       </QueryView>
     </Section>
 
