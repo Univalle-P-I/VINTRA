@@ -287,14 +287,23 @@ describe('Auditoría de asignaciones (e2e)', () => {
       .set('Authorization', authorization)
       .expect(200);
 
-    const createLog = createdHistory.body.find(
+    const createLogs = createdHistory.body.filter(
       (entry: { action: string }) => entry.action === 'CREATE',
     );
 
+    expect(createLogs).toHaveLength(1);
+    const [createLog] = createLogs;
     expect(createLog).toBeDefined();
     expect(createLog.actorId).toBe(actorId);
     expect(createLog.entityId).toBe(assignmentId);
-    expect(createLog.new).toBeTruthy();
+    expect(createLog.old).toBeNull();
+    expect(createLog.new).toMatchObject({
+      id: assignmentId,
+      driver_id: DRIVER_ID,
+      microroute_schedule_id: link.id,
+      vehicle_id: vehicleId,
+      assignment_status: 'SCHEDULED',
+    });
 
     // 11. Actualizar asignación: SCHEDULED -> CANCELLED.
     const updateResponse = await request(app.getHttpServer())
@@ -312,19 +321,21 @@ describe('Auditoría de asignaciones (e2e)', () => {
       .set('Authorization', authorization)
       .expect(200);
 
-    const updateLog = history.body.find(
+    const updateLogs = history.body.filter(
       (entry: { action: string }) => entry.action === 'UPDATE',
     );
 
+    expect(updateLogs).toHaveLength(1);
+    const [updateLog] = updateLogs;
     expect(updateLog).toBeDefined();
     expect(updateLog.actorId).toBe(actorId);
     expect(updateLog.entityId).toBe(assignmentId);
-    expect(updateLog.old).toBeTruthy();
-    expect(updateLog.new).toBeTruthy();
+    expect(updateLog.old).toMatchObject({ assignment_status: 'SCHEDULED' });
+    expect(updateLog.new).toMatchObject({ assignment_status: 'CANCELLED' });
 
     expect(
       history.body.map((entry: { action: string }) => entry.action),
-    ).toEqual(expect.arrayContaining(['CREATE', 'UPDATE']));
+    ).toEqual(['CREATE', 'UPDATE']);
 
     // 13. Confirmar estado final persistido.
     const [persisted] = (await dataSource.query(
