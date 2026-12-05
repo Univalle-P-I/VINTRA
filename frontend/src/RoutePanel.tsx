@@ -148,7 +148,21 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
       show(`Horario ${draft.name.trim()} guardado.`)
       schedulesQuery.reload()
     }).catch((error: unknown) => {
-      setErrors({ ...fieldErrors(error, { name: "Revisa el nombre.", microrouteId: "Selecciona una microrruta.", startTime: "Revisa la hora de inicio.", endTime: "La hora final debe ser posterior a la inicial.", daysOfWeek: "Revisa los días seleccionados." }), form: error instanceof Error ? error.message : "No se pudo guardar el horario." })
+      const apiErrors = fieldErrors(error, {
+        name: "Revisa el nombre.",
+        microrouteId: "Selecciona una microrruta.",
+        startTime: "Revisa la hora de inicio.",
+        endTime: "La hora final debe ser posterior a la inicial.",
+        daysOfWeek: "Revisa los días seleccionados.",
+      })
+      setErrors({
+        ...apiErrors,
+        ...(apiErrors.microrouteId ? { micro: apiErrors.microrouteId } : {}),
+        ...(apiErrors.startTime ? { start: apiErrors.startTime } : {}),
+        ...(apiErrors.endTime ? { time: apiErrors.endTime } : {}),
+        ...(apiErrors.daysOfWeek ? { days: apiErrors.daysOfWeek } : {}),
+        form: error instanceof Error ? error.message : "No se pudo guardar el horario.",
+      })
     }).finally(() => setSaving(false))
   }
 
@@ -250,7 +264,7 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
           <div className="form-grid">
             <Field label="Nombre del horario" value={draft.name} onChange={set("name")} error={errors.name} placeholder="Ej.: Recolección de mañana" required />
             <SelectField error={errors.micro} label="Microrruta" required value={micro} onChange={setMicro}><option value="">Seleccionar</option>{microroutes.map((m: Microroute) => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField>
-            <Field label="Hora de inicio" required type="time" value={start} onChange={setStart} />
+            <Field label="Hora de inicio" required type="time" value={start} onChange={setStart} error={errors.start} />
             <Field label="Hora de finalización" required type="time" value={end} onChange={setEnd} error={errors.time} />
           </div>
           <fieldset style={{ border: 0, margin: "16px 0 0", padding: 0 }}>
