@@ -52,3 +52,32 @@ siendo un arreglo, sin metadatos de paginación.
 Parámetros inválidos responden `400`. Un usuario con rol `DRIVER` solo ve
 vehículos activos; pedir `isActive=false` o consultar un vehículo inactivo
 responde `403`.
+
+### Pruebas de integración y restricciones de base de datos
+
+Ejecuta estos comandos desde `backend`. Las pruebas PostgreSQL solo deben usar
+la base aislada `vintra_test`, configurada con `.env.e2e` a partir de
+`e2e.env.example`; `npm run test:e2e:prepare` aplica migraciones, seeders y
+triggers a esa base.
+
+```powershell
+npm run test:migrations
+npm run test:e2e -- --runInBand test/vehicles.e2e-spec.ts
+$env:RUN_DB_E2E = 'true'
+npm run test:e2e -- --runInBand test/asignaciones.e2e-spec.ts
+```
+
+`test:migrations` aplica, en orden, todas las migraciones a un esquema temporal
+vacío dentro de `vintra_test`, verifica columnas y constraints de `vehicle` y
+elimina el esquema al finalizar. Las pruebas API crean placas aleatorias
+ficticias y eliminan los vehículos creados después de cada suite.
+
+La suite de vehículos comprueba alta, consulta, duplicados, campos requeridos,
+placa/capacidad inválidas, recurso inexistente, estados y disponibilidad; además
+comprueba desde PostgreSQL las violaciones `uq_vehicle_plate`,
+`fk_vehicle_vehicle_type`, `ck_vehicle_capacity_kg`,
+`ck_vehicle_capacity_yd3` y `NOT NULL`. La suite de asignaciones verifica que
+`MAINTENANCE`, `IN_USE`, `OUT_OF_SERVICE` y un vehículo inactivo no se puedan
+asignar. Los errores HTTP mantienen el formato común del filtro API
+(`statusCode`, `code`, `details` y `requestId`). Los resultados ejecutados y los
+datos ficticios se registran en [`../../test/vehicle-test-evidence.md`](../../test/vehicle-test-evidence.md).
