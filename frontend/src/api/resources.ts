@@ -18,6 +18,8 @@ import type {
   Driver,
   Macroroute,
   MapData,
+  Driver,
+  Macroroute,
   Microroute,
   Neighborhood,
   Schedule,

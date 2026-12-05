@@ -8,9 +8,20 @@ import { fieldErrors, useApiQuery } from "./api/useApiQuery"
 import { PendingService, QueryView } from "./QueryFeedback"
 import { parseRouteGeometry } from "./geometry"
 import { useRouteMapData } from "./route-map"
+import type { Feature, FeatureCollection } from "geojson"
+import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField, TextAreaField } from "./ui"
+import type { Column } from "./ui"
+import { ApiError } from "./api/client"
+import { routesApi } from "./api/resources"
+import type { Macroroute, Microroute, Neighborhood } from "./api/types"
+import { fieldErrors, useApiQuery } from "./api/useApiQuery"
+import { QueryView } from "./QueryFeedback"
+import { parseRouteGeometry } from "./geometry"
 import { useToast } from "./useToast"
 import { ScheduleTable } from "./ScheduleTable"
 import { DAYS } from "./days"
+import { NO_MAP_DATA } from "./mapData"
+import type { MapData } from "./mapData"
 import MapView from "./MapView"
 
 type ModalKind = "macro" | "micro" | "schedule" | null
@@ -19,23 +30,38 @@ const FIELD_MESSAGES: Record<string, string> = {
   name: "Escribe un nombre de hasta 120 caracteres.",
   geom: "El trazado no es un MultiLineString válido.",
   macrorouteId: "Selecciona una macrorruta existente.",
-  microrouteId: "Selecciona una microrruta existente.",
-  startTime: "Indica la hora de inicio (HH:MM).",
-  endTime: "La hora de finalización debe ser posterior a la de inicio.",
-  daysOfWeek: "Selecciona al menos un día.",
 }
-/** `CreateSchedule.name` admite máximo 20 caracteres. */
-const SCHEDULE_NAME_MAX = 20
 const GEOM_HINT = "GeoJSON en EPSG:4326 ([longitud, latitud]). Acepta LineString, MultiLineString, Feature o FeatureCollection."
 const GEOM_EXAMPLE = '{"type":"LineString","coordinates":[[-77.03,3.88],[-77.02,3.89]]}'
 
+/** Convierte registros con `geom` del backend en una colección para el mapa. */
+function toCollection(items: { name: string; code?: string; geom: object }[]): FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: items.map((item) => ({
+      type: "Feature",
+      geometry: item.geom,
+      properties: { name: item.name, detail: item.code ?? "" },
+    }) as Feature),
+  }
+}
+
 export default function RoutePanel({ canManage = true }: { canManage?: boolean }) {
-  const { data: mapData, macros: macrosQuery, micros: microsQuery } = useRouteMapData()
-  const schedulesQuery = useApiQuery(schedulesApi.listSchedules)
+  const macrosQuery = useApiQuery(routesApi.listMacroroutes)
+  const microsQuery = useApiQuery(() => routesApi.listMicroroutes())
+  const barriosQuery = useApiQuery(routesApi.listNeighborhoods)
+  const schedulesQuery = useApiQuery(routesApi.listSchedules)
   const macroroutes = useMemo(() => macrosQuery.data ?? [], [macrosQuery.data])
   const microroutes = useMemo(() => microsQuery.data ?? [], [microsQuery.data])
-  const schedules = schedulesQuery.data ?? []
-  const schedulesPending = isPendingService(schedulesQuery.error)
+  const schedules = useMemo(() => (schedulesQuery.data ?? []).map((item) => ({
+    id: item.id,
+    name: item.name ?? "Horario",
+    start: item.startTime.slice(0, 5),
+    end: item.endTime.slice(0, 5),
+    microrouteId: item.microrouteId,
+    days: item.daysOfWeek,
+    active: item.isActive,
+  })), [schedulesQuery.data])
 
   const [modal, setModal] = useState<ModalKind>(null)
   const [draft, setDraft] = useState({ code: "", name: "", geom: "", parent: "" })
@@ -47,6 +73,13 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
   const [saving, setSaving] = useState(false)
   const [selectedMicro, setSelectedMicro] = useState("")
   const { show, toast } = useToast()
+
+  const mapData = useMemo<MapData>(() => ({
+    ...NO_MAP_DATA,
+    macroroutes: toCollection(macroroutes),
+    microroutes: toCollection(microroutes),
+    neighborhoods: toCollection((barriosQuery.data ?? []) as Neighborhood[]),
+  }), [macroroutes, microroutes, barriosQuery.data])
 
   const set = (key: keyof typeof draft) => (value: string) => setDraft((d) => ({ ...d, [key]: value }))
   const close = () => { setModal(null); setDraft({ code: "", name: "", geom: "", parent: "" }); setMicro(""); setDays([]); setErrors({}) }
@@ -143,13 +176,15 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
           <Button disabled={!microroutes.length || schedulesPending} onClick={() => open("schedule")}>Programar horario</Button>
         </div>) : undefined}
     />
-    <div className="figures">
+    {macrosQuery.data && microsQuery.data && schedulesQuery.data && <div className="figures">
       <Figure lead label="Macrorrutas" value={macroroutes.length} />
       <Figure label="Microrrutas" value={microroutes.length} />
       <Figure label="Horarios programados" value={schedules.length} />
-    </div>
+    </div>}
 
     <Section title="Mapa de cobertura" subtitle="Macrorrutas, microrrutas y barrios registrados, sobre cartografía de OpenStreetMap.">
+      <QueryView query={microsQuery} what="las microrrutas">{() => null}</QueryView>
+      <QueryView query={barriosQuery} what="los barrios">{() => null}</QueryView>
       <MapView data={mapData} label="Mapa de rutas de Buenaventura" />
     </Section>
 
@@ -174,8 +209,8 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
     </div>
 
     <Section title="Horarios de recolección" subtitle="Días y horas en que cada microrruta presta el servicio.">
-      <QueryView query={schedulesQuery} what="los horarios" pending={<PendingService title="Los horarios aún no están disponibles" operations={["GET /schedules", "POST /schedules"]} />}>
-        {(items) => <ScheduleTable schedules={items} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />}
+      <QueryView query={schedulesQuery} what="los horarios">
+        {() => <ScheduleTable schedules={schedules} microroutes={microroutes} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />}
       </QueryView>
     </Section>
 

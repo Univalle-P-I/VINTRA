@@ -100,7 +100,7 @@ Con develop al 5 de diciembre de 2026, horarios (`GET/POST /schedules`) y asigna
 
 Un error de carga nunca se presenta como "no hay datos":
 
-- Las cifras (`Figure`) muestran **—** con la nota "No se pudo cargar", "Servicio pendiente" o "Cargando…" cuando su consulta no tiene respuesta, en lugar de un `0` que haría creer que no hay asignaciones o vehículos.
+¿- Las cifras (`Figure`) muestran **—** con la nota "No se pudo cargar", "Servicio pendiente" o "Cargando…" cuando su consulta no tiene respuesta, en lugar de un `0` que haría creer que no hay asignaciones o vehículos.
 - Si `GET /map-data` falla por un motivo distinto de servicio pendiente, o fallan los trazados de rutas que lo reemplazan, el mapa muestra el error con **Reintentar** en lugar de un mapa vacío.
 - Los pasos de "Para empezar" del resumen solo aparecen cuando se sabe si faltan; si su consulta falló, no se marcan como hechos ni como pendientes.
 

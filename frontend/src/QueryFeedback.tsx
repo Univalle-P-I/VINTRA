@@ -60,4 +60,15 @@ export function QueryView<T>({
   }
   if (query.data === undefined) return <LoadingBlock label={`Cargando ${what}`} />
   return <>{children(query.data)}</>
+ */
+export function QueryView<T>({
+  query, what, children,
+}: {
+  query: { data: T | undefined; error: ApiError | null; loading: boolean; reload: () => void }
+  what: string
+  children: (data: T) => ReactNode
+}) {
+  if (query.error && query.data === undefined) return <LoadError error={query.error} onRetry={query.reload} what={what} />
+  if (query.data === undefined) return <LoadingBlock label={`Cargando ${what}`} />
+  return <>{query.error && <LoadError error={query.error} onRetry={query.reload} what={what} />}{children(query.data)}</>
 }
