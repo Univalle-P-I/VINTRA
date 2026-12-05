@@ -1,60 +1,180 @@
-import { FormEvent, useState } from "react"
-import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField } from "./ui"
+import { FormEvent, useMemo, useState } from "react"
+import type { Feature, FeatureCollection } from "geojson"
+import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField, TextAreaField } from "./ui"
 import type { Column } from "./ui"
-import type { Macroroute } from "./domain"
-import { useData } from "./store-context"
+import { ApiError } from "./api/client"
+import { routesApi } from "./api/resources"
+import type { Macroroute, Microroute, Neighborhood } from "./api/types"
+import { fieldErrors, useApiQuery } from "./api/useApiQuery"
+import { QueryView } from "./QueryFeedback"
+import { parseRouteGeometry } from "./geometry"
 import { useToast } from "./useToast"
 import { ScheduleTable } from "./ScheduleTable"
 import { DAYS } from "./days"
+import { NO_MAP_DATA } from "./mapData"
+import type { MapData } from "./mapData"
 import MapView from "./MapView"
 
 type ModalKind = "macro" | "micro" | "schedule" | null
+const FIELD_MESSAGES: Record<string, string> = {
+  code: "Escribe un código de hasta 30 caracteres.",
+  name: "Escribe un nombre de hasta 120 caracteres.",
+  geom: "El trazado no es un MultiLineString válido.",
+  macrorouteId: "Selecciona una macrorruta existente.",
+}
+const GEOM_HINT = "GeoJSON en EPSG:4326 ([longitud, latitud]). Acepta LineString, MultiLineString, Feature o FeatureCollection."
+const GEOM_EXAMPLE = '{"type":"LineString","coordinates":[[-77.03,3.88],[-77.02,3.89]]}'
+
+/** Convierte registros con `geom` del backend en una colección para el mapa. */
+function toCollection(items: { name: string; code?: string; geom: object }[]): FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: items.map((item) => ({
+      type: "Feature",
+      geometry: item.geom,
+      properties: { name: item.name, detail: item.code ?? "" },
+    }) as Feature),
+  }
+}
 
 export default function RoutePanel({ canManage = true }: { canManage?: boolean }) {
-  const { macroroutes, microroutes, schedules, add } = useData()
+  const macrosQuery = useApiQuery(routesApi.listMacroroutes)
+  const microsQuery = useApiQuery(() => routesApi.listMicroroutes())
+  const barriosQuery = useApiQuery(routesApi.listNeighborhoods)
+  const schedulesQuery = useApiQuery(routesApi.listSchedules)
+  const macroroutes = useMemo(() => macrosQuery.data ?? [], [macrosQuery.data])
+  const microroutes = useMemo(() => microsQuery.data ?? [], [microsQuery.data])
+  const schedules = useMemo(() => (schedulesQuery.data ?? []).map((item) => ({
+    id: item.id,
+    name: item.name ?? "Horario",
+    start: item.startTime.slice(0, 5),
+    end: item.endTime.slice(0, 5),
+    microrouteId: item.microrouteId,
+    days: item.daysOfWeek,
+    active: item.isActive,
+  })), [schedulesQuery.data])
+
   const [modal, setModal] = useState<ModalKind>(null)
-  const [name, setName] = useState("")
-  const [parent, setParent] = useState("")
+  const [draft, setDraft] = useState({ code: "", name: "", geom: "", parent: "" })
   const [micro, setMicro] = useState("")
   const [start, setStart] = useState("06:00")
   const [end, setEnd] = useState("10:00")
   const [days, setDays] = useState<number[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState(false)
+  const [selectedMicro, setSelectedMicro] = useState("")
   const { show, toast } = useToast()
 
-  const close = () => { setModal(null); setName(""); setParent(""); setMicro(""); setDays([]); setErrors({}) }
-  const open = (k: ModalKind) => { setParent(macroroutes[0]?.id ?? ""); setMicro(microroutes[0]?.id ?? ""); setModal(k) }
+  const mapData = useMemo<MapData>(() => ({
+    ...NO_MAP_DATA,
+    macroroutes: toCollection(macroroutes),
+    microroutes: toCollection(microroutes),
+    neighborhoods: toCollection((barriosQuery.data ?? []) as Neighborhood[]),
+  }), [macroroutes, microroutes, barriosQuery.data])
+
+  const set = (key: keyof typeof draft) => (value: string) => setDraft((d) => ({ ...d, [key]: value }))
+  const close = () => { setModal(null); setDraft({ code: "", name: "", geom: "", parent: "" }); setMicro(""); setDays([]); setErrors({}) }
+  const open = (k: ModalKind) => {
+    setDraft((d) => ({ ...d, parent: macroroutes[0]?.id ?? "" }))
+    setMicro(microroutes[0]?.id ?? "")
+    setModal(k)
+  }
+
+  /** Validación común de macro y microrrutas; devuelve el trazado si todo está bien. */
+  function validate(kind: "macro" | "micro") {
+    const next: Record<string, string> = {}
+    if (!draft.code.trim()) next.code = "Escribe el código de la ruta."
+    if (!draft.name.trim()) next.name = "Escribe el nombre de la ruta."
+    if (kind === "micro" && !draft.parent) next.macrorouteId = "Selecciona una macrorruta."
+    const parsed = parseRouteGeometry(draft.geom)
+    if (!parsed.ok) next.geom = parsed.error
+    setErrors(next)
+    return Object.keys(next).length || !parsed.ok ? null : parsed.geometry
+  }
+
+  async function submit(work: () => Promise<unknown>, done: () => void) {
+    setSaving(true)
+    try {
+      await work()
+      done()
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) setErrors({ code: "Ya existe una ruta con ese código." })
+      else setErrors({ ...fieldErrors(error, FIELD_MESSAGES), form: error instanceof Error ? error.message : "" })
+    } finally {
+      setSaving(false)
+    }
+  }
 
   function saveMacro(e: FormEvent) {
     e.preventDefault()
-    if (!name.trim()) return setErrors({ name: "Escribe el nombre de la macrorruta." })
-    if (macroroutes.some((m) => m.name.toLowerCase() === name.trim().toLowerCase())) return setErrors({ name: "Ya existe una macrorruta con ese nombre." })
-    add.macroroute(name.trim()); show(`Macrorruta ${name.trim()} creada.`); close()
+    const geom = validate("macro")
+    if (!geom) return
+    const name = draft.name.trim()
+    void submit(
+      () => routesApi.createMacroroute({ code: draft.code.trim(), name, geom }),
+      () => { close(); show(`Macrorruta ${name} creada.`); macrosQuery.reload() },
+    )
   }
+
   function saveMicro(e: FormEvent) {
     e.preventDefault()
-    if (!name.trim()) return setErrors({ name: "Escribe el nombre de la microrruta." })
-    if (!parent) return setErrors({ parent: "Selecciona una macrorruta." })
-    if (microroutes.some((m) => m.macrorouteId === parent && m.name.toLowerCase() === name.trim().toLowerCase())) return setErrors({ name: "Esa macrorruta ya tiene una microrruta con ese nombre." })
-    add.microroute({ name: name.trim(), macrorouteId: parent }); show(`Microrruta ${name.trim()} creada.`); close()
+    const geom = validate("micro")
+    if (!geom) return
+    const name = draft.name.trim()
+    void submit(
+      () => routesApi.createMicroroute({ macrorouteId: draft.parent, code: draft.code.trim(), name, geom }),
+      () => { close(); show(`Microrruta ${name} creada.`); microsQuery.reload() },
+    )
   }
+
   function saveSchedule(e: FormEvent) {
     e.preventDefault()
     const next: Record<string, string> = {}
-    if (!name.trim()) next.name = "Escribe un nombre para el horario."
+    if (!draft.name.trim()) next.name = "Escribe un nombre para el horario."
     if (!micro) next.micro = "Selecciona una microrruta."
     if (!start || !end || end <= start) next.time = "La hora de finalización debe ser posterior a la de inicio."
     if (!days.length) next.days = "Selecciona al menos un día."
     setErrors(next)
     if (Object.keys(next).length) return
-    add.schedule({ name: name.trim(), start, end, microrouteId: micro, days: [...days].sort() }); show(`Horario ${name.trim()} guardado.`); close()
+    setSaving(true)
+    void routesApi.createSchedule({
+      name: draft.name.trim(),
+      microrouteId: micro,
+      startTime: start,
+      endTime: end,
+      daysOfWeek: [...days].sort((a, b) => a - b),
+    }).then(() => {
+      close()
+      show(`Horario ${draft.name.trim()} guardado.`)
+      schedulesQuery.reload()
+    }).catch((error: unknown) => {
+      const apiErrors = fieldErrors(error, {
+        name: "Revisa el nombre.",
+        microrouteId: "Selecciona una microrruta.",
+        startTime: "Revisa la hora de inicio.",
+        endTime: "La hora final debe ser posterior a la inicial.",
+        daysOfWeek: "Revisa los días seleccionados.",
+      })
+      setErrors({
+        ...apiErrors,
+        ...(apiErrors.microrouteId ? { micro: apiErrors.microrouteId } : {}),
+        ...(apiErrors.startTime ? { start: apiErrors.startTime } : {}),
+        ...(apiErrors.endTime ? { time: apiErrors.endTime } : {}),
+        ...(apiErrors.daysOfWeek ? { days: apiErrors.daysOfWeek } : {}),
+        form: error instanceof Error ? error.message : "No se pudo guardar el horario.",
+      })
+    }).finally(() => setSaving(false))
   }
 
   const macroColumns: Column<Macroroute>[] = [
+    { header: "Código", render: (m) => <code>{m.code}</code> },
     { header: "Macrorruta", render: (m) => <strong>{m.name}</strong> },
     { header: "Microrrutas", render: (m) => microroutes.filter((x) => x.macrorouteId === m.id).map((x) => x.name).join(", ") || "Sin microrrutas" },
     { header: "Estado", render: (m) => <Badge tone={m.isActive ? "ok" : "neutral"}>{m.isActive ? "Activa" : "Inactiva"}</Badge> },
   ]
+
+  const geomField = <TextAreaField label="Trazado (GeoJSON)" value={draft.geom} onChange={set("geom")} error={errors.geom} hint={GEOM_HINT} placeholder={GEOM_EXAMPLE} required />
+  const formAlert = errors.form && <p className="form-alert" role="alert">{errors.form}</p>
 
   return <>
     <PageHeading
@@ -67,58 +187,84 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
           <Button disabled={!microroutes.length} onClick={() => open("schedule")}>Programar horario</Button>
         </div>) : undefined}
     />
-    <div className="figures">
+    {macrosQuery.data && microsQuery.data && schedulesQuery.data && <div className="figures">
       <Figure lead label="Macrorrutas" value={macroroutes.length} />
       <Figure label="Microrrutas" value={microroutes.length} />
       <Figure label="Horarios programados" value={schedules.length} />
-    </div>
+    </div>}
 
-    <Section title="Mapa de cobertura" subtitle="Cartografía de OpenStreetMap. Las rutas se dibujan cuando el sistema entregue sus geometrías.">
-      <MapView label="Mapa de rutas de Buenaventura" />
+    <Section title="Mapa de cobertura" subtitle="Macrorrutas, microrrutas y barrios registrados, sobre cartografía de OpenStreetMap.">
+      <QueryView query={microsQuery} what="las microrrutas">{() => null}</QueryView>
+      <QueryView query={barriosQuery} what="los barrios">{() => null}</QueryView>
+      <MapView data={mapData} label="Mapa de rutas de Buenaventura" />
     </Section>
 
     <div className="split">
       <Section title="Macrorrutas y microrrutas" subtitle="Cada microrruta pertenece a una macrorruta.">
-        <DataTable caption="Macrorrutas" columns={macroColumns} rows={macroroutes} empty={
-          <EmptyState title="Todavía no hay macrorrutas" action={canManage ? <Button primary onClick={() => open("macro")}>Crear la primera macrorruta</Button> : undefined}>
-            <p>Una macrorruta agrupa las microrrutas de una zona de la ciudad.</p>
-          </EmptyState>} />
+        <QueryView query={macrosQuery} what="las macrorrutas">
+          {() => <DataTable caption="Macrorrutas" columns={macroColumns} rows={macroroutes} empty={
+            <EmptyState title="Todavía no hay macrorrutas" action={canManage ? <Button primary onClick={() => open("macro")}>Crear la primera macrorruta</Button> : undefined}>
+              <p>Una macrorruta agrupa las microrrutas de una zona de la ciudad.</p>
+            </EmptyState>} />}
+        </QueryView>
       </Section>
       <Section title="Barrios atendidos" subtitle="Barrios de cada microrruta, en su orden de visita.">
-        <EmptyState title="Sin barrios asociados">
-          <p>Esta lista se completa con la relación entre microrrutas y barrios. Aún no hay información disponible para mostrar.</p>
-        </EmptyState>
+        <SelectField label="Microrruta" value={selectedMicro} onChange={setSelectedMicro}>
+          <option value="">Seleccionar</option>
+          {microroutes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </SelectField>
+        {selectedMicro
+          ? <MicrorouteNeighborhoods microrouteId={selectedMicro} />
+          : <EmptyState title="Selecciona una microrruta"><p>Verás sus barrios en el orden en que se recorren.</p></EmptyState>}
       </Section>
     </div>
 
     <Section title="Horarios de recolección" subtitle="Días y horas en que cada microrruta presta el servicio.">
-      <ScheduleTable schedules={schedules} microroutes={microroutes} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />
+      <QueryView query={schedulesQuery} what="los horarios">
+        {() => <ScheduleTable schedules={schedules} microroutes={microroutes} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />}
+      </QueryView>
     </Section>
 
     {modal === "macro" && (
       <Modal title="Nueva macrorruta" onClose={close}>
         <form noValidate onSubmit={saveMacro}>
-          <Field label="Nombre" value={name} onChange={setName} error={errors.name} required />
-          <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit">Crear macrorruta</Button><Button onClick={close}>Cancelar</Button></div>
+          <div className="form-grid">
+            <Field label="Código" value={draft.code} onChange={set("code")} error={errors.code} hint="Identificador corto, p. ej. MAC-01." required />
+            <Field label="Nombre" value={draft.name} onChange={set("name")} error={errors.name} required />
+          </div>
+          {geomField}
+          {formAlert}
+          <div className="actions" style={{ marginTop: 16 }}>
+            <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Crear macrorruta"}</Button>
+            <Button onClick={close}>Cancelar</Button>
+          </div>
         </form>
       </Modal>)}
     {modal === "micro" && (
       <Modal title="Nueva microrruta" onClose={close}>
         <form noValidate onSubmit={saveMicro}>
           <div className="form-grid">
-            <Field label="Nombre" value={name} onChange={setName} error={errors.name} required />
-            <SelectField error={errors.parent} label="Macrorruta" required value={parent} onChange={setParent}><option value="">Seleccionar</option>{macroroutes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField>
+            <SelectField error={errors.macrorouteId} label="Macrorruta" required value={draft.parent} onChange={set("parent")}>
+              <option value="">Seleccionar</option>{macroroutes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </SelectField>
+            <Field label="Código" value={draft.code} onChange={set("code")} error={errors.code} required />
+            <Field label="Nombre" value={draft.name} onChange={set("name")} error={errors.name} required />
           </div>
-          <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit">Crear microrruta</Button><Button onClick={close}>Cancelar</Button></div>
+          {geomField}
+          {formAlert}
+          <div className="actions" style={{ marginTop: 16 }}>
+            <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Crear microrruta"}</Button>
+            <Button onClick={close}>Cancelar</Button>
+          </div>
         </form>
       </Modal>)}
     {modal === "schedule" && (
       <Modal title="Programar horario" onClose={close}>
         <form noValidate onSubmit={saveSchedule}>
           <div className="form-grid">
-            <Field label="Nombre del horario" value={name} onChange={setName} error={errors.name} placeholder="Ej.: Recolección de mañana" required />
-            <SelectField error={errors.micro} label="Microrruta" required value={micro} onChange={setMicro}><option value="">Seleccionar</option>{microroutes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField>
-            <Field label="Hora de inicio" required type="time" value={start} onChange={setStart} />
+            <Field label="Nombre del horario" value={draft.name} onChange={set("name")} error={errors.name} placeholder="Ej.: Recolección de mañana" required />
+            <SelectField error={errors.micro} label="Microrruta" required value={micro} onChange={setMicro}><option value="">Seleccionar</option>{microroutes.map((m: Microroute) => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField>
+            <Field label="Hora de inicio" required type="time" value={start} onChange={setStart} error={errors.start} />
             <Field label="Hora de finalización" required type="time" value={end} onChange={setEnd} error={errors.time} />
           </div>
           <fieldset style={{ border: 0, margin: "16px 0 0", padding: 0 }}>
@@ -131,9 +277,26 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
             </div>
             {errors.days && <span style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{errors.days}</span>}
           </fieldset>
-          <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit">Guardar horario</Button><Button onClick={close}>Cancelar</Button></div>
+          {formAlert}
+          <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar horario"}</Button><Button onClick={close}>Cancelar</Button></div>
         </form>
       </Modal>)}
     {toast}
   </>
+}
+
+/** `GET /microrutas/{id}/barrios`: barrios ordenados por `orderVisit`. */
+function MicrorouteNeighborhoods({ microrouteId }: { microrouteId: string }) {
+  const query = useApiQuery(() => routesApi.listMicrorouteNeighborhoods(microrouteId), microrouteId)
+  return (
+    <QueryView query={query} what="los barrios">
+      {(items) => items.length
+        ? <ol className="ordered-list">
+            {[...items].sort((a, b) => a.orderVisit - b.orderVisit).map((item) => (
+              <li key={item.id}><strong>{item.neighborhood.name}</strong>{item.neighborhood.commune && <span className="muted"> · {item.neighborhood.commune}</span>}</li>
+            ))}
+          </ol>
+        : <EmptyState title="Sin barrios asociados"><p>Esta microrruta todavía no tiene barrios asignados.</p></EmptyState>}
+    </QueryView>
+  )
 }

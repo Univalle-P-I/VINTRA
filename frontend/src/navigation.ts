@@ -18,8 +18,10 @@ export const navFor = (role: Role) => NAV_ITEMS.filter((i) => i.roles.includes(r
 export const homeFor = (role: Role): ScreenId => navFor(role)[0].id
 
 /** Quién puede crear o editar en cada módulo (el resto solo consulta). */
-export const CAN_MANAGE: Record<"fleet" | "people" | "routes" | "operations", Role[]> = {
+/** Coincide con `x-vintra-roles` de docs/openapi.yaml para cada escritura. */
+export const CAN_MANAGE: Record<"fleet" | "fleetStatus" | "people" | "routes" | "operations", Role[]> = {
   fleet: ["admin"],
+  fleetStatus: ["admin", "ops"],
   people: ["admin"],
   routes: ["admin"],
   operations: ["admin", "ops"],
