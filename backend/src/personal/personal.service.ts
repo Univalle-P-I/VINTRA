@@ -1,6 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import { createApiValidationException } from '../common/exceptions/api-validation.exception';
 import { translateDatabaseError } from './database-errors';
@@ -18,8 +22,8 @@ import { parseIsoDateTime } from './validators/is-iso-date-time-with-zone';
  * CRUD de conductores y miembros de cuadrilla (VIN-024, #76).
  *
  * La baja es lógica (`is_active = false`) y se revierte con `isActive: true`.
- * La composición de cuadrillas, los turnos y la disponibilidad se implementan
- * en otro PR.
+ * La disponibilidad de conductores e integrantes se gestiona en
+ * StaffAvailabilityService.
  */
 @Injectable()
 export class PersonalService {
@@ -64,30 +68,39 @@ export class PersonalService {
   }
 
   async updateDriver(id: string, dto: UpdateDriverDto): Promise<Driver> {
-    const driver = await this.findDriver(id);
-    if (dto.crewId !== undefined) {
-      driver.crewId = dto.crewId;
-    }
-    if (dto.startedAt !== undefined) {
-      driver.startedAt = parseIsoDateTime(dto.startedAt, 'startedAt');
-    }
-    if (dto.endedAt !== undefined) {
-      driver.endedAt =
-        dto.endedAt === null
-          ? null
-          : parseIsoDateTime(dto.endedAt, 'endedAt');
-    }
-    if (dto.isActive !== undefined) {
-      driver.isActive = dto.isActive;
-    }
-    if (driver.endedAt && driver.endedAt < driver.startedAt) {
-      const reason = 'La fecha de fin no puede ser anterior a la de inicio.';
-      throw createApiValidationException(
-        [{ field: 'endedAt', reason }],
-        reason,
-      );
-    }
-    await this.saveDriver(driver);
+    await this.driverRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(Driver);
+      const driver = await repository.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!driver) {
+        throw new NotFoundException('El conductor no existe.');
+      }
+      if (dto.crewId !== undefined) {
+        driver.crewId = dto.crewId;
+      }
+      if (dto.startedAt !== undefined) {
+        driver.startedAt = parseIsoDateTime(dto.startedAt, 'startedAt');
+      }
+      if (dto.endedAt !== undefined) {
+        driver.endedAt =
+          dto.endedAt === null
+            ? null
+            : parseIsoDateTime(dto.endedAt, 'endedAt');
+      }
+      if (dto.isActive !== undefined) {
+        driver.isActive = dto.isActive;
+      }
+      if (driver.endedAt && driver.endedAt < driver.startedAt) {
+        const reason = 'La fecha de fin no puede ser anterior a la de inicio.';
+        throw createApiValidationException(
+          [{ field: 'endedAt', reason }],
+          reason,
+        );
+      }
+      await this.saveDriver(driver, repository);
+    });
     return this.findDriver(id);
   }
 
@@ -95,9 +108,12 @@ export class PersonalService {
     return this.updateDriver(id, { isActive: false });
   }
 
-  private async saveDriver(driver: Driver): Promise<Driver> {
+  private async saveDriver(
+    driver: Driver,
+    repository = this.driverRepository,
+  ): Promise<Driver> {
     try {
-      return await this.driverRepository.save(driver);
+      return await repository.save(driver);
     } catch (error) {
       throw translateDatabaseError(error);
     }
@@ -110,7 +126,17 @@ export class PersonalService {
       fullName: dto.fullName,
       crewId: dto.crewId ?? null,
     });
-    const saved = await this.saveCrewMember(member);
+    const saved = await this.crewMemberRepository.manager.transaction(
+      async (manager) => {
+        if (member.crewId) {
+          await this.lockCrews(manager, member.crewId);
+        }
+        return this.saveCrewMember(
+          member,
+          manager.getRepository(CrewMember),
+        );
+      },
+    );
     return this.findCrewMember(saved.id);
   }
 
@@ -139,17 +165,41 @@ export class PersonalService {
     id: string,
     dto: UpdateCrewMemberDto,
   ): Promise<CrewMember> {
-    const member = await this.findCrewMember(id);
-    if (dto.fullName !== undefined) {
-      member.fullName = dto.fullName;
-    }
-    if (dto.crewId !== undefined) {
-      member.crewId = dto.crewId;
-    }
-    if (dto.isActive !== undefined) {
-      member.isActive = dto.isActive;
-    }
-    await this.saveCrewMember(member);
+    const initial = await this.findCrewMember(id);
+    await this.crewMemberRepository.manager.transaction(async (manager) => {
+      const targetCrewId =
+        dto.crewId !== undefined ? dto.crewId : initial.crewId;
+      await this.lockCrews(manager, initial.crewId, targetCrewId);
+      const repository = manager.getRepository(CrewMember);
+      const member = await repository.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!member) {
+        throw new NotFoundException('El miembro de cuadrilla no existe.');
+      }
+      if (member.crewId !== initial.crewId) {
+        throw new ConflictException({
+          details: [
+            {
+              field: 'crewId',
+              reason:
+                'La cuadrilla del integrante cambió; vuelve a consultar e intenta de nuevo.',
+            },
+          ],
+        });
+      }
+      if (dto.fullName !== undefined) {
+        member.fullName = dto.fullName;
+      }
+      if (dto.crewId !== undefined) {
+        member.crewId = dto.crewId;
+      }
+      if (dto.isActive !== undefined) {
+        member.isActive = dto.isActive;
+      }
+      await this.saveCrewMember(member, repository);
+    });
     return this.findCrewMember(id);
   }
 
@@ -157,11 +207,28 @@ export class PersonalService {
     return this.updateCrewMember(id, { isActive: false });
   }
 
-  private async saveCrewMember(member: CrewMember): Promise<CrewMember> {
+  private async saveCrewMember(
+    member: CrewMember,
+    repository = this.crewMemberRepository,
+  ): Promise<CrewMember> {
     try {
-      return await this.crewMemberRepository.save(member);
+      return await repository.save(member);
     } catch (error) {
       throw translateDatabaseError(error);
+    }
+  }
+
+  private async lockCrews(
+    manager: EntityManager,
+    ...crewIds: (string | null)[]
+  ): Promise<void> {
+    const uniqueCrewIds = [
+      ...new Set(crewIds.filter((crewId): crewId is string => crewId !== null)),
+    ].sort((a, b) => a.localeCompare(b));
+    for (const crewId of uniqueCrewIds) {
+      await manager.query('SELECT id FROM crew WHERE id = $1 FOR UPDATE', [
+        crewId,
+      ]);
     }
   }
 }

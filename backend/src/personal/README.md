@@ -3,23 +3,34 @@
 Módulo del personal operativo de VINTRA: conductores y miembros de cuadrilla.
 Estructura inicial en la tarjeta #127 y CRUD en la tarjeta #76 (VIN-024).
 
-**Estado:** CRUD de conductores y de miembros de cuadrilla. La composición de
-cuadrillas, los turnos y la disponibilidad se implementan en PR posteriores.
+**Estado:** CRUD de conductores y miembros de cuadrilla, más disponibilidad
+individual para ambos conforme a OpenAPI v1. La creación de asignaciones valida
+la disponibilidad del conductor y de todos los miembros activos de su cuadrilla.
 
 ## Estructura
 
 ```text
 personal/
 ├── dto/
+│   ├── availability-range-query.dto.ts
 │   ├── create-crew-member.dto.ts
 │   ├── create-driver.dto.ts
 │   ├── list-crew-members-query.dto.ts
 │   ├── list-drivers-query.dto.ts
+│   ├── availability-window.dto.ts
+│   ├── replace-crew-member-availability.dto.ts
+│   ├── replace-driver-availability.dto.ts
 │   ├── update-crew-member.dto.ts
 │   └── update-driver.dto.ts
+├── domain/
+│   └── availability.rules.ts
 ├── entities/
 │   ├── crew-member.entity.ts
-│   └── driver.entity.ts
+│   ├── driver.entity.ts
+│   └── staff-availability.entity.ts
+├── crew-member-availability.controller.ts
+├── driver-availability.controller.ts
+├── staff-availability.service.ts
 ├── database-errors.ts
 ├── personal.controller.spec.ts
 ├── personal.controller.ts
@@ -246,13 +257,14 @@ esquema de la PR #115 no esté fusionado en `develop`.
 Incluye:
 
 - CRUD de conductores y de miembros de cuadrilla con baja lógica.
+- `GET/PUT` de disponibilidad de conductores e integrantes de cuadrilla.
+- Validación de disponibilidad de toda la cuadrilla activa al crear asignaciones.
 - Validación de los DTO y traducción de errores de base de datos a `400`.
 - Pruebas HTTP de los endpoints con repositorios en memoria.
 
 No incluye (queda para PR posteriores de #76):
 
 - Composición de cuadrillas con reglas (asignar y quitar personal).
-- Turnos y disponibilidad.
 - Autenticación y permisos.
 
 ## Verificación

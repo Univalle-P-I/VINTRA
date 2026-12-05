@@ -38,6 +38,10 @@ jobs:
             base="$(git merge-base "origin/$PR_BASE_REF" "$head")"
           elif [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
             base="$PUSH_BEFORE_SHA"
+            if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+              base="$(git rev-parse "${head}^")"
+              echo "::warning::Previous push commit $PUSH_BEFORE_SHA is unavailable; checking the pushed commit only. The pull_request run checks the full PR diff."
+            fi
           else
             echo "No previous commit to compare; skipping diff check."
             exit 0

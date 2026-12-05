@@ -133,8 +133,9 @@ Al comparar las entidades del backend con el diccionario de datos, se identifica
 - El DDL y TypeORM declaran algunas restricciones de unicidad, pero no coinciden completamente: falta en entidades la unicidad SQL del orden de visita; el DDL también hace único el nombre del barrio.
 - La entidad `MicrorutaBarrio` no mapea `is_active`; la entidad `Barrio` no mapea `updated_at`.
 - Los defaults SQL (`TRUE` y `now()`) no se reflejan como defaults en los decoradores TypeORM.
-- La carpeta `database/migrations/` contiene 37 migraciones versionadas, desde
-  `000_create_extensions.sql` hasta `036_create_vehicle_position_log.sql`.
+- `database/migrations/` contiene el esquema vigente, incluida la tabla común
+  `staff_availability` (`038_create_staff_availability.sql`) y su auditoría
+  (`039_create_staff_availability_log.sql`).
 - Las tablas físicas deben crearse mediante esas migraciones y los triggers;
   `synchronize: false` impide que TypeORM las genere automáticamente.
 - La aprobación funcional del esquema y de sus restricciones debe contrastarse
@@ -152,8 +153,9 @@ Estos puntos se registran como diferencias entre el código revisado y la propue
 | Entidad Macroruta | Declarada y registrada |
 | Entidad Microruta | Declarada y registrada |
 | Entidad MicrorutaBarrio | Declarada y registrada |
+| Entidad StaffAvailability | Declarada y registrada en PersonalModule |
 | Relaciones entre las cuatro entidades | Declaradas en TypeORM |
-| Migraciones en `database/migrations/` | 37 archivos presentes |
+| Migraciones en `database/migrations/` | Esquema vigente versionado en SQL |
 | Esquema físico aprobado | Debe verificarse contra las migraciones vigentes y las decisiones del equipo |
 | Otras entidades de dominio | Existen en otros módulos; no se inventarían en este mapeo limitado a rutas |
 
