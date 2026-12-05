@@ -52,5 +52,5 @@ export function QueryView<T>({
 }) {
   if (query.error && query.data === undefined) return <LoadError error={query.error} onRetry={query.reload} what={what} />
   if (query.data === undefined) return <LoadingBlock label={`Cargando ${what}`} />
-  return <>{children(query.data)}</>
+  return <>{query.error && <LoadError error={query.error} onRetry={query.reload} what={what} />}{children(query.data)}</>
 }

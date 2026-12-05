@@ -9,6 +9,7 @@ import type {
   CreateCrewMember,
   CreateMacroroute,
   CreateMicroroute,
+  CreateSchedule,
   CreateVehicle,
   Crew,
   CrewMember,
@@ -16,6 +17,7 @@ import type {
   Macroroute,
   Microroute,
   Neighborhood,
+  Schedule,
   UpdateDriver,
   UpdateVehicleStatus,
   Vehicle,
@@ -71,4 +73,6 @@ export const routesApi = {
   listNeighborhoods: () => apiRequest<Neighborhood[]>("/barrios"),
   listMicrorouteNeighborhoods: (microrouteId: string) =>
     apiRequest<MicrorouteNeighborhood[]>(`/microrutas/${microrouteId}/barrios`),
+  listSchedules: () => apiRequest<Schedule[]>("/schedules"),
+  createSchedule: (body: CreateSchedule) => post<Schedule>("/schedules", body),
 }

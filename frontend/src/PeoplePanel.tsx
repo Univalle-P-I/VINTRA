@@ -107,11 +107,11 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
         <Button onClick={() => { setMemberDraft({ fullName: "", crewId: activeCrews[0]?.id ?? NO_CREW }); setModal("member") }}>Registrar integrante</Button>
       </div> : undefined}
     />
-    <div className="figures">
+    {crewsQuery.data && membersQuery.data && driversQuery.data && <div className="figures">
       <Figure lead label="Cuadrillas activas" value={activeCrews.length} />
       <Figure label="Integrantes activos" value={members.filter((m) => m.isActive).length} />
       <Figure label="Conductores activos" value={drivers.filter((d) => d.isActive).length} />
-    </div>
+    </div>}
 
     <Section title="Cuadrillas" subtitle="En una asignación la cuadrilla se deduce del conductor; por eso cada conductor debe pertenecer a una.">
       <QueryView query={crewsQuery} what="las cuadrillas">

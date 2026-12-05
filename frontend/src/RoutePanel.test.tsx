@@ -15,6 +15,8 @@ vi.mock("./api/resources", () => ({
     createMicroroute: vi.fn(),
     listNeighborhoods: vi.fn(),
     listMicrorouteNeighborhoods: vi.fn(),
+    listSchedules: vi.fn(),
+    createSchedule: vi.fn(),
   },
 }))
 // El mapa (Leaflet) tiene sus propias pruebas; aquí solo importa qué datos recibe.
@@ -36,6 +38,8 @@ describe("RoutePanel conectado a la API", () => {
     api.listMacroroutes.mockResolvedValue([MACRO])
     api.listMicroroutes.mockResolvedValue([MICRO])
     api.listNeighborhoods.mockResolvedValue([])
+    api.listSchedules.mockResolvedValue([])
+    api.createSchedule.mockResolvedValue({ id: "schedule-1", name: "Horario", microrouteId: MICRO.id, startTime: "06:00:00", endTime: "10:00:00", daysOfWeek: [1], isActive: true })
   })
 
   it("lista macro y microrrutas y dibuja sus trazados en el mapa", async () => {
@@ -115,6 +119,7 @@ describe("RoutePanel conectado a la API", () => {
     expect(items.map((li) => li.querySelector("strong")?.textContent)).toEqual(["Cascajal", "La Playita"])
     expect(api.listMicrorouteNeighborhoods).toHaveBeenCalledWith("mi-1")
   })
+
 
   it("solo consulta sin permisos de administración", async () => {
     renderPanel(false)

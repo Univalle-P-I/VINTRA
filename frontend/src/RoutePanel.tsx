@@ -8,7 +8,6 @@ import type { Macroroute, Microroute, Neighborhood } from "./api/types"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
 import { QueryView } from "./QueryFeedback"
 import { parseRouteGeometry } from "./geometry"
-import { useData } from "./store-context"
 import { useToast } from "./useToast"
 import { ScheduleTable } from "./ScheduleTable"
 import { DAYS } from "./days"
@@ -42,10 +41,18 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
   const macrosQuery = useApiQuery(routesApi.listMacroroutes)
   const microsQuery = useApiQuery(() => routesApi.listMicroroutes())
   const barriosQuery = useApiQuery(routesApi.listNeighborhoods)
+  const schedulesQuery = useApiQuery(routesApi.listSchedules)
   const macroroutes = useMemo(() => macrosQuery.data ?? [], [macrosQuery.data])
   const microroutes = useMemo(() => microsQuery.data ?? [], [microsQuery.data])
-  // Los horarios aún no tienen backend (GET/POST /schedules pendiente).
-  const { schedules, add } = useData()
+  const schedules = useMemo(() => (schedulesQuery.data ?? []).map((item) => ({
+    id: item.id,
+    name: item.name ?? "Horario",
+    start: item.startTime.slice(0, 5),
+    end: item.endTime.slice(0, 5),
+    microrouteId: item.microrouteId,
+    days: item.daysOfWeek,
+    active: item.isActive,
+  })), [schedulesQuery.data])
 
   const [modal, setModal] = useState<ModalKind>(null)
   const [draft, setDraft] = useState({ code: "", name: "", geom: "", parent: "" })
@@ -129,7 +136,20 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
     if (!days.length) next.days = "Selecciona al menos un día."
     setErrors(next)
     if (Object.keys(next).length) return
-    add.schedule({ name: draft.name.trim(), start, end, microrouteId: micro, days: [...days].sort() }); show(`Horario ${draft.name.trim()} guardado.`); close()
+    setSaving(true)
+    void routesApi.createSchedule({
+      name: draft.name.trim(),
+      microrouteId: micro,
+      startTime: start,
+      endTime: end,
+      daysOfWeek: [...days].sort((a, b) => a - b),
+    }).then(() => {
+      close()
+      show(`Horario ${draft.name.trim()} guardado.`)
+      schedulesQuery.reload()
+    }).catch((error: unknown) => {
+      setErrors({ ...fieldErrors(error, { name: "Revisa el nombre.", microrouteId: "Selecciona una microrruta.", startTime: "Revisa la hora de inicio.", endTime: "La hora final debe ser posterior a la inicial.", daysOfWeek: "Revisa los días seleccionados." }), form: error instanceof Error ? error.message : "No se pudo guardar el horario." })
+    }).finally(() => setSaving(false))
   }
 
   const macroColumns: Column<Macroroute>[] = [
@@ -153,13 +173,15 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
           <Button disabled={!microroutes.length} onClick={() => open("schedule")}>Programar horario</Button>
         </div>) : undefined}
     />
-    <div className="figures">
+    {macrosQuery.data && microsQuery.data && schedulesQuery.data && <div className="figures">
       <Figure lead label="Macrorrutas" value={macroroutes.length} />
       <Figure label="Microrrutas" value={microroutes.length} />
       <Figure label="Horarios programados" value={schedules.length} />
-    </div>
+    </div>}
 
     <Section title="Mapa de cobertura" subtitle="Macrorrutas, microrrutas y barrios registrados, sobre cartografía de OpenStreetMap.">
+      <QueryView query={microsQuery} what="las microrrutas">{() => null}</QueryView>
+      <QueryView query={barriosQuery} what="los barrios">{() => null}</QueryView>
       <MapView data={mapData} label="Mapa de rutas de Buenaventura" />
     </Section>
 
@@ -184,7 +206,9 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
     </div>
 
     <Section title="Horarios de recolección" subtitle="Días y horas en que cada microrruta presta el servicio.">
-      <ScheduleTable schedules={schedules} microroutes={microroutes} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />
+      <QueryView query={schedulesQuery} what="los horarios">
+        {() => <ScheduleTable schedules={schedules} microroutes={microroutes} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />}
+      </QueryView>
     </Section>
 
     {modal === "macro" && (
@@ -239,7 +263,8 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
             </div>
             {errors.days && <span style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{errors.days}</span>}
           </fieldset>
-          <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit">Guardar horario</Button><Button onClick={close}>Cancelar</Button></div>
+          {formAlert}
+          <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar horario"}</Button><Button onClick={close}>Cancelar</Button></div>
         </form>
       </Modal>)}
     {toast}
