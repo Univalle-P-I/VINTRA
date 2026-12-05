@@ -35,3 +35,51 @@ El inventario completo de los 100 plugins con sus versiones está en [JENKINS-PL
 ## Verificación tras reinicio
 
 La VPS se reinició el 3 de diciembre de 2026. Tras el arranque, el contenedor Jenkins quedó activo con la política `unless-stopped`, conservó el volumen `jenkins-data`, cargó los jobs y respondió por `https://cintra.qsuene.com`. La petición anónima continúa recibiendo `403`, como corresponde a la protección de acceso.
+
+## Pipeline de CI
+
+El pipeline está versionado en [`Jenkinsfile`](../../Jenkinsfile), en la raíz del repositorio. Valida backend y frontend con los scripts de sus `package.json`, igual que GitHub Actions.
+
+### Etapas
+
+Las etapas se ejecutan en este orden. Si un comando falla, la etapa queda en rojo, las siguientes se omiten y el log termina con `CI de VINTRA falló en la etapa: <nombre>`.
+
+| Etapa | Comando | Imagen |
+| --- | --- | --- |
+| Checkout | `checkout scm` y comprobación de que `HEAD` es el commit del build | — |
+| Backend: instalar dependencias | `npm ci` | `node:24-bookworm` |
+| Backend: lint | `npm run lint` | `node:24-bookworm` |
+| Backend: pruebas unitarias | `npm test -- --runInBand` | `node:24-bookworm` |
+| Backend: pruebas e2e | `npm run test:e2e:prepare` y `npm run test:e2e -- --runInBand` | `node:24-bookworm` + `postgis/postgis:16-3.6` |
+| Backend: build | `npm run build` | `node:24-bookworm` |
+| Frontend: instalar dependencias | `npm ci` | `node:22-bookworm` |
+| Frontend: lint | `npm run lint` | `node:22-bookworm` |
+| Frontend: pruebas | `npm test` | `node:22-bookworm` |
+| Frontend: build | `npm run build` | `node:22-bookworm` |
+
+Cada comando corre en un contenedor desechable de Node.js, por lo que el job no depende de Node, npm ni PostgreSQL instalados en Jenkins. Para las pruebas e2e se levanta una base PostGIS temporal en una red Docker propia del build, con los valores de prueba de `e2e.env.example`; la base y la red se eliminan al terminar, aunque las pruebas fallen.
+
+### Resultados de pruebas
+
+Jest (con `jest-junit`) y Vitest generan reportes JUnit que el plugin JUnit publica en cada build:
+
+- `backend/reports/junit/backend-unit.xml`
+- `backend/reports/junit/backend-e2e.xml`
+- `frontend/reports/junit/frontend.xml`
+
+Se consultan en la página del build, en **Test Result**, y la tendencia aparece en la página del job.
+
+### Requisitos en el servidor
+
+- **Acceso a Docker desde Jenkins.** El pipeline usa el plugin Docker Pipeline, ya instalado. Como Jenkins corre en el contenedor `jenkins/jenkins:lts`, ese contenedor necesita el cliente `docker` y acceso al socket del daemon (`/var/run/docker.sock`). La imagen oficial no trae el cliente, así que hay que usar una imagen derivada que lo instale. Igual que con el grupo `docker`, este acceso equivale a privilegios elevados sobre la VPS. La primera etapa ejecuta `docker version` y falla con un mensaje claro si falta.
+- **Descarga de imágenes.** La VPS debe poder descargar `node:24-bookworm`, `node:22-bookworm` y `postgis/postgis:16-3.6` desde Docker Hub. Quedan en caché después del primer build.
+- **Plugins usados:** Pipeline, Docker Pipeline, Git, JUnit, Timestamper y Workspace Cleanup; todos figuran en el [inventario](JENKINS-PLUGINS.md).
+
+### Crear el job
+
+1. En la carpeta `VINTRA`, crear un item **Multibranch Pipeline**.
+2. En **Branch Sources**, agregar **GitHub** con la URL `https://github.com/Univalle-P-I/VINTRA.git`. El repositorio es público y no necesita credencial.
+3. En **Build Configuration**, dejar **by Jenkinsfile** con **Script Path** `Jenkinsfile`.
+4. Guardar y ejecutar **Scan Multibranch Pipeline Now**. Jenkins crea un job por cada rama que tenga el `Jenkinsfile`.
+
+El pipeline no despliega. El despliegue sigue en GitHub Actions hasta habilitar la credencial `vintra-vps-deploy`.
