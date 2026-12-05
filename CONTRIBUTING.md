@@ -40,9 +40,15 @@ Desde `frontend/`, con Node/npm disponibles:
 ```powershell
 npm ci
 npm run lint
+npm run typecheck
 npm test
 npm run build
 ```
+
+Los tipos de la API del frontend se generan desde `docs/openapi.yaml` en
+`frontend/src/api/schema.d.ts`. Si tu cambio modifica el contrato, ejecuta
+`npm run api:types` desde `frontend/` e incluye el archivo regenerado en el mismo
+PR; la CI falla si no coincide con el contrato.
 
 Desde `backend/`, con Node.js y npm disponibles:
 
@@ -83,4 +89,4 @@ documentación/configuración, revisa también `git diff --check` y Markdown lin
 
 ## Automatizaciones disponibles
 
-El workflow `ci.yml` verifica espacios en blanco, lint de Markdown, enlaces del README y llama a los workflows reutilizables de backend y frontend en PR hacia `develop` y `main`. Verifica el estado de cada job en el PR: que el workflow exista no demuestra por sí solo que el backend se haya compilado o probado.
+El workflow `ci.yml` verifica espacios en blanco, lint de Markdown, enlaces del README y llama a los workflows reutilizables de backend y frontend en PR hacia `develop` y `main`. El de frontend ejecuta lint, verificación de tipos, comprobación de que los tipos de la API corresponden al contrato, pruebas y compilación. Verifica el estado de cada job en el PR: que el workflow exista no demuestra por sí solo que el backend se haya compilado o probado.
