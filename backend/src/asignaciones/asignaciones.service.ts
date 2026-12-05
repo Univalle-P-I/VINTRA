@@ -930,11 +930,26 @@ export class AsignacionesService {
     return this.findAssignment(manager.getRepository(Assignment), id);
   }
 
+
   private async findAssignment(
     repository: Repository<Assignment>,
     id: string,
     lock = false,
   ): Promise<Assignment & AssignmentRelations> {
+    // Bloquear únicamente la fila principal.
+    if (lock) {
+      const lockedAssignment = await repository
+        .createQueryBuilder('assignment')
+        .setLock('pessimistic_write')
+        .where('assignment.id = :id', { id })
+        .getOne();
+
+      if (!lockedAssignment) {
+        throw new NotFoundException('La asignación no existe.');
+      }
+    }
+
+    // Cargar las relaciones sin aplicarles bloqueo.
     const assignment = await repository.findOne({
       where: { id },
       relations: {
@@ -945,14 +960,16 @@ export class AsignacionesService {
         },
         vehicle: true,
       },
-      ...(lock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
     });
 
     if (!assignment) {
-      throw new NotFoundException('La asignaciÃ³n no existe.');
+      throw new NotFoundException('La asignación no existe.');
     }
+
     return assignment as Assignment & AssignmentRelations;
   }
+
+
 
   private assertDriverOwnsAssignment(
     assignment: Assignment & AssignmentRelations,
