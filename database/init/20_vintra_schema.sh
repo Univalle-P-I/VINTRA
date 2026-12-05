@@ -25,9 +25,9 @@ case "$VINTRA_ENABLE_DEV_SEEDERS" in
         ;;
 esac
 
-es_usuario_de_desarrollo() {
+es_seeder_de_desarrollo() {
     case "$(basename "$1")" in
-        001_insert_user_account.sql|003_insert_profile.sql|015_insert_crew.sql|016_insert_crew_member.sql|017_insert_driver.sql)
+        001_insert_user_account.sql|003_insert_profile.sql|010_insert_btura_neighborhood.sql|015_insert_crew.sql|016_insert_crew_member.sql|017_insert_driver.sql)
             return 0
             ;;
         *)
@@ -39,7 +39,7 @@ es_usuario_de_desarrollo() {
 for carpeta in migrations seeders triggers; do
     echo "VINTRA: aplicando $carpeta"
     for archivo in $(find "$SQL_DIR/$carpeta" -maxdepth 1 -name '*.sql' | sort); do
-        if [ "$carpeta" = "seeders" ] && es_usuario_de_desarrollo "$archivo" && [ "$VINTRA_ENABLE_DEV_SEEDERS" != "true" ]; then
+        if [ "$carpeta" = "seeders" ] && es_seeder_de_desarrollo "$archivo" && [ "$VINTRA_ENABLE_DEV_SEEDERS" != "true" ]; then
             echo "  - omitido seeder de desarrollo: $(basename "$archivo")"
             continue
         fi

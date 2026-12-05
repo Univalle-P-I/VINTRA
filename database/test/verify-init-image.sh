@@ -39,6 +39,7 @@ query() {
 verify_case() {
     mode="$1"
     expected_users="$2"
+    expected_neighborhoods="$3"
     name="$CONTAINER_PREFIX-$mode"
     volume="$name-data"
     CONTAINERS="$CONTAINERS $name"
@@ -134,8 +135,14 @@ verify_case() {
         return 1
     fi
 
-    echo "PASS: esquema, migraciones y catálogo inicializados; cuentas de prueba=$test_account_count ($mode)."
+    demo_neighborhood_count="$(query "$name" "SELECT COUNT(*) FROM btura_neighborhood WHERE name IN ('Barrio Demo Norte', 'Barrio Demo Centro', 'Barrio Demo Sur')")"
+    if [ "$demo_neighborhood_count" -ne "$expected_neighborhoods" ]; then
+        echo "ERROR: se esperaban $expected_neighborhoods barrios demo y se encontraron $demo_neighborhood_count ($mode)." >&2
+        return 1
+    fi
+
+    echo "PASS: esquema, migraciones y catálogo inicializados; cuentas de prueba=$test_account_count, barrios demo=$demo_neighborhood_count ($mode)."
 }
 
-verify_case default 0
-verify_case enabled 3
+verify_case default 0 0
+verify_case enabled 3 3
