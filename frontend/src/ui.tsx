@@ -179,13 +179,17 @@ function useCountUp(target: number) {
   return instant ? target : Math.round(target * progress)
 }
 
+/**
+ * Cifra destacada. Con `value={null}` (dato que no se pudo obtener o que aún
+ * carga) muestra "—" en lugar de un 0 que se confundiría con "no hay ninguno".
+ */
 export function Figure({
   label, value, note, lead = false,
-}: { label: string; value: number; note?: string; lead?: boolean }) {
-  const shown = useCountUp(value)
+}: { label: string; value: number | null; note?: string; lead?: boolean }) {
+  const shown = useCountUp(value ?? 0)
   return (
     <div className={lead ? "figure figure--lead" : "figure"}>
-      <strong aria-label={`${label}: ${value}`}>{shown}</strong>
+      <strong aria-label={`${label}: ${value ?? "sin dato"}`}>{value === null ? "—" : shown}</strong>
       <span>{label}</span>
       {note && <span className="figure-note">{note}</span>}
     </div>

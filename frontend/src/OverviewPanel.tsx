@@ -5,6 +5,7 @@ import { fleetApi, operationsApi, peopleApi, routesApi } from "./api/resources"
 import type { DashboardSummary } from "./api/types"
 import { useApiQuery } from "./api/useApiQuery"
 import { LoadError, LoadingBlock, PendingService } from "./QueryFeedback"
+import { figureFrom } from "./figures"
 import { localDateKey } from "./domain"
 import type { Role } from "./domain"
 import type { ScreenId } from "./navigation"
@@ -74,21 +75,27 @@ function SummaryView({ summary, onNavigate }: { summary: DashboardSummary; onNav
  * contar con los recursos implementados. No inventa cifras de asignaciones.
  */
 function ResourceOverview({ onNavigate }: { onNavigate: (id: ScreenId) => void }) {
-  const vehicles = useApiQuery(fleetApi.listVehicles).data
-  const crews = useApiQuery(peopleApi.listCrews).data
-  const microroutes = useApiQuery(() => routesApi.listMicroroutes()).data
+  const vehiclesQuery = useApiQuery(fleetApi.listVehicles)
+  const crewsQuery = useApiQuery(peopleApi.listCrews)
+  const microroutesQuery = useApiQuery(() => routesApi.listMicroroutes())
+  const vehicles = vehiclesQuery.data
+  const available = figureFrom(vehiclesQuery, (rows) => rows.filter((v) => v.isAssignable).length)
+  const crews = figureFrom(crewsQuery, (rows) => rows.filter((c) => c.isActive).length)
+  const microroutes = figureFrom(microroutesQuery, (rows) => rows.length)
 
-  const steps: { done: boolean; label: string; go: ScreenId; cta: string }[] = [
-    { done: Boolean(vehicles?.length), label: "Registrar los vehículos", go: "fleet", cta: "Ir a flota" },
-    { done: Boolean(crews?.length), label: "Crear las cuadrillas", go: "people", cta: "Ir a personal" },
-    { done: Boolean(microroutes?.length), label: "Definir macrorrutas y microrrutas", go: "routes", cta: "Ir a rutas" },
-  ]
+  // Solo se listan los pasos cuyo estado se conoce: si una consulta no cargó,
+  // no se marca como "Hecho" ni como pendiente.
+  const steps = [
+    { rows: vehiclesQuery.data, label: "Registrar los vehículos", go: "fleet" as ScreenId, cta: "Ir a flota" },
+    { rows: crewsQuery.data, label: "Crear las cuadrillas", go: "people" as ScreenId, cta: "Ir a personal" },
+    { rows: microroutesQuery.data, label: "Definir macrorrutas y microrrutas", go: "routes" as ScreenId, cta: "Ir a rutas" },
+  ].flatMap(({ rows, ...step }) => rows === undefined ? [] : [{ ...step, done: rows.length > 0 }])
 
   return <>
     <div className="figures">
-      <Figure lead label="Vehículos disponibles" value={vehicles?.filter((v) => v.isAssignable).length ?? 0} note={vehicles ? `de ${vehicles.length} registrados` : undefined} />
-      <Figure label="Cuadrillas activas" value={crews?.filter((c) => c.isActive).length ?? 0} />
-      <Figure label="Microrrutas" value={microroutes?.length ?? 0} />
+      <Figure lead label="Vehículos disponibles" value={available.value} note={vehicles ? `de ${vehicles.length} registrados` : available.note} />
+      <Figure label="Cuadrillas activas" {...crews} />
+      <Figure label="Microrrutas" {...microroutes} />
     </div>
     <Section title="Asignaciones y alertas del día">
       <PendingService title="El resumen de la operación aún no está disponible" operations={["GET /dashboard/summary"]}>

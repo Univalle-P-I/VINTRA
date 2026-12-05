@@ -3,9 +3,10 @@ import { Badge, EmptyState, PageHeading, Section } from "./ui"
 import { operationsApi } from "./api/resources"
 import type { Assignment } from "./api/types"
 import { useApiQuery } from "./api/useApiQuery"
-import { PendingService, QueryView } from "./QueryFeedback"
+import { LoadError, LoadingBlock, PendingService, QueryView } from "./QueryFeedback"
 import { STATUS_LABEL } from "./assignments"
 import { useOperationalMapData } from "./routeMap"
+import type { OperationalMap } from "./routeMap"
 import { localDateKey } from "./domain"
 import MapView from "./MapView"
 
@@ -19,8 +20,18 @@ export function MapPage() {
       title="Mapa"
       description={map.live ? "Territorio de Buenaventura con las rutas y posiciones registradas." : "Territorio de Buenaventura con los trazados de las rutas. Las posiciones en vivo llegarán con GET /map-data."}
     />
-    <MapView data={map.data} label="Mapa operativo de Buenaventura" />
+    <OperationalMapView map={map} label="Mapa operativo de Buenaventura" />
   </>
+}
+
+/**
+ * Mapa operativo con sus estados: si la carga falla, muestra el error y el
+ * botón para reintentar en lugar de un mapa vacío; mientras carga, lo indica.
+ */
+export function OperationalMapView({ map, label }: { map: OperationalMap; label: string }) {
+  if (map.error) return <LoadError error={map.error} onRetry={map.reload} what="los datos del mapa" />
+  if (map.loading) return <LoadingBlock label="Cargando los datos del mapa" />
+  return <MapView data={map.data} label={label} />
 }
 
 /** Conductor: solo lo necesario para ejecutar su recorrido (`GET /assignments/me`). */

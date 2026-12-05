@@ -12,6 +12,7 @@ export const CONFLICT_LABEL: Record<string, string> = {
   CREW_OVERLAP: "Cuadrilla repetida",
   VEHICLE_OVERLAP: "Vehículo repetido",
   DRIVER_OVERLAP: "Conductor repetido",
+  MICROROUTE_OVERLAP: "Microrruta repetida",
 }
 
 /** Día local (YYYY-MM-DD) → intervalo [00:00, 00:00 del día siguiente) en ISO 8601. */

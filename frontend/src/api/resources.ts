@@ -33,7 +33,7 @@ export type VehicleStatusRule = Schemas["VehicleStatusRule"]
 export type MicrorouteNeighborhood = Schemas["MicrorouteNeighborhood"]
 
 /** Arma `?a=1&b=2` omitiendo los valores vacíos. */
-function query(params: Record<string, string | boolean | undefined>): string {
+function query(params: Record<string, string | number | boolean | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== "") search.set(key, String(value))
@@ -87,10 +87,19 @@ export const schedulesApi = {
 // ── Asignaciones, seguimiento y resumen (HU10–HU12) ──────────────
 export type AssignmentFilters = { from?: string; to?: string; crewId?: string; vehicleId?: string; microrouteId?: string }
 
+/**
+ * `GET /assignments` y `/assignments/me` paginan (20 por defecto, máximo 100).
+ * Se pide la página máxima; si llega completa, la pantalla avisa que puede
+ * haber más resultados y sugiere filtrar.
+ */
+export const ASSIGNMENTS_PAGE_LIMIT = 100
+
 export const operationsApi = {
-  listAssignments: (filters: AssignmentFilters = {}) => apiRequest<Assignment[]>(`/assignments${query(filters)}`),
+  listAssignments: (filters: AssignmentFilters = {}) =>
+    apiRequest<Assignment[]>(`/assignments${query({ ...filters, limit: ASSIGNMENTS_PAGE_LIMIT })}`),
   /** Asignaciones del conductor autenticado; `date` es YYYY-MM-DD en America/Bogota. */
-  myAssignments: (date: string) => apiRequest<Assignment[]>(`/assignments/me${query({ date })}`),
+  myAssignments: (date: string) =>
+    apiRequest<Assignment[]>(`/assignments/me${query({ date, limit: ASSIGNMENTS_PAGE_LIMIT })}`),
   getMapData: () => apiRequest<MapData>("/map-data"),
   getDashboardSummary: (date: string) => apiRequest<DashboardSummary>(`/dashboard/summary${query({ date })}`),
 }

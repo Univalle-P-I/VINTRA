@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react"
 import { Badge, Button, DataTable, EmptyState, Field, Figure, PageHeading, Section, SelectField } from "./ui"
 import type { Column } from "./ui"
-import { fleetApi, operationsApi, peopleApi, routesApi } from "./api/resources"
+import { ASSIGNMENTS_PAGE_LIMIT, fleetApi, operationsApi, peopleApi, routesApi } from "./api/resources"
 import type { AssignmentFilters } from "./api/resources"
 import type { Assignment } from "./api/types"
 import { CONFLICT_LABEL, STATUS_LABEL, STATUS_TONE, dayRange } from "./assignments"
 import { useApiQuery } from "./api/useApiQuery"
 import { PendingService, QueryView } from "./QueryFeedback"
 import { useOperationalMapData } from "./routeMap"
-import MapView from "./MapView"
+import { figureFrom } from "./figures"
+import { OperationalMapView } from "./RolePanels"
 
 const fmt = (iso: string) => new Date(iso).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })
 
@@ -26,8 +27,9 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
   const microroutes = useApiQuery(() => routesApi.listMicroroutes()).data ?? []
   const map = useOperationalMapData()
 
-  const assignments = assignmentsQuery.data ?? []
-  const withConflicts = assignments.filter((a) => a.conflicts?.length).length
+  const listed = figureFrom(assignmentsQuery, (rows) => rows.length)
+  const inProgress = figureFrom(assignmentsQuery, (rows) => rows.filter((a) => a.assignmentStatus === "IN_PROGRESS").length)
+  const withConflicts = figureFrom(assignmentsQuery, (rows) => rows.filter((a) => a.conflicts?.length).length)
   const set = (k: keyof typeof filters) => (v: string) => setFilters((f) => ({ ...f, [k]: v }))
 
   const columns: Column<Assignment>[] = [
@@ -59,9 +61,9 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
     )}
 
     <div className="figures">
-      <Figure lead label="Asignaciones listadas" value={assignments.length} />
-      <Figure label="En curso" value={assignments.filter((a) => a.assignmentStatus === "IN_PROGRESS").length} />
-      <Figure label="Con conflictos" value={withConflicts} note={withConflicts ? "Revisa los horarios repetidos" : undefined} />
+      <Figure lead label="Asignaciones listadas" {...listed} />
+      <Figure label="En curso" {...inProgress} />
+      <Figure label="Con conflictos" value={withConflicts.value} note={withConflicts.value ? "Revisa los horarios repetidos" : withConflicts.note} />
     </div>
 
     <Section title="Asignaciones">
@@ -72,10 +74,15 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
         <SelectField label="Microrruta" value={filters.microrouteId} onChange={set("microrouteId")}><option value="">Todas</option>{microroutes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField>
       </div>
       <QueryView query={assignmentsQuery} what="las asignaciones" pending={<PendingService title="Las asignaciones aún no están disponibles" operations={["GET /assignments", "POST /assignments"]} />}>
-        {(rows) => <DataTable caption="Asignaciones de operación" columns={columns} rows={rows} empty={
-          <EmptyState title={Object.values(filters).some(Boolean) ? "Ninguna asignación coincide con los filtros" : "Todavía no hay asignaciones"}>
-            <p>{Object.values(filters).some(Boolean) ? "Cambia o limpia los filtros para ver más resultados." : "Las asignaciones aparecerán aquí cuando se creen."}</p>
-          </EmptyState>} />}
+        {(rows) => <>
+          {rows.length >= ASSIGNMENTS_PAGE_LIMIT && (
+            <p className="muted" role="status">Se muestran las primeras {ASSIGNMENTS_PAGE_LIMIT} asignaciones. Usa los filtros para acotar la búsqueda.</p>
+          )}
+          <DataTable caption="Asignaciones de operación" columns={columns} rows={rows} empty={
+            <EmptyState title={Object.values(filters).some(Boolean) ? "Ninguna asignación coincide con los filtros" : "Todavía no hay asignaciones"}>
+              <p>{Object.values(filters).some(Boolean) ? "Cambia o limpia los filtros para ver más resultados." : "Las asignaciones aparecerán aquí cuando se creen."}</p>
+            </EmptyState>} />
+        </>}
       </QueryView>
     </Section>
 
@@ -83,7 +90,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
       title="Seguimiento en el mapa"
       subtitle={map.live ? "Rutas, barrios y posiciones registradas de las asignaciones." : "Trazados de las rutas. Las posiciones en vivo llegarán con GET /map-data."}
     >
-      <MapView data={map.data} label="Mapa de seguimiento de Buenaventura" />
+      <OperationalMapView map={map} label="Mapa de seguimiento de Buenaventura" />
     </Section>
   </>
 }

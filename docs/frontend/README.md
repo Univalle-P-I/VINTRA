@@ -86,11 +86,23 @@ La sección **Cuentas de usuario** muestra un aviso hasta que el backend publiqu
 
 ### Operaciones pendientes en el backend
 
-La aplicación ya no guarda datos de negocio en memoria: todas las pantallas consumen el contrato. Cuando una operación todavía no existe, el backend responde `404 NOT_FOUND` y la pantalla muestra un aviso de servicio pendiente (`PendingService`) con la operación que falta, en lugar de un error. Cuando el backend la publique, la pantalla funciona sin cambios. Mientras tanto:
+La aplicación ya no guarda datos de negocio en memoria: todas las pantallas consumen el contrato. Cuando una operación todavía no existe, el backend responde `404 NOT_FOUND` y la pantalla muestra un aviso de servicio pendiente (`PendingService`) con la operación que falta, en lugar de un error. Cuando el backend la publique, la pantalla funciona sin cambios.
+
+Con develop al 5 de diciembre de 2026, horarios (`GET/POST /schedules`) y asignaciones (`GET /assignments`, `GET /assignments/me`, detalle e historial) ya están implementados, así que **Gestión de operación**, **Mi recorrido** y los horarios de **Rutas** muestran datos reales. Siguen pendientes `GET /users`, `GET /dashboard/summary`, `GET /map-data`, las posiciones de seguimiento y `GET /auth/me`, `POST /auth/refresh` y `POST /auth/logout`. Mientras tanto:
 
 - **Resumen** cuenta vehículos disponibles, cuadrillas y microrrutas con los endpoints que ya existen; no muestra cifras de asignaciones.
 - **Mapa** y **Seguimiento** dibujan los trazados de rutas y barrios; las posiciones llegarán con `GET /map-data`.
 - **Mi recorrido** no dibuja la microrruta del conductor: `GET /map-data`, `/macrorutas` y `/microrutas` solo admiten `ADMIN` y `OP`.
+
+`GET /assignments` y `GET /assignments/me` paginan (20 por defecto, máximo 100). El frontend pide 100 y, si la página llega completa, avisa que puede haber más y sugiere usar los filtros.
+
+### Errores frente a datos vacíos
+
+Un error de carga nunca se presenta como "no hay datos":
+
+- Las cifras (`Figure`) muestran **—** con la nota "No se pudo cargar", "Servicio pendiente" o "Cargando…" cuando su consulta no tiene respuesta, en lugar de un `0` que haría creer que no hay asignaciones o vehículos.
+- Si `GET /map-data` falla por un motivo distinto de servicio pendiente, o fallan los trazados de rutas que lo reemplazan, el mapa muestra el error con **Reintentar** en lugar de un mapa vacío.
+- Los pasos de "Para empezar" del resumen solo aparecen cuando se sabe si faltan; si su consulta falló, no se marcan como hechos ni como pendientes.
 
 ### Brecha del contrato: crear asignaciones
 

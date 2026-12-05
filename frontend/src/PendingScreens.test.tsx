@@ -58,6 +58,17 @@ describe("Resumen", () => {
     expect(screen.queryByLabelText(/Asignaciones de hoy/)).not.toBeInTheDocument()
     expect(screen.getByText("Crear las cuadrillas")).toBeInTheDocument()
   })
+
+  it("si un recurso falla, muestra la cifra sin dato en lugar de 0 y no lo ofrece como paso pendiente", async () => {
+    vi.mocked(operationsApi.getDashboardSummary).mockRejectedValue(NOT_FOUND)
+    vi.mocked(fleetApi.listVehicles).mockRejectedValue(new ApiError(500, "INTERNAL_ERROR"))
+    render(<OverviewPanel role="admin" onNavigate={vi.fn()} />)
+
+    expect(await screen.findByLabelText("Vehículos disponibles: sin dato")).toHaveTextContent("—")
+    expect(screen.getByText("No se pudo cargar")).toBeInTheDocument()
+    expect(screen.queryByLabelText("Vehículos disponibles: 0")).not.toBeInTheDocument()
+    expect(screen.queryByText("Registrar los vehículos")).not.toBeInTheDocument()
+  })
 })
 
 describe("Mi recorrido (conductor)", () => {
@@ -110,5 +121,22 @@ describe("Mapa", () => {
 
     expect(await screen.findByText(/Las posiciones en vivo llegarán/)).toBeInTheDocument()
     expect(await screen.findByTestId("map")).toHaveTextContent("1 micro · 0 posiciones")
+  })
+
+  it("si /map-data falla por otro motivo, muestra el error en lugar de un mapa vacío", async () => {
+    vi.mocked(operationsApi.getMapData).mockRejectedValue(new ApiError(500, "INTERNAL_ERROR"))
+    render(<MapPage />)
+
+    expect(await screen.findByText("No se pudieron cargar los datos del mapa")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument()
+    expect(screen.queryByTestId("map")).not.toBeInTheDocument()
+  })
+
+  it("sin /map-data, también avisa si fallan los trazados de las rutas", async () => {
+    vi.mocked(operationsApi.getMapData).mockRejectedValue(NOT_FOUND)
+    vi.mocked(routesApi.listMicroroutes).mockRejectedValue(new ApiError(0, "NETWORK_ERROR"))
+    render(<MapPage />)
+
+    expect(await screen.findByText("No se pudieron cargar los datos del mapa")).toBeInTheDocument()
   })
 })
