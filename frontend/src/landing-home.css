@@ -138,12 +138,17 @@
 
 /* Pasos */
 .home-steps { display: grid; gap: 24px; grid-template-columns: repeat(3, 1fr); margin: 0 auto; max-width: 1080px; }
-.home-steps .reveal { background: #f4f8f6; border-radius: 20px; display: grid; gap: 12px; height: 100%; padding: 32px; }
-.home-step-icon { align-items: center; background: var(--h-brand); border-radius: 16px; color: #fff; display: inline-flex; height: 56px; justify-content: center; margin-bottom: 4px; width: 56px; }
+/* Repite las transiciones de .reveal (entrada escalonada con --delay) y suma las
+   del hover, que van sin retraso; la tarjeta sube con translate para no tocar
+   el transform de la entrada. */
+.home-steps .reveal { align-content: start; background: #f4f8f6; border-radius: 20px; display: grid; gap: 12px; height: 100%; padding: 32px; transition: opacity 520ms var(--delay, 0ms) var(--h-ease), transform 520ms var(--delay, 0ms) var(--h-ease), translate 300ms var(--h-ease), box-shadow 300ms var(--h-ease); }
+.home-step-icon { align-items: center; background: var(--h-brand); border-radius: 16px; color: #fff; display: inline-flex; height: 56px; justify-content: center; margin-bottom: 4px; transition: background 300ms var(--h-ease), color 300ms var(--h-ease), transform 300ms var(--h-ease); width: 56px; }
 .home-step-icon svg { height: 26px; width: 26px; }
 .home-step-number { color: var(--h-eyebrow); font-size: 0.9375rem; font-weight: 800; }
 .home-steps h3 { color: var(--h-brand-deep); font-size: 1.5rem; font-weight: 900; }
 .home-steps p { color: var(--h-ink-2); font-size: 1.0625rem; }
+.home-steps .reveal:hover, .home-steps .reveal:focus-within { box-shadow: 0 12px 28px rgba(5, 61, 46, 0.12); translate: 0 -4px; }
+.home-steps .reveal:hover .home-step-icon, .home-steps .reveal:focus-within .home-step-icon { background: var(--h-accent); color: var(--h-accent-ink); transform: translateY(-4px) scale(1.08) rotate(-6deg); }
 
 /* Mapa de Buenaventura */
 .home-map-skeleton { animation: sim-shimmer 1.4s linear infinite; background: linear-gradient(90deg, #e4ede8 25%, #f1f6f3 50%, #e4ede8 75%); background-size: 200% 100%; border-radius: 16px; height: clamp(360px, 58vh, 540px); margin: 0 auto; max-width: 1080px; }
@@ -241,4 +246,6 @@ path.lm-route { animation: fade-in 700ms var(--h-ease) both; }
   .home-page *, .home-page *::before, .home-page *::after { animation-duration: 0.001ms !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; transition-delay: 0ms !important; }
   .reveal { opacity: 1; transform: none; }
   .home-page .home-hero-slide { transition-duration: 1800ms !important; }
+  .home-steps .reveal:hover, .home-steps .reveal:focus-within { translate: none; }
+  .home-steps .reveal:hover .home-step-icon, .home-steps .reveal:focus-within .home-step-icon { transform: none; }
 }
