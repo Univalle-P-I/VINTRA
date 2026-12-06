@@ -123,7 +123,7 @@ docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image
 | Cuándo se construyen | En cada build de cualquier rama o PR, después de que pasen las pruebas. |
 | Publicación en un registry | **No se publican.** VINTRA no usa registry ([credenciales del pipeline](#credenciales-del-pipeline)); la VPS construye sus imágenes con Docker Compose. |
 | Imágenes del build | Se borran en `cleanup` al terminar, aunque el build falle, para no llenar el disco. |
-| Credenciales | Ninguna. El `Jenkinsfile` no usa credenciales, y los build args (`VITE_API_URL`, `VITE_BASE_PATH`) no son secretos. Ningún build arg debe llevar un secreto, porque queda en el log y en el historial de la imagen. |
+| Credenciales | La etapa de despliegue utiliza `vintra-vps-deploy` mediante `withCredentials`. Las etapas de construcción no requieren credenciales. Los build args (`VITE_API_URL`, `VITE_BASE_PATH`) no son secretos. Ningún build arg debe llevar un secreto, porque queda en el log y en el historial de la imagen. |
 | Despliegue | Estas imágenes no se despliegan. El despliegue de `develop` y `main` reconstruye las imágenes del entorno con Docker Compose en la VPS, con su propio `.env` (ver [Despliegue](#despliegue)). |
 | Frontend | `VITE_API_URL` queda fija al compilar, así que la imagen de CI usa `http://localhost:3002` (como `.env.example`) y no sirve para staging ni producción: cada entorno compila su frontend con su propio valor. |
 
