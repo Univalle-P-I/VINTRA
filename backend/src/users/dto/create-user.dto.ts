@@ -4,8 +4,6 @@ import {
   IsEnum,
   IsNotEmpty,
   IsString,
-  IsStrongPassword,
-  Matches,
   MaxLength,
 } from 'class-validator';
 import { documentType } from '../../common/enums/document-type.enum.js';

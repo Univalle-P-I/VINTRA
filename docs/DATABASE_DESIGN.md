@@ -93,7 +93,7 @@ erDiagram
 | Punto | Por qué necesita decisión |
 | --- | --- |
 | Roles y perfiles | OpenAPI v1 fija `ADMIN`, `OP` y `DRIVER` con allowlist por operación; seeds/esquema y guards deben adaptarse (#70/#71). |
-| Segundo viaje | OpenAPI v1 no expone `tripNumber`; representa cada recorrido como una asignación con horario propio. El DDL debe permitir las asignaciones válidas de HU11 (#58/#83). |
+| Segundo viaje | HU11/#83 queda diferida y fuera del MVP actual hasta contar con una fuente y decisión aprobadas. OpenAPI v1 no expone `tripNumber`; las asignaciones genéricas tienen ventanas propias y ya previenen solapamientos, pero el DDL no debe añadir reglas de elegibilidad o máximo de recorridos sin aprobación. |
 | Conflictos de horario | OpenAPI v1 requiere `microrouteScheduleId`; la implementación debe validar disponibilidad/conflictos y responder `409` (#93). |
 | Geografía y GPS | OpenAPI v1 fija GeoJSON/WGS84 y roles de acceso. #91 define alcance operativo adicional, frecuencia, privacidad y retención; no cambia el formato publicado. |
 | Integrantes de cuadrilla | `crew_member` actual no vincula cuenta; `PUT /cuadrillas/{id}/members` ya fija `memberAccountIds`, por lo que la implementación agrega la relación/migración (#76). |

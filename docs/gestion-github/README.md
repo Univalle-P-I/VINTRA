@@ -17,7 +17,7 @@ Estado verificado el 2 de noviembre de 2026 en el repositorio `Univalle-P-I/VINT
 - `Priority` ofrece P0–P4 y `Efforts` ofrece 1–6. La guía y el backlog previo describían P0–P3 y esfuerzo 1, 2, 3, 5 u 8; esa diferencia requiere acordar semántica antes de cambiar datos en lote. La semántica de P4 no está documentada.
 - El repositorio solo tiene las 10 etiquetas estándar de GitHub; faltan las etiquetas `area:*`, `type:*` y de bloqueo propuestas aquí. En #56 tampoco están asignadas etiquetas de repositorio ni el Type nativo, aunque los campos personalizados del Project sí tienen Área y Type.
 - Hay 7 milestones abiertos, M0–M6, y ninguno tiene fecha de vencimiento. M0–M5 aparecen en la planificación local; M6 está vacío y no aparece en ella. Los objetivos y fechas aún requieren confirmación del equipo/profesor.
-- HU5/HU6 se traslapan en turnos y disponibilidad; HU10 depende de flota, personal y rutas; la regla del segundo recorrido de 7 yd³ sigue pendiente de validación.
+- HU5/HU6 se traslapan en turnos y disponibilidad; las reglas de HU10 ya están implementadas en #75/#76/#79/#93. HU11, el segundo recorrido de 7 yd³, queda fuera del MVP actual según VIN-032/#83.
 
 Los cambios locales en `CONTRIBUTING.md`, plantillas y `docs/gestion-github/` no deben presentarse como publicados hasta pasar revisión y entrar a `develop` mediante Pull Request.
 
@@ -169,7 +169,7 @@ Los milestones agrupan un resultado de producto y una fecha meta; los sprints/It
 | M0 — Alcance y decisiones aprobadas | Profesor y células dejan por escrito MVP, stack/herramientas, modelo inicial, reglas críticas y exclusiones. Las páginas contradictorias están identificadas con responsable de corrección. | HU de alcance; decisión de arquitectura; glosario; tickets de corrección documental. |
 | M1 — Base ejecutable integrada | Clonar/instalar/arrancar desde instrucciones del repo; frontend, backend y BD compatibles con la decisión aprobada; contrato de salud prueba servicio y DB; CI valida cada área. | Tarjetas Stack 8/9 y Docker (revisadas), BD modelo/migración inicial, DevOps CI, tarea de integración vertical. |
 | M2 — Catálogos operativos | Flota y personal se registran/consultan; estado y disponibilidad respetan reglas aceptadas; pantallas implementadas desde Figma. | HU1–HU6 priorizadas y deduplicadas; BD, API, frontend y QA enlazados por sub-issues. |
-| M3 — Planificación y despacho | Rutas/sectores existen; se asignan recursos sin conflictos definidos; se genera y consulta orden de trabajo. | HU7–HU10 y tickets de orden; revisar HU11/HU12 según decisión de alcance. |
+| M3 — Planificación y despacho | Rutas/sectores existen; la asignación valida conflictos; se genera y consulta orden de trabajo. | HU7–HU10 y tickets de orden; HU11 queda diferida fuera del MVP actual; revisar HU12 según decisión de alcance. |
 | M4 — MVP integrado para entrega | Camino crítico demostrable en entorno acordado; regresión y criterios de aceptación completados; documentación y demo listas; defectos restantes declarados. | QA integrado, arreglos P0/P1, despliegue solo si fue aprobado, guía de usuario y evidencia. |
 | M5 — Evolución | Objetivo candidato para trabajo posterior al MVP; alcance, responsables y fecha requieren acuerdo. | Diferenciales fuera del compromiso de entrega. |
 | M6 — Sin definición | Milestone existente sin objetivo ni issues. No asignar trabajo hasta que el equipo lo defina o acuerde su cierre. | Pendiente de triage; no eliminar sin decisión del equipo. |
@@ -182,7 +182,7 @@ Los milestones agrupan un resultado de producto y una fecha meta; los sprints/It
 | Sprint 1 — Base y primer catálogo | Entorno aprobado; migración inicial; CI; login solo si el flujo de entrega requiere roles; construir un flujo vertical de flota. | Una persona puede registrar/consultar un vehículo desde UI hasta BD y QA verifica casos válidos e inválidos. |
 | Sprint 2 — Recursos y disponibilidad | Personal, turnos/cuadrillas necesarios para el despacho priorizado; evitar duplicar HU5/HU6. | Se puede consultar disponibilidad con reglas aprobadas y pruebas asociadas. |
 | Sprint 3 — Rutas y sectores | Macrorutas/microrutas/barrios o el alcance geográfico que se confirme; integrar diseño, API y modelo. | Crear/consultar ruta/sector del caso acordado sin depender de features futuras. |
-| Sprint 4 — Asignación, orden y estabilización | HU10, orden de trabajo; decidir HU11/HU12; pruebas integradas, defectos críticos, demo/entrega. | Un flujo administrativo de punta a punta queda aceptado; lo no terminado se marca fuera de alcance o deuda con responsable. |
+| Sprint 4 — Asignación, orden y estabilización | HU10, orden de trabajo; HU11 diferida; decidir HU12; pruebas integradas, defectos críticos, demo/entrega. | Un flujo administrativo de punta a punta queda aceptado; lo no terminado se marca fuera de alcance o deuda con responsable. |
 
 Las semanas no implican que toda historia HU1–HU12 deba caber en una iteración. Si la estimación supera capacidad, reducir el MVP o alcance de una historia; no saltarse diseño de datos, aceptación o QA.
 
@@ -216,7 +216,7 @@ El frontend puede construir wireframes y prototipos en paralelo. La implementaci
 1. `M0 / needs-professor`: Validar alcance administrativo MVP y exclusiones con el profesor.
 2. `M0 / needs-professor`: Aprobar stack, versiones y herramientas; incluir participantes de Frontend, Backend, Datos y Platform.
 3. `M0`: Auditar PRs/tarjetas que adoptan stack no aprobado y definir conservar, adaptar o revertir después de la decisión.
-4. `M0`: Confirmar regla de segundo recorrido de 7 yd³ y reglas de disponibilidad/asignación con su fuente.
+4. `M0`: Registrar HU11 como diferida fuera del MVP actual; reabrir solo cuando exista fuente y aprobación operativa en #83.
 5. `M1`: Documentar comandos canónicos de instalación y ambiente una vez aprobado el stack.
 6. `M1`: Diseñar modelo inicial y migración del primer flujo vertical.
 7. `M1`: Completar una integración de extremo a extremo con pantalla Figma, endpoint, persistencia y prueba QA.
