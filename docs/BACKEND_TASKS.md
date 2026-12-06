@@ -46,7 +46,7 @@ Las prioridades P0/P1/P2 reflejan el orden de dependencia del MVP y las tarjetas
 | B-16 | Personal, cuadrillas, turnos y disponibilidad (#76) | HU4/HU5/HU6 | P0 | B-04–B-07, B-09, B-11, B-13 | Implementa contratos OpenAPI y migraciones requeridas para composición/disponibilidad; aplica permisos por operación y evita ventanas solapadas según el schema v1. | L | Personal |
 | B-17 | API de rutas y barrios (#78/#79) | HU7/HU8/HU9 | P0 | B-02, B-04–B-07, B-09, B-11 | Implementa los métodos y GeoJSON WGS84 definidos en OpenAPI, mapea al DDL PostGIS y valida código/orden; no agrega rutas o métodos alternativos. | L | Rutas |
 | B-18 | Asignación transaccional (#81/#93) | HU10 | P0 | B-04–B-07, B-09, B-11, B-13–B-17 | Implementa `CreateAssignment`/`UpdateAssignment`, exige disponibilidad del conductor y recursos activos/asignables, deriva cuadrilla, aplica conflictos `409` y transacción sin cambiar payload v1; el runtime deja compatibilidad en selección manual hasta que Producto/Operaciones lo apruebe en #93 o defina una fuente verificable. | L | Operaciones |
-| B-19 | Segundo viaje/jornada (#83) | HU11 | P1 | Regla expresa en B-04; B-18 | Solo se habilita si producto valida capacidad, jornada, conflictos y criterio de aceptación; si no se aprueba, no se expone como comportamiento. | M | Operaciones |
+| B-19 | Segundo viaje/jornada (#83) | HU11 | P1 | Nueva decisión y fuente aprobada en #83; B-18 | Diferida fuera del MVP actual. No implementar ni exponer la regla sin aprobar capacidad, cuándo se permite, jornada y conflictos. Los conflictos genéricos de asignación ya existentes no habilitan HU11. Reabrir esta tarea cuando se adjunte la decisión. | M | Operaciones |
 | B-20 | Auditoría de cambios (#84) | HU12 | P1 | B-13, B-18 | Actor, instante, acción y valores anteriores/nuevos quedan trazados; rutas normales no permiten alterar auditoría; lectura autorizada. | M | Auditoría |
 | B-21 | Orden de trabajo (#85) | HU de orden si queda en alcance | P1 | B-18, decisión de alcance | Se crea/consulta desde asignación aprobada; unicidad y estado definidos; impresión sigue P2 hasta priorización. | M | Operaciones |
 
@@ -112,7 +112,7 @@ flowchart TD
   B15 --> B18[B-18 Asignaciones]
   B16 --> B18
   B17 --> B18
-  B18 --> B19[B-19 Segundo viaje condicionado]
+  B18 --> B19[B-19 HU11 diferida]
   B18 --> B20[B-20 Auditoría]
   B18 --> B21[B-21 Orden]
 ```

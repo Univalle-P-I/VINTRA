@@ -64,7 +64,7 @@ El diccionario remitido por BD propone `vehicle_position` ligado a una asignaci�
 4. Un único límite transaccional guarda la asignación y su auditoría. Las restricciones únicas/índices de la base complementan las comprobaciones para evitar carreras concurrentes.
 5. La API devuelve el recurso creado o un error de dominio estable. No devuelve SQL, stack traces ni secretos.
 
-Reglas de capacidad, segundo viaje, jornada, duración y estados se mantienen pendientes hasta que sean verificadas (#58, #83, #93); no deben aparecer como constantes arbitrarias.
+HU11/#83 queda diferida fuera del MVP actual por falta de fuente aprobada. Las reglas de capacidad, jornada, duración y estados no deben codificarse como constantes arbitrarias; reconsiderar HU11 cuando Producto/Operaciones adjunte una decisión verificable.
 
 ## Configuración, errores y trazabilidad
 

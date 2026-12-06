@@ -222,7 +222,7 @@ Las siguientes reglas deben orientar el diseño funcional y la implementación.
 | **RN-02** | Disponibilidad de vehículos | Antes de crear o confirmar una asignación, el sistema debe comprobar que el vehículo esté habilitado para operar. Los vehículos fuera de servicio no podrán recibir nuevas asignaciones. Deben definirse los estados que impiden asignar un vehículo y cómo se gestionan las asignaciones existentes cuando cambia su estado. |
 | **RN-03** | Disponibilidad del personal | Antes de confirmar una asignación, el sistema exige que una ventana `isAvailable=true` cubra todo el intervalo para el conductor y cada integrante activo de su cuadrilla derivada. La ausencia de cobertura impide la creación. No se impone un mínimo de integrantes sin una decisión funcional. |
 | **RN-04** | Prevención de conflictos | El sistema debe detectar incompatibilidades antes de confirmar una asignación, como la reutilización de un recurso en actividades que se superponen. Deben definirse las restricciones aplicables a vehículos, personal, rutas, horarios y demás recursos, así como las excepciones autorizadas. |
-| **RN-05** | Segundo recorrido | HU11 sitúa el segundo recorrido de 7 yardas cúbicas dentro del alcance previsto del MVP. La capacidad, el cuándo aplicarlo, la relación con jornada, traslados y conflictos siguen sin decisión aprobada en #83 y no deben inferirse ni implementarse como regla definitiva. |
+| **RN-05** | Segundo recorrido | HU11 queda diferida y fuera del MVP actual según el criterio de #83: no hay decisión ni fuente operativa aprobada para capacidad, cuándo aplicarlo, jornada, traslados y conflictos. No se deben inferir ni implementar esas reglas; pueden reconsiderarse cuando Producto/Operaciones registre una fuente aprobada. |
 | **RN-06** | Límite operativo conocido | La cantidad máxima de recorridos por vehículo en una jornada está pendiente de validación. Deben definirse el origen del límite, el significado de «recorrido», el periodo que constituye una «jornada» y las excepciones aplicables. No debe implementarse un máximo definitivo hasta confirmar estos aspectos. |
 | **RN-07** | Trazabilidad | El sistema debe conservar información consultable sobre los cambios relevantes de las asignaciones, incluyendo qué cambió, cuándo ocurrió y qué usuario realizó la operación, cuando corresponda. Deben definirse los eventos que se registrarán, los datos que se conservarán y quién podrá consultarlos. |
 | **RN-08** | Integridad de datos | El sistema debe impedir que se registren relaciones inválidas entre zonas, rutas, recursos y asignaciones. Las operaciones deben respetar las relaciones, las restricciones y las referencias definidas en el modelo de datos. Deben precisarse las reglas de eliminación, modificación y tratamiento de registros relacionados. |
@@ -273,7 +273,7 @@ La siguiente tabla representa la planificación de referencia del alcance inicia
 | HU8 | Crear microrrutas | Sprint 2 |
 | HU9 | Asociar barrios a una microrruta | Sprint 2 |
 | HU10 | Asignar recursos a una microrruta | Sprint 2 |
-| HU11 | Gestionar segundo recorrido de vehículo de 7 yd³ (condiciones operativas pendientes) | Sprint 2, según HU suministrada |
+| HU11 | Gestionar segundo recorrido de vehículo de 7 yd³ (diferida; fuera del MVP actual por falta de aprobación operativa en #83) | Diferida; la HU suministrada la ubicó inicialmente en Sprint 2 |
 | HU12 | Trazabilidad de asignaciones | Sprint 2 |
 
 La distribución es una referencia y no implica que todas las historias estén aprobadas o completadas. Los criterios de aceptación, las dependencias y el alcance definitivo deberán mantenerse en la ubicación oficial acordada por el equipo.
@@ -322,7 +322,7 @@ No todos los requisitos necesitan generar un elemento independiente en cada cate
 | --- | --- | --- |
 | Precisar la jerarquía y las definiciones de zona, macrorruta, microrruta y recorrido | Célula Scrum y responsables funcionales | Pendiente |
 | Confirmar estados y restricciones de disponibilidad de vehículos y personal | Responsables funcionales | Pendiente |
-| Precisar las condiciones operativas del segundo recorrido | Responsables funcionales | Pendiente |
+| Precisar las condiciones operativas del segundo recorrido | Responsables funcionales | Diferida y fuera del MVP actual; requiere fuente y aprobación en #83 para reconsiderarse |
 | Definir el alcance de las órdenes de trabajo y los estados de ejecución | Célula Scrum | Pendiente |
 | Especificar fuentes y fórmulas de los indicadores del MVP | Responsables funcionales y técnicos | Pendiente |
 | Confirmar el alcance de las integraciones geográficas | Responsables técnicos | Pendiente |

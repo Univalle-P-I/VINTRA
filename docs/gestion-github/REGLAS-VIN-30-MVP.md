@@ -98,8 +98,10 @@ cuadrilla. La API de asignaciones valida las ventanas de todas las personas
 activas de la cuadrilla, y solo exige la del conductor cuando no hay miembros
 activos.
 
-El segundo recorrido de un vehículo de 7 yd³ pertenece a HU11/#83. Estas reglas
-no lo habilitan ni definen sus condiciones de jornada.
+El segundo recorrido de un vehículo de 7 yd³ pertenece a HU11/#83, que está
+diferida y fuera del MVP actual por falta de aprobación operativa. Estas reglas
+aplican conflictos genéricos entre ventanas, pero no habilitan segundos
+recorridos, no limitan su cantidad por jornada y no definen sus condiciones.
 
 ## Casos de aceptación
 
