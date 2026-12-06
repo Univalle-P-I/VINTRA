@@ -131,9 +131,61 @@ Si más adelante se decide publicar en un registry, la publicación debe limitar
 
 ### Crear el job
 
-1. En la carpeta `VINTRA`, crear un item **Multibranch Pipeline**.
-2. En **Branch Sources**, agregar **GitHub** con la URL `https://github.com/Univalle-P-I/VINTRA.git`. El repositorio es público y no necesita credencial.
-3. En **Build Configuration**, dejar **by Jenkinsfile** con **Script Path** `Jenkinsfile`.
-4. Guardar y ejecutar **Scan Multibranch Pipeline Now**. Jenkins crea un job por cada rama que tenga el `Jenkinsfile`.
+1. En la carpeta `VINTRA`, crear un item **Multibranch Pipeline** llamado `VINTRA`.
+2. En **Branch Sources**, agregar **GitHub** con la URL `https://github.com/Univalle-P-I/VINTRA.git`. El repositorio es público y no necesita credencial para clonar (ver la nota sobre la API más abajo).
+3. En **Behaviors**, dejar:
+   - **Discover branches:** *Exclude branches that are also filed as PRs*. Una rama con PR abierto se construye una sola vez, como PR.
+   - **Discover pull requests from origin:** *Merging the pull request with the current target branch revision*. Se prueba el resultado de fusionar el PR con su rama destino.
+   - **Discover pull requests from forks:** *Merging…* y **Trust** en *From users with Admin or Write permission*. Como el pipeline usa el socket de Docker, un PR de un fork ajeno debe usar el `Jenkinsfile` de la rama destino y no el suyo.
+   - **Filter by name (with wildcards):** **Include** `develop main PR-*` y **Exclude** vacío. Solo `develop`, `main` y los PR tienen job; un push a una rama de trabajo sin PR no dispara nada.
+4. En **Build Configuration**, dejar **by Jenkinsfile** con **Script Path** `Jenkinsfile`.
+5. En **Scan Multibranch Pipeline Triggers**, marcar **Periodically if not otherwise run** con intervalo de **1 day**. Es solo un respaldo por si se pierde un webhook.
+6. Guardar y ejecutar **Scan Multibranch Pipeline Now**. Jenkins debe listar `develop`, `main` y un job `PR-<número>` por cada PR abierto que tenga el `Jenkinsfile`.
 
-El pipeline no despliega. El despliegue sigue en GitHub Actions hasta habilitar la credencial `vintra-vps-deploy`.
+El pipeline no despliega en ningún entorno, desde ninguna rama. El despliegue sigue en GitHub Actions (solo con push a `develop` y `main`) hasta habilitar la credencial `vintra-vps-deploy`.
+
+### Disparo automático desde GitHub (webhook)
+
+Jenkins recibe los eventos de GitHub en `https://cintra.qsuene.com/github-webhook/`. Esa ruta la atiende el plugin de GitHub de Jenkins sin iniciar sesión, y Apache ya la reenvía junto con el resto del sitio.
+
+**Política de ejecución acordada:**
+
+| Evento en GitHub | ¿Dispara Jenkins? |
+| --- | --- |
+| Push a `develop` o `main` (incluye la fusión de un PR) | Sí, en el job de esa rama |
+| PR abierto, sincronizado (push nuevo) o reabierto | Sí, en el job `PR-<número>` |
+| Push a una rama de trabajo sin PR | No, por el filtro `develop main PR-*` |
+| PR desde un fork de alguien sin permiso de escritura | Sí, pero con el `Jenkinsfile` de la rama destino |
+
+Ningún evento despliega ni modifica staging o producción: el `Jenkinsfile` no tiene etapas de despliegue.
+
+**Configuración en GitHub** (requiere permiso de administración del repositorio):
+
+1. **Settings → Webhooks → Add webhook**.
+2. **Payload URL:** `https://cintra.qsuene.com/github-webhook/` (con la barra final).
+3. **Content type:** `application/json`.
+4. **Secret:** una cadena aleatoria, por ejemplo `openssl rand -hex 32`. No se registra en el repositorio.
+5. **Which events:** *Let me select individual events* → **Pushes** y **Pull requests**.
+6. **Active** marcado → **Add webhook**.
+
+**Configuración en Jenkins:**
+
+1. En el almacén de credenciales global, crear una credencial **Secret text** con ID `vintra-github-webhook-secret` y el mismo valor del campo **Secret** del webhook.
+2. **Manage Jenkins → System → GitHub → Advanced → Shared secrets:** agregar `vintra-github-webhook-secret`. Así Jenkins rechaza peticiones que no vengan firmadas por GitHub.
+
+**API de GitHub:** sin credencial, el origen GitHub consulta la API como anónimo (60 peticiones por hora) y los escaneos pueden quedar en espera. Si pasa, agregar en **Branch Sources** una credencial con un token de GitHub de solo lectura sobre este repositorio (Issue #155). El token nunca va en el `Jenkinsfile`.
+
+**Qué registra cada build:**
+
+- La descripción del build muestra `<rama> @ <commit corto>`.
+- La etapa **Checkout** imprime el commit, autor, mensaje y rama, y para un PR su número con `rama -> destino`.
+- La página del build indica qué lo disparó, por ejemplo *Push event to branch develop* o *Pull request #N opened*.
+- Al final, el log imprime `Resumen: rama <rama>, commit <sha>, resultado <SUCCESS|FAILURE|…>`.
+
+### Probar el disparo
+
+1. Crear una rama de prueba desde `develop`, hacer un commit vacío (`git commit --allow-empty -m "ci: prueba de webhook"`) y subirla **sin abrir PR**. En Jenkins no debe aparecer ningún build nuevo: la rama no está en el filtro.
+2. Abrir un PR en borrador desde esa rama hacia `develop`. En unos segundos debe aparecer el job `PR-<número>` con un build cuyo origen es el PR.
+3. En GitHub, **Settings → Webhooks →** el webhook → **Recent Deliveries:** las entregas deben tener respuesta `200`.
+4. Subir otro commit vacío a la rama: el mismo job `PR-<número>` debe ejecutar un build nuevo.
+5. Cerrar el PR sin fusionar y borrar la rama. Registrar en el Issue el número del PR, los builds y las capturas de **Recent Deliveries**.
