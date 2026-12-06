@@ -6,9 +6,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { roles } from '../common/enums/roles.enum';
 
 import {
@@ -91,6 +92,7 @@ export class VehiculosService {
     @InjectRepository(Vehiculo)
     private readonly vehiculoRepository: Repository<Vehiculo>,
     private readonly dataSource: DataSource,
+    private readonly contextoAuditoria: ContextoAuditoriaService,
   ) {}
 
   listarEstados(): readonly EstadoVehiculoCatalogItem[] {
@@ -111,7 +113,11 @@ export class VehiculosService {
   ): Promise<TipoVehiculo> {
     try {
       return await this.dataSource.transaction(async (manager) => {
-        await this.setAuditContext(manager, actorId, requestIp);
+        await this.contextoAuditoria.setAuditContextDefensive(
+          manager,
+          actorId,
+          requestIp,
+        );
         const repository = manager.getRepository(TipoVehiculo);
         return repository.save(
           repository.create({
@@ -135,7 +141,11 @@ export class VehiculosService {
   ): Promise<TipoVehiculo> {
     try {
       return await this.dataSource.transaction(async (manager) => {
-        await this.setAuditContext(manager, actorId, requestIp);
+        await this.contextoAuditoria.setAuditContextDefensive(
+          manager,
+          actorId,
+          requestIp,
+        );
         const repository = manager.getRepository(TipoVehiculo);
         const type = await repository.findOneBy({ id });
         if (!type) {
@@ -264,7 +274,11 @@ export class VehiculosService {
 
     try {
       const saved = await this.dataSource.transaction(async (manager) => {
-        await this.setAuditContext(manager, actorId, requestIp);
+        await this.contextoAuditoria.setAuditContextDefensive(
+          manager,
+          actorId,
+          requestIp,
+        );
         const repository = manager.getRepository(Vehiculo);
         return repository.save(
           repository.create({
@@ -296,7 +310,11 @@ export class VehiculosService {
     requestIp: string,
   ): Promise<VehiculoConDisponibilidad> {
     const updated = await this.dataSource.transaction(async (manager) => {
-      await this.setAuditContext(manager, actorId, requestIp);
+      await this.contextoAuditoria.setAuditContextDefensive(
+        manager,
+        actorId,
+        requestIp,
+      );
       const repository = manager.getRepository(Vehiculo);
       const vehicle = await repository.findOne({
         where: { id },
@@ -333,7 +351,11 @@ export class VehiculosService {
   ): Promise<VehiculoConDisponibilidad> {
     try {
       const updated = await this.dataSource.transaction(async (manager) => {
-        await this.setAuditContext(manager, actorId, requestIp);
+        await this.contextoAuditoria.setAuditContextDefensive(
+          manager,
+          actorId,
+          requestIp,
+        );
         const repository = manager.getRepository(Vehiculo);
         const vehicle = await repository.findOne({
           where: { id },
@@ -385,26 +407,6 @@ export class VehiculosService {
     } catch (error) {
       this.throwIfUniqueViolation(error, 'Ya existe un vehículo con esa placa.');
       throw error;
-    }
-  }
-
-  private async setAuditContext(
-    manager: EntityManager,
-    actorId: string,
-    requestIp: string,
-  ): Promise<void> {
-    if (typeof manager.query !== 'function') {
-      return;
-    }
-    if (actorId) {
-      await manager.query(`SELECT set_config('app.current_user_id', $1, true)`, [
-        actorId,
-      ]);
-    }
-    if (requestIp) {
-      await manager.query(`SELECT set_config('app.request_ip', $1, true)`, [
-        requestIp,
-      ]);
     }
   }
 
