@@ -46,12 +46,12 @@ aprobación operativa corresponde a Producto/Operaciones.
   implementa además los estados activos requeridos al crear asignaciones.
 
 **Decisión para VIN-032:** no incluir el segundo recorrido en el MVP actual y
-dejar HU11 diferida. No se encontró aprobación ni fuente operativa adjunta en
-#83 para resolver capacidad, cuándo se permite, jornada y conflictos. Esto
-aplica el criterio de aceptación del ticket; no afirma que la operación sea
-inválida en general. Las fuentes tampoco definen duración de jornada, tiempo de
-traslado, máximo de viajes por jornada ni excepciones, por lo que no se deben
-inventar esos límites.
+dejar HU11 diferida. No se encontró aprobación ni fuente operativa adjunta
+para resolver los puntos del issue #83: capacidad, cuándo se permite, jornada
+y conflictos. Esto aplica el criterio de aceptación del ticket; no afirma que
+la operación sea inválida en general. Las fuentes tampoco definen duración de
+jornada, tiempo de traslado, máximo de viajes por jornada ni excepciones, por
+lo que no se deben inventar esos límites.
 
 **Comportamiento existente:** el catálogo incluye el tipo `7YD` y la API
 genérica de asignaciones permite asociar vehículos a ventanas propias. El
