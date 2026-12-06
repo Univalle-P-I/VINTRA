@@ -16,7 +16,7 @@ const operador = { id: 'u-1', firstName: 'Wainer', lastName: 'Arroyo', roles: ['
 async function fillAndSubmit(email = 'operador@vintra.test', password = 'Clave-1!') {
   const user = userEvent.setup()
   if (email) await user.type(screen.getByLabelText(/correo electrónico/i), email)
-  if (password) await user.type(screen.getByLabelText(/contraseña/i), password)
+  if (password) await user.type(screen.getByLabelText('Contraseña'), password)
   await user.click(screen.getByRole('button', { name: /iniciar sesión/i }))
   return user
 }
@@ -29,9 +29,9 @@ describe('LoginPage', () => {
   it('muestra el formulario de correo y contraseña, sin selector de perfil', () => {
     render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
 
-    expect(screen.getByRole('heading', { name: /inicio de sesión/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Hola de nuevo' })).toBeInTheDocument()
     expect(screen.getByLabelText(/correo electrónico/i)).toHaveAttribute('type', 'email')
-    expect(screen.getByLabelText(/contraseña/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('Contraseña')).toBeInTheDocument()
     // El rol lo decide el backend: la pantalla ya no ofrece elegirlo.
     expect(screen.queryAllByRole('radio')).toHaveLength(0)
   })
@@ -108,7 +108,7 @@ describe('LoginPage', () => {
 
     await fillAndSubmit('alguien@example.org', '')
 
-    expect(screen.getByLabelText(/contraseña/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Contraseña')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText(/correo electrónico/i)).not.toHaveAttribute('aria-invalid')
     expect(loginMock).not.toHaveBeenCalled()
   })
@@ -133,13 +133,32 @@ describe('LoginPage', () => {
     const user = userEvent.setup()
     render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
 
-    const input = screen.getByLabelText(/contraseña/i)
+    const input = screen.getByLabelText('Contraseña')
     expect(input).toHaveAttribute('type', 'password')
 
-    await user.click(screen.getByRole('button', { name: 'Mostrar' }))
+    await user.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
     expect(input).toHaveAttribute('type', 'text')
+    expect(screen.getByRole('button', { name: 'Ocultar contraseña' })).toHaveAttribute('aria-pressed', 'true')
 
-    await user.click(screen.getByRole('button', { name: 'Ocultar' }))
+    await user.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
     expect(input).toHaveAttribute('type', 'password')
+  })
+
+  it('vuelve al inicio también desde el enlace de arriba a la derecha', async () => {
+    const user = userEvent.setup()
+    const onHome = vi.fn()
+    render(<LoginPage onHome={onHome} onLogin={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Volver al inicio' }))
+
+    expect(onHome).toHaveBeenCalledOnce()
+  })
+
+  it('explica que las cuentas y las contraseñas las gestiona la administración', () => {
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
+
+    expect(screen.getByText(/Pide a la administración que la restablezca/)).toBeInTheDocument()
+    expect(screen.getByText('La crea la administración de VINTRA.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /crea tu cuenta/i })).not.toBeInTheDocument()
   })
 })
