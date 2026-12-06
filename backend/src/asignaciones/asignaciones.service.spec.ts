@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { roles } from '../common/enums/roles.enum';
 import { Crew } from '../cuadrillas/entities/crew.entity';
 import { MicrorouteSchedule } from '../horarios/entities/microroute-schedule.entity';
@@ -212,6 +213,7 @@ function createHarness() {
     dataSource as never,
     staffAvailabilityService as unknown as StaffAvailabilityService,
     microrutasService as never,
+    new ContextoAuditoriaService(),
   );
 
   return {

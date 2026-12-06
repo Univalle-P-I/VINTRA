@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Crew } from '../cuadrillas/entities/crew.entity';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { MicrorouteSchedule } from '../horarios/entities/microroute-schedule.entity';
 import { Schedule } from '../horarios/entities/schedule.entity';
 import { Driver } from '../personal/entities/driver.entity';
@@ -31,6 +32,6 @@ import { Assignment } from './entities/assignment.entity';
     ]),
   ],
   controllers: [AsignacionesController],
-  providers: [AsignacionesService],
+  providers: [AsignacionesService, ContextoAuditoriaService],
 })
 export class AsignacionesModule {}
