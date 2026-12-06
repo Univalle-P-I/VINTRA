@@ -5,11 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import {
-  DataSource,
-  QueryFailedError,
-  Repository,
-} from 'typeorm';
+import { DataSource, QueryFailedError, Repository } from 'typeorm';
 import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
 import { CreateScheduleDto } from './dto/create-schedule.dto';

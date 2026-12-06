@@ -8,10 +8,9 @@ export class ContextoAuditoriaService {
     actorId: string,
     requestIp: string | undefined,
   ): Promise<void> {
-    await manager.query(
-      `SELECT set_config('app.current_user_id', $1, true)`,
-      [actorId],
-    );
+    await manager.query(`SELECT set_config('app.current_user_id', $1, true)`, [
+      actorId,
+    ]);
     await manager.query(`SELECT set_config('app.request_ip', $1, true)`, [
       requestIp ?? '',
     ]);
