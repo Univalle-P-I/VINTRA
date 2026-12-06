@@ -1,5 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { EntityManager, Repository } from 'typeorm';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { CrewMember } from './entities/crew-member.entity';
 import { Driver } from './entities/driver.entity';
 import { StaffAvailability } from './entities/staff-availability.entity';
@@ -61,6 +62,7 @@ function createHarness() {
     driverRepository as unknown as Repository<Driver>,
     crewMemberRepository as unknown as Repository<CrewMember>,
     availabilityRepoWithManager as unknown as Repository<StaffAvailability>,
+    new ContextoAuditoriaService(),
   );
 
   return {

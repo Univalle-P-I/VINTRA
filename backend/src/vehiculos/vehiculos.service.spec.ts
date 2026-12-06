@@ -2,6 +2,7 @@
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { roles } from '../common/enums/roles.enum';
 import { TipoVehiculo } from './entidades/tipo-vehiculo.entity';
 import { EstadoVehiculo, Vehiculo } from './entidades/vehiculo.entity';
@@ -18,7 +19,7 @@ describe('VehiculosService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     vehiculoMock = { id: '11111111-1111-4111-8111-111111111111', tipoVehiculo: tipoMock, estado: EstadoVehiculo.DISPONIBLE, motivoInhabilitacion: null, placa: 'ABC123', capacidadKg: '8500', capacidadYd3: '16.5', activo: true, actualizadoEn: new Date('2026-11-21T00:00:00.000Z'), creadoEn: new Date('2026-11-21T00:00:00.000Z') };
-    const mod = await Test.createTestingModule({ providers: [VehiculosService, { provide: getRepositoryToken(TipoVehiculo), useValue: tipoRepoMock }, { provide: getRepositoryToken(Vehiculo), useValue: vehiculoRepoMock }, { provide: DataSource, useValue: dataSourceMock }] }).compile();
+    const mod = await Test.createTestingModule({ providers: [VehiculosService, ContextoAuditoriaService, { provide: getRepositoryToken(TipoVehiculo), useValue: tipoRepoMock }, { provide: getRepositoryToken(Vehiculo), useValue: vehiculoRepoMock }, { provide: DataSource, useValue: dataSourceMock }] }).compile();
     service = mod.get(VehiculosService);
   });
 

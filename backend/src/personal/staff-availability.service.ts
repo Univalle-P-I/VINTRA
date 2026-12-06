@@ -13,6 +13,7 @@ import {
   MoreThanOrEqual,
   Repository,
 } from 'typeorm';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { createApiValidationException } from '../common/exceptions/api-validation.exception';
 import type { AvailabilityRangeQueryDto } from './dto/availability-range-query.dto';
 import type { AvailabilityWindowDto } from './dto/availability-window.dto';
@@ -46,6 +47,7 @@ export class StaffAvailabilityService {
     private readonly crewMemberRepository: Repository<CrewMember>,
     @InjectRepository(StaffAvailability)
     private readonly availabilityRepository: Repository<StaffAvailability>,
+    private readonly contextoAuditoria: ContextoAuditoriaService,
   ) {}
 
   getDriver(driverId: string, query: AvailabilityRangeQueryDto) {
@@ -213,7 +215,11 @@ export class StaffAvailabilityService {
 
     return this.availabilityRepository.manager.transaction(
       async (manager) => {
-        await this.setAuditContext(manager, actorId, requestIp);
+        await this.contextoAuditoria.setAuditContext(
+          manager,
+          actorId,
+          requestIp,
+        );
         await this.lockSubject(manager, subject);
 
         const repository = manager.getRepository(StaffAvailability);
@@ -332,20 +338,6 @@ export class StaffAvailabilityService {
       );
     }
     return { from, to };
-  }
-
-  private async setAuditContext(
-    manager: EntityManager,
-    actorId: string,
-    requestIp: string,
-  ): Promise<void> {
-    await manager.query(
-      `SELECT set_config('app.current_user_id', $1, true)`,
-      [actorId],
-    );
-    await manager.query(`SELECT set_config('app.request_ip', $1, true)`, [
-      requestIp ?? '',
-    ]);
   }
 
   private toResponseWindow(window: StaffAvailability) {
