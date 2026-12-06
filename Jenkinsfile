@@ -6,6 +6,11 @@
 // PostgreSQL instalados a mano en Jenkins: solo necesita acceso a Docker
 // (ver docs/infraestructura/JENKINS.md, sección "Pipeline de CI").
 //
+// Al final construye las imágenes Docker de database, backend y frontend con
+// sus Dockerfile, etiquetadas con el SHA del commit. No las publica en ningún
+// registry ni despliega: solo comprueba que se pueden construir (ver
+// "Imágenes Docker" en docs/infraestructura/JENKINS.md).
+//
 // Las etapas se ejecutan en orden. Si un comando termina con error, la etapa
 // queda en rojo, las siguientes se omiten y el log final indica cuál falló.
 
@@ -49,6 +54,14 @@ pipeline {
 
     // Reportes JUnit que Jenkins publica en cada build.
     JEST_JUNIT_OUTPUT_DIR = 'reports/junit'
+
+    // Imágenes Docker: <prefijo>-<servicio>:<SHA completo del commit>.
+    IMAGE_PREFIX = 'vintra'
+    // El frontend fija la URL de la API al compilar. Estas imágenes solo
+    // verifican la construcción, así que usan los valores de .env.example;
+    // cada entorno del VPS compila su frontend con su propio VITE_API_URL.
+    CI_VITE_API_URL = 'http://localhost:3002'
+    CI_VITE_BASE_PATH = '/'
   }
 
   stages {
@@ -160,16 +173,47 @@ pipeline {
         script { enNode(env.FRONTEND_NODE_IMAGE, 'frontend', 'npm run build', '') }
       }
     }
+
+    stage('Imagen Docker: database') {
+      steps {
+        script { construirImagen('database', [:]) }
+      }
+    }
+
+    stage('Imagen Docker: backend') {
+      steps {
+        script { construirImagen('backend', [:]) }
+      }
+    }
+
+    stage('Imagen Docker: frontend') {
+      steps {
+        script {
+          construirImagen('frontend', [
+            VITE_API_URL  : env.CI_VITE_API_URL,
+            VITE_BASE_PATH: env.CI_VITE_BASE_PATH
+          ])
+        }
+      }
+    }
   }
 
   post {
     success {
       echo "CI de VINTRA aprobado para ${env.GIT_COMMIT ?: 'el commit actual'}."
+      echo "Imágenes construidas: ${env.IMAGENES_CONSTRUIDAS ?: 'ninguna'}"
     }
     failure {
       echo "CI de VINTRA falló en la etapa: ${env.ETAPA_FALLIDA ?: 'no identificada (revisa la vista de etapas)'}."
     }
     cleanup {
+      // Las imágenes no se publican ni se despliegan: se borran para no llenar
+      // el disco de la VPS. Las capas base quedan en caché para el siguiente build.
+      script {
+        if (env.IMAGENES_CONSTRUIDAS) {
+          sh "docker image rm ${env.IMAGENES_CONSTRUIDAS} || true"
+        }
+      }
       // Conserva la caché de npm entre builds; el resto del workspace se borra.
       cleanWs(deleteDirs: true, disableDeferredWipeout: true, notFailBuild: true,
         patterns: [[pattern: '.npm-cache/**', type: 'EXCLUDE']])
@@ -216,6 +260,36 @@ void conPostgis(Closure cuerpo) {
     } finally {
       sh "docker network rm ${red} || true"
     }
+  }
+}
+
+// Construye la imagen de un servicio con su Dockerfile (contexto: la carpeta
+// del servicio, igual que docker-compose.yml) y la etiqueta con el SHA del
+// commit, que identifica su origen. Las etiquetas OCI repiten el commit y el
+// repositorio dentro de la imagen. Usa BuildKit (docker buildx), que el
+// Dockerfile de database necesita para COPY --chmod; si falta, la etapa falla
+// con el mensaje de Docker. Los build args no deben llevar secretos: quedan en
+// el log y en el historial de la imagen.
+void construirImagen(String servicio, Map<String, String> buildArgs) {
+  registrarFallo {
+    if (!env.GIT_COMMIT) {
+      error 'No se conoce el commit del build; no se puede etiquetar la imagen.'
+    }
+    String imagen = "${env.IMAGE_PREFIX}-${servicio}:${env.GIT_COMMIT}"
+    String args = buildArgs.collect { nombre, valor -> "--build-arg ${nombre}=${valor}" }.join(' ')
+    // Se registra antes de construir para que cleanup la borre aunque falle a medias.
+    env.IMAGENES_CONSTRUIDAS = "${env.IMAGENES_CONSTRUIDAS ?: ''} ${imagen}".trim()
+    sh """
+      docker buildx build --load \\
+        --file ${servicio}/Dockerfile \\
+        --tag ${imagen} \\
+        --label org.opencontainers.image.revision=${env.GIT_COMMIT} \\
+        --label org.opencontainers.image.source=https://github.com/Univalle-P-I/VINTRA \\
+        --label org.opencontainers.image.title=${env.IMAGE_PREFIX}-${servicio} \\
+        ${args} \\
+        ${servicio}
+    """
+    sh "docker image inspect --format 'Imagen ${imagen}: {{.Id}}' ${imagen}"
   }
 }
 
