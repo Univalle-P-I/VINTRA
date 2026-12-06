@@ -114,7 +114,7 @@
 
 /* Carrusel de fotos: se alternan solas con un fundido. */
 .home-hero-slides { inset: 0; position: absolute; z-index: -2; }
-.home-hero-slide { background-repeat: no-repeat; background-size: cover; inset: 0; opacity: 0; position: absolute; transition: opacity 900ms ease; }
+.home-hero-slide { background-repeat: no-repeat; background-size: cover; inset: 0; opacity: 0; position: absolute; transition: opacity 1800ms ease-in-out; }
 .home-hero-slide[data-active="true"] { animation: hero-zoom 6400ms linear both; opacity: 1; }
 
 .home-hero-content { display: grid; gap: 26px; justify-items: start; max-width: 660px; }
@@ -240,4 +240,5 @@ path.lm-route { animation: fade-in 700ms var(--h-ease) both; }
   html { scroll-behavior: auto; }
   .home-page *, .home-page *::before, .home-page *::after { animation-duration: 0.001ms !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; transition-delay: 0ms !important; }
   .reveal { opacity: 1; transform: none; }
+  .home-page .home-hero-slide { transition-duration: 1800ms !important; }
 }

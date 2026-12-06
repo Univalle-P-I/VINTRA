@@ -30,8 +30,9 @@ describe("LandingPage", () => {
     expect(container.querySelector("#mapa .home-hero-slide")).toBeNull()
   })
 
-  // Con "reducir movimiento" las fotos también cambian; el fundido y el zoom
-  // los quitan las reglas de prefers-reduced-motion de landing-home.css.
+  // Con "reducir movimiento" las fotos también cambian cada 6 s con el mismo
+  // fundido de 1,8 s, pero sin zoom: lo quitan las reglas de
+  // prefers-reduced-motion de landing-home.css.
   it.each([
     { caso: "con movimiento normal", reducido: false },
     { caso: "con «reducir movimiento» activado", reducido: true },

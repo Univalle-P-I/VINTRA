@@ -148,8 +148,9 @@ function Action({
 }
 
 /** Fondo de la portada: las fotos se alternan solas cada 6 s, sin controles.
- *  Con "reducir movimiento" también cambian, pero de golpe: las reglas de
- *  prefers-reduced-motion de landing-home.css quitan el fundido y el zoom. */
+ *  Con "reducir movimiento" también cambian cada 6 s con el mismo fundido de
+ *  1,8 s, pero sin zoom: lo quitan las reglas de prefers-reduced-motion de
+ *  landing-home.css. */
 function HeroCarousel() {
   const [current, setCurrent] = useState(0)
 
