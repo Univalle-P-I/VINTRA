@@ -60,7 +60,7 @@ La VPS se reinició el 3 de diciembre de 2026. Tras el arranque, el contenedor J
 
 ## Pipeline de CI
 
-El pipeline está versionado en [`Jenkinsfile`](../../Jenkinsfile), en la raíz del repositorio. Valida backend y frontend con los scripts de sus `package.json`, igual que GitHub Actions.
+El pipeline está versionado en [`Jenkinsfile`](../../Jenkinsfile), en la raíz del repositorio. Valida backend y frontend con los scripts de sus `package.json`, igual que GitHub Actions, y al final construye las imágenes Docker de `database`, `backend` y `frontend` (ver [Imágenes Docker](#imágenes-docker)).
 
 ### Etapas
 
@@ -78,6 +78,9 @@ Las etapas se ejecutan en este orden. Si un comando falla, la etapa queda en roj
 | Frontend: lint | `npm run lint` | `node:22-bookworm` |
 | Frontend: pruebas | `npm test` | `node:22-bookworm` |
 | Frontend: build | `npm run build` | `node:22-bookworm` |
+| Imagen Docker: database | `docker buildx build` con `database/Dockerfile` | Agente de Jenkins (cliente `docker`) |
+| Imagen Docker: backend | `docker buildx build` con `backend/Dockerfile` | Agente de Jenkins (cliente `docker`) |
+| Imagen Docker: frontend | `docker buildx build` con `frontend/Dockerfile` | Agente de Jenkins (cliente `docker`) |
 
 Cada comando corre en un contenedor desechable de Node.js, por lo que el job no depende de Node, npm ni PostgreSQL instalados en Jenkins. Para las pruebas e2e se levanta una base PostGIS temporal en una red Docker propia del build, con los valores de prueba de `e2e.env.example`; la base y la red se eliminan al terminar, aunque las pruebas fallen.
 
@@ -94,8 +97,37 @@ Se consultan en la página del build, en **Test Result**, y la tendencia aparece
 ### Requisitos en el servidor
 
 - **Acceso a Docker desde Jenkins.** El pipeline usa el plugin Docker Pipeline, ya instalado. Como Jenkins corre en el contenedor `jenkins/jenkins:lts`, ese contenedor necesita el cliente `docker` y acceso al socket del daemon (`/var/run/docker.sock`). La imagen oficial no trae el cliente, así que hay que usar una imagen derivada que lo instale. Igual que con el grupo `docker`, este acceso equivale a privilegios elevados sobre la VPS. La primera etapa ejecuta `docker version` y falla con un mensaje claro si falta.
-- **Descarga de imágenes.** La VPS debe poder descargar `node:24-bookworm`, `node:22-bookworm` y `postgis/postgis:16-3.6` desde Docker Hub. Quedan en caché después del primer build.
+- **BuildKit.** Las etapas de imágenes usan `docker buildx build`, porque `database/Dockerfile` usa `COPY --chmod`, que requiere BuildKit. La imagen derivada de Jenkins debe instalar, además del cliente, el paquete `docker-buildx-plugin`. Si falta, la etapa `Imagen Docker: database` falla con el error de Docker.
+- **Descarga de imágenes.** La VPS debe poder descargar `node:24-bookworm`, `node:22-bookworm`, `postgis/postgis:16-3.6`, `node:24-alpine`, `node:22-alpine` y `nginx:alpine` desde Docker Hub. Quedan en caché después del primer build.
+- **Disco.** Las imágenes del build se borran al terminar, pero las imágenes base y la caché de BuildKit se conservan. Si el disco se llena, liberar la caché con `docker builder prune` y revisar el uso con `docker system df`.
 - **Plugins usados:** Pipeline, Docker Pipeline, Git, JUnit, Timestamper y Workspace Cleanup; todos figuran en el [inventario](JENKINS-PLUGINS.md).
+
+### Imágenes Docker
+
+Las tres últimas etapas construyen las imágenes de VINTRA con los `Dockerfile` existentes y el mismo contexto que `docker-compose.yml` (la carpeta de cada servicio). Así se comprueba que lo que se desplegará con Docker Compose también se puede construir desde Jenkins.
+
+**Etiqueta.** Cada imagen se etiqueta como `vintra-<servicio>:<SHA completo del commit>`, por ejemplo `vintra-backend:9a362b1…`, y lleva las etiquetas OCI `org.opencontainers.image.revision` (el commit), `org.opencontainers.image.source` (el repositorio) y `org.opencontainers.image.title`. El log del build muestra el ID de cada imagen construida. Para consultar el commit de origen de una imagen:
+
+```bash
+docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' vintra-backend:<sha>
+```
+
+**Fallos.** Si Docker no puede construir una imagen, la etapa `Imagen Docker: <servicio>` queda en rojo con el error de Docker en el log, las siguientes se omiten y el mensaje final indica la etapa.
+
+**Política de construcción y publicación:**
+
+| Tema | Decisión |
+| --- | --- |
+| Cuándo se construyen | En cada build de cualquier rama o PR, después de que pasen las pruebas. |
+| Publicación en un registry | **No se publican.** VINTRA no usa registry ([credenciales del pipeline](#credenciales-del-pipeline)); la VPS construye sus imágenes con Docker Compose. |
+| Imágenes del build | Se borran en `cleanup` al terminar, aunque el build falle, para no llenar el disco. |
+| Credenciales | Ninguna. El `Jenkinsfile` no usa credenciales, y los build args (`VITE_API_URL`, `VITE_BASE_PATH`) no son secretos. Ningún build arg debe llevar un secreto, porque queda en el log y en el historial de la imagen. |
+| Despliegue | El pipeline no despliega en ningún entorno, desde ninguna rama. |
+| Frontend | `VITE_API_URL` queda fija al compilar, así que la imagen de CI usa `http://localhost:3002` (como `.env.example`) y no sirve para staging ni producción: cada entorno compila su frontend con su propio valor. |
+
+Si más adelante se decide publicar en un registry, la publicación debe limitarse a `develop` y `main` (`when { anyOf { branch 'develop'; branch 'main' } }`), y las credenciales deben enlazarse solo en esa etapa con `withCredentials` y `docker login --password-stdin`, nunca como argumento visible. Cada entorno también necesitaría su propia imagen de frontend. Ese cambio se tramita en un Issue aparte.
+
+**Reproducibilidad.** El mismo commit produce imágenes con el mismo código y la misma etiqueta. Las imágenes base se referencian por tags que pueden actualizarse (`node:24-alpine`, `node:22-alpine`, `nginx:alpine`, `postgis/postgis:16-3.6`), así que el digest puede cambiar entre builds del mismo commit. Para que sea idéntico byte a byte habría que fijar esas bases por digest en los `Dockerfile`.
 
 ### Crear el job
 
