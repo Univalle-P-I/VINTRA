@@ -211,7 +211,7 @@ Las decisiones que puedan afectar el alcance, la planificación, las reglas de n
 | Validar los criterios de aceptación de HU1–HU12 | Célula Scrum y responsables funcionales | Por acordar | Pendiente |
 | Revisar y aprobar la Definition of Done | Equipo del proyecto | Por acordar | Pendiente |
 | Confirmar los objetivos y la capacidad de cada sprint | Equipo del proyecto | Por acordar | Pendiente |
-| Confirmar las reglas relacionadas con disponibilidad y asignaciones; segundo recorrido diferido sin aprobación en #83 | Responsables funcionales | Por acordar | Parcial: HU11 queda fuera del MVP actual hasta registrar fuente y decisión aprobadas |
+| Reglas de disponibilidad y asignación; HU11/segundo recorrido | Responsables funcionales | 6 de diciembre de 2026 | Implementadas en #75/#76/#93; HU11 queda fuera del MVP actual según VIN-032/#83 |
 | Verificar la trazabilidad entre la planificación, GitHub y los entregables | Célula Scrum y responsables de desarrollo | Por acordar | Pendiente |
 
 Los responsables y las fechas deberán completarse con los acuerdos reales del equipo. Una vez resuelta una decisión, se registrará el resultado y se actualizará la documentación afectada.

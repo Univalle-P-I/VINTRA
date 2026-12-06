@@ -219,11 +219,11 @@ Las siguientes reglas deben orientar el diseño funcional y la implementación.
 | ID | Regla | Aplicación |
 | --- | --- | --- |
 | **RN-01** | Acceso por rol | Las funcionalidades disponibles deben corresponder al rol y los permisos del usuario autenticado. |
-| **RN-02** | Disponibilidad de vehículos | Antes de crear o confirmar una asignación, el sistema debe comprobar que el vehículo esté habilitado para operar. Los vehículos fuera de servicio no podrán recibir nuevas asignaciones. Deben definirse los estados que impiden asignar un vehículo y cómo se gestionan las asignaciones existentes cuando cambia su estado. |
+| **RN-02** | Disponibilidad de vehículos | Para una asignación nueva, el vehículo debe estar activo y en estado `AVAILABLE`; los demás estados se rechazan. Cambiar el estado no cancela ni modifica las asignaciones existentes. Implementado en VIN-023/#75 y aplicado por VIN-30/#93. |
 | **RN-03** | Disponibilidad del personal | Antes de confirmar una asignación, el sistema exige que una ventana `isAvailable=true` cubra todo el intervalo para el conductor y cada integrante activo de su cuadrilla derivada. La ausencia de cobertura impide la creación. No se impone un mínimo de integrantes sin una decisión funcional. |
-| **RN-04** | Prevención de conflictos | El sistema debe detectar incompatibilidades antes de confirmar una asignación, como la reutilización de un recurso en actividades que se superponen. Deben definirse las restricciones aplicables a vehículos, personal, rutas, horarios y demás recursos, así como las excepciones autorizadas. |
+| **RN-04** | Prevención de conflictos | La API rechaza transaccionalmente solapamientos de recursos vigentes (`SCHEDULED` o `IN_PROGRESS`) para vehículo, conductor, cuadrilla derivada y microruta; las ventanas son semiabiertas, por lo que dos asignaciones adyacentes se permiten. También comprueba disponibilidad de personal y que la ventana cumpla el horario de ruta. Implementado en VIN-30/#93. |
 | **RN-05** | Segundo recorrido | HU11 queda diferida y fuera del MVP actual según el criterio de #83: no hay decisión ni fuente operativa aprobada para capacidad, cuándo aplicarlo, jornada, traslados y conflictos. No se deben inferir ni implementar esas reglas; pueden reconsiderarse cuando Producto/Operaciones registre una fuente aprobada. |
-| **RN-06** | Límite operativo conocido | La cantidad máxima de recorridos por vehículo en una jornada está pendiente de validación. Deben definirse el origen del límite, el significado de «recorrido», el periodo que constituye una «jornada» y las excepciones aplicables. No debe implementarse un máximo definitivo hasta confirmar estos aspectos. |
+| **RN-06** | Límite de recorridos por jornada | No se configura un máximo de recorridos por jornada porque HU11, que requiere definir esa regla, queda diferida y fuera del MVP actual según VIN-032/#83. No se infiere un límite a partir de los horarios de asignación. |
 | **RN-07** | Trazabilidad | El sistema debe conservar información consultable sobre los cambios relevantes de las asignaciones, incluyendo qué cambió, cuándo ocurrió y qué usuario realizó la operación, cuando corresponda. Deben definirse los eventos que se registrarán, los datos que se conservarán y quién podrá consultarlos. |
 | **RN-08** | Integridad de datos | El sistema debe impedir que se registren relaciones inválidas entre zonas, rutas, recursos y asignaciones. Las operaciones deben respetar las relaciones, las restricciones y las referencias definidas en el modelo de datos. Deben precisarse las reglas de eliminación, modificación y tratamiento de registros relacionados. |
 
@@ -320,8 +320,8 @@ No todos los requisitos necesitan generar un elemento independiente en cada cate
 
 | Decisión | Responsable previsto | Estado |
 | --- | --- | --- |
-| Precisar la jerarquía y las definiciones de zona, macrorruta, microrruta y recorrido | Célula Scrum y responsables funcionales | Pendiente |
-| Confirmar estados y restricciones de disponibilidad de vehículos y personal | Responsables funcionales | Pendiente |
+| Jerarquía e integridad de zonas, macrorrutas, microrrutas y barrios | C2/Rutas; VIN-027/#79 | Implementada en VIN-027/#79; la condición de ruta activa se valida en asignaciones por VIN-30/#93 |
+| Estados de vehículos y disponibilidad de personal en asignaciones | C2/Flota + C3/Personal + C1/Asignaciones; #75/#76/#93 | Implementada en VIN-023/#75, VIN-024/#76 y VIN-30/#93 |
 | Precisar las condiciones operativas del segundo recorrido | Responsables funcionales | Diferida y fuera del MVP actual; requiere fuente y aprobación en #83 para reconsiderarse |
 | Definir el alcance de las órdenes de trabajo y los estados de ejecución | Célula Scrum | Pendiente |
 | Especificar fuentes y fórmulas de los indicadores del MVP | Responsables funcionales y técnicos | Pendiente |
