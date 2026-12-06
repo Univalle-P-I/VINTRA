@@ -390,7 +390,7 @@ export default function LandingPage({ onLogin }: { onLogin: () => void }) {
             <span>Buenaventura, Valle del Cauca, Colombia</span>
           </div>
         </div>
-        <p className="home-footer-bottom">© {YEAR} VINTRA</p>
+        <p className="home-footer-bottom">© {YEAR} VINTRA · Universidad del Valle</p>
       </footer>
     </div>
   )
