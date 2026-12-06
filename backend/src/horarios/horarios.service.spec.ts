@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { QueryFailedError } from 'typeorm';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
 import { HorariosService } from './horarios.service';
 import { MicrorouteSchedule } from './entities/microroute-schedule.entity';
@@ -80,6 +81,7 @@ function createHarness(
   const service = new HorariosService(
     scheduleRepository as unknown as Repository<Schedule>,
     dataSource as unknown as DataSource,
+    new ContextoAuditoriaService(),
   );
 
   return {
