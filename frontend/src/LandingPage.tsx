@@ -147,16 +147,13 @@ function Action({
   )
 }
 
-const prefersReducedMotion = () =>
-  typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-
-/** Fondo de la portada: las fotos se alternan solas, sin controles. Con
- *  "reducir movimiento" activado se queda en la primera foto. */
+/** Fondo de la portada: las fotos se alternan solas cada 6 s, sin controles.
+ *  Con "reducir movimiento" también cambian, pero de golpe: las reglas de
+ *  prefers-reduced-motion de landing-home.css quitan el fundido y el zoom. */
 function HeroCarousel() {
   const [current, setCurrent] = useState(0)
 
   useEffect(() => {
-    if (prefersReducedMotion()) return
     const timer = window.setInterval(
       () => setCurrent((i) => (i + 1) % HERO_PHOTOS.length),
       HERO_INTERVAL_MS,

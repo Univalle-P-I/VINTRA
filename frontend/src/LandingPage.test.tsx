@@ -30,8 +30,19 @@ describe("LandingPage", () => {
     expect(container.querySelector("#mapa .home-hero-slide")).toBeNull()
   })
 
-  it("cambia sola la foto de la portada, sin botones para controlarla", () => {
+  // Con "reducir movimiento" las fotos también cambian; el fundido y el zoom
+  // los quitan las reglas de prefers-reduced-motion de landing-home.css.
+  it.each([
+    { caso: "con movimiento normal", reducido: false },
+    { caso: "con «reducir movimiento» activado", reducido: true },
+  ])("cambia sola la foto de la portada cada 6 s $caso, sin botones para controlarla", ({ reducido }) => {
     vi.useFakeTimers()
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: reducido && query.includes("prefers-reduced-motion: reduce"),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
     try {
       const { container } = render(<LandingPage onLogin={vi.fn()} />)
       const activa = () =>
@@ -40,12 +51,20 @@ describe("LandingPage", () => {
         )
 
       expect(activa()).toBe(0)
-      act(() => vi.advanceTimersByTime(6000))
+      act(() => vi.advanceTimersByTime(5999))
+      expect(activa()).toBe(0)
+      act(() => vi.advanceTimersByTime(1))
       expect(activa()).toBe(1)
+      // Recorre las fotos restantes y vuelve a la primera.
+      for (const siguiente of [2, 3, 0]) {
+        act(() => vi.advanceTimersByTime(6000))
+        expect(activa()).toBe(siguiente)
+      }
       expect(container.querySelector(".home-hero button")).toHaveTextContent("Iniciar sesión")
       expect(container.querySelector(".home-hero-slides")).toHaveAttribute("aria-hidden", "true")
     } finally {
       vi.useRealTimers()
+      vi.unstubAllGlobals()
     }
   })
 
