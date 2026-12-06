@@ -54,3 +54,21 @@ export function QueryView<T>({
   if (query.data === undefined) return <LoadingBlock label={`Cargando ${what}`} />
   return <>{children(query.data)}</>
 }
+
+/** Igual que QueryView, pero traduce un 404 de una operación aún no publicada a un aviso explícito. */
+export function PendingQueryView<T>({
+  query, what, title, operations, children,
+}: {
+  query: { data: T | undefined; error: ApiError | null; loading: boolean; reload: () => void }
+  what: string
+  title: string
+  operations: string[]
+  children: (data: T) => ReactNode
+}) {
+  if (query.error && query.data === undefined) {
+    if (query.error.status === 404) return <PendingService title={title} operations={operations} />
+    return <LoadError error={query.error} onRetry={query.reload} what={what} />
+  }
+  if (query.data === undefined) return <LoadingBlock label={`Cargando ${what}`} />
+  return <>{children(query.data)}</>
+}

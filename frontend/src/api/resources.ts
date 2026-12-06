@@ -1,5 +1,5 @@
 /**
- * Operaciones de la API implementadas en el backend, agrupadas por recurso.
+ * Operaciones HTTP de la API agrupadas por recurso.
  * Rutas, métodos y cuerpos siguen `docs/openapi.yaml`; los tipos vienen de
  * `./types`, generados desde ese contrato.
  */
@@ -9,13 +9,21 @@ import type {
   CreateCrewMember,
   CreateMacroroute,
   CreateMicroroute,
+  CreateSchedule,
+  CreateAssignment,
+  CreateUser,
   CreateVehicle,
+  Assignment,
   Crew,
   CrewMember,
   Driver,
   Macroroute,
   Microroute,
   Neighborhood,
+  Schedule,
+  User,
+  DashboardSummary,
+  MapData,
   UpdateDriver,
   UpdateVehicleStatus,
   Vehicle,
@@ -26,9 +34,10 @@ import type { components } from "./schema"
 type Schemas = components["schemas"]
 export type VehicleStatusRule = Schemas["VehicleStatusRule"]
 export type MicrorouteNeighborhood = Schemas["MicrorouteNeighborhood"]
+export type NeighborhoodOrder = Schemas["NeighborhoodOrder"]
 
 /** Arma `?a=1&b=2` omitiendo los valores vacíos. */
-function query(params: Record<string, string | boolean | undefined>): string {
+function query(params: Record<string, string | number | boolean | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== "") search.set(key, String(value))
@@ -39,6 +48,7 @@ function query(params: Record<string, string | boolean | undefined>): string {
 
 const post = <T>(path: string, body: unknown) => apiRequest<T>(path, { method: "POST", body })
 const patch = <T>(path: string, body: unknown) => apiRequest<T>(path, { method: "PATCH", body })
+const put = <T>(path: string, body: unknown) => apiRequest<T>(path, { method: "PUT", body })
 
 // ── Flota (HU2/HU3) ──────────────────────────────────────────────
 export const fleetApi = {
@@ -71,4 +81,38 @@ export const routesApi = {
   listNeighborhoods: () => apiRequest<Neighborhood[]>("/barrios"),
   listMicrorouteNeighborhoods: (microrouteId: string) =>
     apiRequest<MicrorouteNeighborhood[]>(`/microrutas/${microrouteId}/barrios`),
+  replaceMicrorouteNeighborhoods: (microrouteId: string, body: NeighborhoodOrder) =>
+    put<MicrorouteNeighborhood[]>(`/microrutas/${microrouteId}/barrios`, body),
+}
+
+// ── Horarios, asignaciones y vistas operativas ───────────────────
+export const schedulesApi = {
+  listSchedules: () => apiRequest<Schedule[]>("/schedules"),
+  createSchedule: (body: CreateSchedule) => post<Schedule>("/schedules", body),
+}
+
+export type AssignmentFilters = {
+  from?: string
+  to?: string
+  crewId?: string
+  vehicleId?: string
+  microrouteId?: string
+  page?: number
+  limit?: number
+}
+
+export const operationsApi = {
+  listAssignments: (filters: AssignmentFilters = {}) =>
+    apiRequest<Assignment[]>(`/assignments${query({ limit: 100, ...filters })}`),
+  createAssignment: (body: CreateAssignment) => post<Assignment>("/assignments", body),
+  getMapData: () => apiRequest<MapData>("/map-data"),
+  getDashboardSummary: (date: string) =>
+    apiRequest<DashboardSummary>(`/dashboard/summary${query({ date })}`),
+}
+
+// ── Cuentas (contratadas; el panel muestra el estado pendiente ante 404) ──
+export const usersApi = {
+  listUsers: (params: { q?: string; userRole?: User["userRole"]; isActive?: boolean } = {}) =>
+    apiRequest<User[]>(`/users${query(params)}`),
+  createUser: (body: CreateUser) => post<User>("/users", body),
 }

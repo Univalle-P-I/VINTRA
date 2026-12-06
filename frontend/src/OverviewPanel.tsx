@@ -1,32 +1,37 @@
 import { useState } from "react"
-import { Badge, Button, EmptyState, Figure, PageHeading, Section } from "./ui"
-import { useData } from "./store-context"
-import { findConflicts } from "./conflicts"
+import { Button, EmptyState, PageHeading, Section } from "./ui"
+import { fleetApi, operationsApi, peopleApi, routesApi } from "./api/resources"
+import { useApiQuery } from "./api/useApiQuery"
+import { PendingQueryView } from "./QueryFeedback"
 import { localDateKey } from "./domain"
 import type { Role } from "./domain"
 import type { ScreenId } from "./navigation"
 import ConnectionStatus from "./ConnectionStatus"
 
+function Metric({ label, value, detail }: { label: string; value: number | undefined; detail?: string }) {
+  return <div className="figure">
+    <strong aria-label={`${label}: ${value ?? "sin dato"}`}>{value ?? "—"}</strong>
+    <span>{label}</span>
+    <span className="figure-note">{value === undefined ? detail ?? "Cargando…" : detail}</span>
+  </div>
+}
+
+const queryNote = (query: { error: { status: number } | null }) =>
+  query.error ? (query.error.status === 404 ? "Servicio pendiente" : "No se pudo cargar") : undefined
+
+const ALERTS: Record<string, { text: string; screen: ScreenId; cta: string }> = {
+  ASSIGNMENT_CONFLICT: { text: "Asignaciones con conflictos", screen: "operations", cta: "Revisar asignaciones" },
+  VEHICLE_UNAVAILABLE: { text: "Vehículos no disponibles", screen: "fleet", cta: "Ver flota" },
+  MICROROUTE_WITHOUT_SCHEDULE: { text: "Microrrutas sin horario", screen: "routes", cta: "Programar horarios" },
+}
+
 export default function OverviewPanel({ role, onNavigate }: { role: Role; onNavigate: (id: ScreenId) => void }) {
-  const { vehicles, people, crews, microroutes, schedules, assignments } = useData()
   const [today] = useState(() => localDateKey())
-  const conflicts = findConflicts(assignments).size
-  const down = vehicles.filter((v) => v.status === "Mantenimiento" || v.status === "Inhabilitado").length
-  const noSchedule = microroutes.filter((m) => !schedules.some((s) => s.microrouteId === m.id)).length
-
-  const alerts = [
-    conflicts > 0 && { text: `${conflicts} asignación(es) con cuadrilla o vehículo repetido`, go: "operations" as ScreenId, cta: "Revisar asignaciones" },
-    down > 0 && { text: `${down} vehículo(s) en mantenimiento o inhabilitados`, go: "fleet" as ScreenId, cta: "Ver flota" },
-    noSchedule > 0 && { text: `${noSchedule} microrruta(s) sin horario programado`, go: "routes" as ScreenId, cta: "Programar horarios" },
-  ].filter(Boolean) as { text: string; go: ScreenId; cta: string }[]
-
-  const empty = !vehicles.length && !people.length && !microroutes.length && !assignments.length
-  const steps: { done: boolean; label: string; go: ScreenId; cta: string }[] = [
-    { done: vehicles.length > 0, label: "Registrar los vehículos", go: "fleet", cta: "Ir a flota" },
-    { done: people.length > 0, label: "Registrar personal y crear cuadrillas", go: "people", cta: "Ir a personal" },
-    { done: microroutes.length > 0, label: "Definir macrorrutas y microrrutas", go: "routes", cta: "Ir a rutas" },
-    { done: assignments.length > 0, label: "Crear la primera asignación", go: "operations", cta: "Ir a operación" },
-  ]
+  const summary = useApiQuery(() => operationsApi.getDashboardSummary(today), today)
+  const vehicles = useApiQuery(fleetApi.listVehicles)
+  const crews = useApiQuery(peopleApi.listCrews)
+  const microroutes = useApiQuery(() => routesApi.listMicroroutes())
+  const available = vehicles.data?.filter((vehicle) => vehicle.isAssignable).length
 
   return <>
     <PageHeading
@@ -35,45 +40,43 @@ export default function OverviewPanel({ role, onNavigate }: { role: Role; onNavi
     />
 
     <div className="figures">
-      <Figure lead label="Asignaciones de hoy" value={assignments.filter((a) => a.startAt.slice(0, 10) === today).length} />
-      <Figure label="Vehículos disponibles" value={vehicles.filter((v) => v.isActive && v.status === "Disponible").length} note={`de ${vehicles.length} registrados`} />
-      <Figure label="Cuadrillas" value={crews.length} />
-      <Figure label="Microrrutas" value={microroutes.length} />
+      <Metric label="Vehículos disponibles" value={available} detail={vehicles.data ? `de ${vehicles.data.length} registrados` : queryNote(vehicles)} />
+      <Metric label="Cuadrillas" value={crews.data?.length} detail={queryNote(crews) ?? "registradas"} />
+      <Metric label="Microrrutas" value={microroutes.data?.length} detail={queryNote(microroutes) ?? "registradas"} />
     </div>
+    {(vehicles.error || crews.error || microroutes.error) && <div className="attention" role="alert">
+      <strong>No se pudieron cargar algunos contadores</strong>
+      <span>Los valores con error se muestran como “—”. Revisa los módulos de Flota, Personal y Rutas.</span>
+    </div>}
 
-    {alerts.length > 0 ? (
-      <Section title="Requiere atención">
-        {alerts.map((a) => (
-          <div className="attention" key={a.text}>
-            <strong>{a.text}</strong>
-            <Button onClick={() => onNavigate(a.go)}>{a.cta}</Button>
+    <Section title="Resumen de operación" subtitle="Asignaciones de hoy y alertas calculadas por el backend.">
+      <PendingQueryView query={summary} what="el resumen de operación" title="El resumen de operación está pendiente en el backend" operations={["GET /dashboard/summary"]}>
+        {(data) => <>
+          <div className="figures">
+            <Metric label="Asignaciones de hoy" value={data.assignmentsToday} detail={data.serviceDate} />
+            <Metric label="Vehículos disponibles" value={data.vehiclesAvailable} />
+            <Metric label="Cuadrillas" value={data.crews} />
+            <Metric label="Microrrutas" value={data.microroutes} />
           </div>
-        ))}
-      </Section>
-    ) : !empty ? (
-      <div className="attention attention--ok"><strong>Sin novedades por ahora</strong>No hay conflictos, vehículos detenidos ni rutas sin horario.</div>
-    ) : null}
-
-    {empty && (
-      <Section title="Para empezar" subtitle="Sigue este orden: cada paso habilita el siguiente.">
-        <div className="panel">
-          <ol className="steps">
-            {steps.map((s) => (
-              <li key={s.label}>
-                <span>{s.label}</span>
-                {s.done ? <Badge tone="ok">Hecho</Badge> : <Button onClick={() => onNavigate(s.go)}>{s.cta}</Button>}
-              </li>
-            ))}
-          </ol>
-        </div>
-      </Section>
-    )}
+          <Section title="Requiere atención">
+            {data.alerts.filter((alert) => alert.count > 0).length
+              ? data.alerts.filter((alert) => alert.count > 0).map((alert) => {
+                const item = ALERTS[alert.code]
+                return <div className="attention" key={alert.code}>
+                  <strong>{alert.count} · {item?.text ?? "Alerta operativa"}</strong>
+                  {item && <Button onClick={() => onNavigate(item.screen)}>{item.cta}</Button>}
+                </div>
+              })
+              : <EmptyState title="Sin alertas operativas"><p>No se reportan conflictos ni recursos pendientes para esta fecha.</p></EmptyState>}
+          </Section>
+        </>}
+      </PendingQueryView>
+    </Section>
 
     {role === "admin" && (
       <Section title="Estado del sistema" subtitle="Comunicación entre la aplicación, la API y la base de datos.">
         <ConnectionStatus />
       </Section>
     )}
-    {!alerts.length && empty && role !== "admin" && <EmptyState title="Aún no hay datos operativos" />}
   </>
 }
