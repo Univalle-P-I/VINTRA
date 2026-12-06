@@ -15,8 +15,8 @@ Las prioridades P0/P1/P2 reflejan el orden de dependencia del MVP y las tarjetas
 | B-00 | Confirmar baseline backend después de PRs #47/#49/#50 | HU técnica transversal | P0 | Correcciones/revisión y merge de esas PR | `develop` contiene NestJS acordado; compose, endpoint UI, análisis Sonar y docs usan la misma configuración/stack; se listan pendientes reales sin declarar funciones no implementadas. | S | Integración |
 | B-01 | Confirmar alcance, actores y glosario MVP (#53) | HUs 1–12 | P0 | — | Responsable aprueba actores, términos, HUs incluidas/pospuestas y fuente de cada regla. | M | Producto/Scrum |
 | B-02 | Depurar HUs, prioridades y dependencias (#55) | HUs 1–12 | P0 | B-01 | Cada HU tiene criterios verificables, prioridad, dependencias y relación única con issue/tarjeta; se retiran duplicados o alcance implícito. | M | Producto/Scrum |
-| B-03 | Aprobar stack, persistencia, auth y geografía (#54) | Transversal | P0 | B-01 | ADR aprobada; NestJS confirmado; decisión TypeORM vs `pg`; PostgreSQL/extensiones; auth; versiones soportadas y contratos de integración. | M | Arquitectura |
-| B-04 | Validar reglas operativas (#58) | HUs de flota, personal, rutas y asignación | P0 | B-01 | Cada regla (estado, disponibilidad, compatibilidad, horarios, capacidad, segundo viaje) tiene definición, fuente, aprobador y ejemplo válido/inválido. | L | Dominio/Operaciones |
+| B-03 | Aprobar stack, persistencia y geografía (#54) | Transversal | P0 | B-01 | ADR aprobada; NestJS confirmado; decisión TypeORM vs `pg`; PostgreSQL/extensiones y versiones soportadas. El contrato HTTP y la matriz de roles se rigen por OpenAPI v1. | M | Arquitectura |
+| B-04 | Validar reglas operativas (#58) | HUs de flota, personal, rutas y asignación | P0 | B-01 | Cada regla (estado, disponibilidad, compatibilidad, horarios, capacidad, segundo viaje) tiene definición, fuente, aprobador y ejemplo válido/inválido; la evidencia y los pendientes se registran en [VIN-006](gestion-github/VIN-006-reglas-operacion.md). | L | Dominio/Operaciones |
 
 ## Fase 1 — Contratos y modelo
 
@@ -24,7 +24,7 @@ Las prioridades P0/P1/P2 reflejan el orden de dependencia del MVP y las tarjetas
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | B-05 | Aprobar modelo ER y límites de contexto (#63) | HUs aprobadas | P0 | B-01, B-03, B-04 | ERD con cardinalidades, PK/FK, estados, datos personales mínimos y decisión geo; revisión de backend, BD y producto. | L | Datos/Dominio |
 | B-06 | Publicar diccionario y validaciones (#64) | HUs aprobadas | P0 | B-04, B-05 | Cada campo tiene tipo, requerido, ejemplo ficticio, fuente, unidad, catálogo, validación y reglas; no quedan límites inventados. | M | Datos/QA |
-| B-07 | Cerrar OpenAPI y errores comunes (#66) | HUs aprobadas | P0 | B-03, B-05, B-06 | Contratos request/response, códigos, auth/permisos, validación, paginación si aplica y ejemplos; UI/backend revisan OpenAPI. | L | API |
+| B-07 | Integrar y validar contrato OpenAPI v1 (#66) | HUs aprobadas | P0 | B-03, B-05, B-06 | OpenAPI v1.0.0 y errores comunes versionados y lintados en CI. Frontend registra en #66 una operación probada, resultado y ajustes; el criterio no se completa sin esa evidencia. | L | API |
 | B-08 | Trazabilidad repo–HU–issue–PR–tarjeta (#67) | Transversal | P1 | B-02 | Cada entrega tiene referencia a HU/tarjeta e issue y las PR enlazan a `develop` según CONTRIBUTING. | S | Scrum/DevOps |
 
 ## Fase 2 — Base técnica reproducible
@@ -41,11 +41,11 @@ Las prioridades P0/P1/P2 reflejan el orden de dependencia del MVP y las tarjetas
 | ID | Tarea | Historia relacionada | Prioridad | Dependencias | Criterios de aceptación | Complejidad | Módulo |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | B-13 | Roles, permisos y autenticación (#70/#71) | HU1 | P0 | B-03, B-05, B-07, B-09, B-11 | Matriz role×action aplicada en backend; credenciales/sesiones seguras según mecanismo aprobado; tests de autorizado/denegado; sin rutas administrativas abiertas. | L | Auth/Usuarios |
-| B-14 | Registro y consulta de vehículos (#72) | HU2/HU3 | P0 | B-05–B-07, B-09, B-11, B-13 | CRUD acordado valida identidad/tipo/capacidad; duplicado y dato inválido dan error de contrato; API protegida por permisos. | M | Flota |
+| B-14 | Registro y consulta de vehículos (#72) | HU2/HU3 | P0 | B-05–B-07, B-09, B-11, B-13 | Implementa rutas y schemas OpenAPI; ambas capacidades son obligatorias y aceptan cero; placa canónica única; validación y permisos devuelven el envelope/códigos v1. | M | Flota |
 | B-15 | Estado y disponibilidad de vehículos (#75) | HU2/HU3 | P1 | B-04, B-14 | Estados/reglas aprobados bloquean asignación cuando corresponda; historial y transiciones probados. | M | Flota |
-| B-16 | Personal, cuadrillas, turnos y disponibilidad (#76) | HU4/HU5/HU6 | P0 | B-04–B-07, B-09, B-11, B-13 | Datos mínimos; relaciones y vigencias consistentes; prevención de solapamiento conforme regla aprobada; consultas protegidas. | L | Personal |
-| B-17 | Modelo y API de rutas (#78/#79) | HU7/HU8/HU9 | P0 | B-02, B-04–B-07, B-09, B-11 | CRUD de rutas/sectores/paradas solo para alcance confirmado; orden y geometría validados si existen; no crear PostGIS sin aprobación. | L | Rutas |
-| B-18 | Asignación transaccional (#81/#93) | HU10 | P0 | B-04–B-07, B-09, B-11, B-13–B-17 | Una transacción verifica referencias, disponibilidad, compatibilidad y conflicto; concurrencia no produce doble asignación inválida; error identifica causa. | L | Operaciones |
+| B-16 | Personal, cuadrillas, turnos y disponibilidad (#76) | HU4/HU5/HU6 | P0 | B-04–B-07, B-09, B-11, B-13 | Implementa contratos OpenAPI y migraciones requeridas para composición/disponibilidad; aplica permisos por operación y evita ventanas solapadas según el schema v1. | L | Personal |
+| B-17 | API de rutas y barrios (#78/#79) | HU7/HU8/HU9 | P0 | B-02, B-04–B-07, B-09, B-11 | Implementa los métodos y GeoJSON WGS84 definidos en OpenAPI, mapea al DDL PostGIS y valida código/orden; no agrega rutas o métodos alternativos. | L | Rutas |
+| B-18 | Asignación transaccional (#81/#93) | HU10 | P0 | B-04–B-07, B-09, B-11, B-13–B-17 | Implementa `CreateAssignment`/`UpdateAssignment`, exige disponibilidad del conductor y recursos activos/asignables, deriva cuadrilla, aplica conflictos `409` y transacción sin cambiar payload v1; el runtime deja compatibilidad en selección manual hasta que Producto/Operaciones lo apruebe en #93 o defina una fuente verificable. | L | Operaciones |
 | B-19 | Segundo viaje/jornada (#83) | HU11 | P1 | Regla expresa en B-04; B-18 | Solo se habilita si producto valida capacidad, jornada, conflictos y criterio de aceptación; si no se aprueba, no se expone como comportamiento. | M | Operaciones |
 | B-20 | Auditoría de cambios (#84) | HU12 | P1 | B-13, B-18 | Actor, instante, acción y valores anteriores/nuevos quedan trazados; rutas normales no permiten alterar auditoría; lectura autorizada. | M | Auditoría |
 | B-21 | Orden de trabajo (#85) | HU de orden si queda en alcance | P1 | B-18, decisión de alcance | Se crea/consulta desde asignación aprobada; unicidad y estado definidos; impresión sigue P2 hasta priorización. | M | Operaciones |
@@ -64,9 +64,9 @@ El equipo de BD compartió un diccionario que propone cuentas/perfiles/sesiones,
 
 | ID | Tarea de integración backend | Dependencias | Criterios de aceptación | Responsable |
 | --- | --- | --- | --- | --- |
-| B-25 | Alinear DTOs y respuestas de la API con el diccionario aprobado | B-05–B-07 y confirmación del equipo de BD | Vehículo, cuadrilla, ruta y asignación usan los campos aprobados; datos personales y hashes no se exponen; OpenAPI coincide con implementación. | Backend + BD |
-| B-26 | Resolver diferencias de reglas antes de implementar asignaciones y rutas | B-04, B-05, HU11 y #91 | Producto/BD resuelven unicidad microruta-fecha frente a segundo viaje, horarios de asignación, conductor/perfiles y alcance GPS/PostGIS; cada decisión tiene criterio verificable. | Producto + BD + Backend |
-| B-27 | Implementar autenticación según el esquema aprobado | B-03, B-09, B-13 | Solo después de acordar flujo HTTP, vida de sesiones, restablecimiento, bloqueo, permisos y parámetros criptográficos; sin secretos ni límites operativos hardcodeados. | Backend + Seguridad |
+| B-25 | Alinear DTOs y respuestas de la API con OpenAPI v1 y el DDL | B-05–B-07 y revisión del equipo de BD | Vehículo, cuadrilla, ruta y asignación usan los schemas publicados; cada necesidad de persistencia faltante incluye migración; datos personales y hashes no se exponen. | Backend + BD |
+| B-26 | Ajustar implementación y criterios de HU a OpenAPI v1 | B-04, B-05, HU11 y #91 | Las PR/tickets usan rutas, campos, roles y GeoJSON publicados. Las reglas fuera de ese contrato se documentan aparte; no se inventan `crewId`, `tripNumber` ni endpoints alternativos. | Producto + BD + Backend |
+| B-27 | Implementar autenticación según OpenAPI v1 | B-03, B-09, B-13 | Implementar login, Bearer JWT, refresh de un solo uso, logout, recuperación y roles por operación publicados; parámetros criptográficos/operativos se configuran de forma segura y sin secretos hardcodeados. | Backend + Seguridad |
 
 La hoja recibida es fuente de análisis para estas dependencias, pero no reemplaza aprobación de alcance ni el PR de Base de Datos que publique el esquema final. No corresponde al backend redefinir tablas sin coordinar con su equipo.
 
@@ -117,7 +117,7 @@ flowchart TD
   B18 --> B21[B-21 Orden]
 ```
 
-B-01 puede avanzar junto con auditoría de código/documentos. B-02, B-03 y B-04 pueden trabajarse en paralelo después de identificar responsables; B-05 requiere sus resultados. Luego datos, API y entorno pueden desarrollarse parcialmente en paralelo sobre contratos revisados; las funciones de rutas, flota y personal se pueden implementar en ramas paralelas tras B-05–B-11. La asignación depende de que los tres dominios publiquen contratos estables.
+B-01 puede avanzar junto con auditoría de código/documentos. B-02, B-03 y B-04 pueden trabajarse en paralelo después de identificar responsables; B-05 requiere sus resultados. Luego datos y entorno avanzan en paralelo. Una vez integrado #66, Frontend y las PR de rutas, flota y personal adaptan su implementación a OpenAPI v1; las asignaciones dependen de que esas capacidades entreguen sus handlers y migraciones conforme al contrato.
 
 ## Fuentes y mantenimiento
 

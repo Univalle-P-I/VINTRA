@@ -1,23 +1,28 @@
 # VIN-003 — Mapeo de HU1–HU12 al backlog ejecutable
 
-**Estado:** propuesta para revisión de Product/profesor. Las prioridades son sugeridas; no convierten reglas operativas en decisiones aprobadas.
+**Estado:** propuesta para revisión de Product/profesor. Las prioridades son sugeridas; las reglas definitivas de HU10/VIN-30 están en [REGLAS-VIN-30-MVP.md](REGLAS-VIN-30-MVP.md).
+
+**Contrato API:** la PR #151 ya integró `docs/openapi.yaml` v1.0.0 como contrato
+normativo para rutas, payloads, errores y permisos; los tickets y PR posteriores
+se adaptan a ese contrato. La confirmación de consumo por Frontend permanece
+como criterio pendiente de #66 y debe registrarse allí antes de cerrar el issue.
 
 ## Mapeo y decisiones
 
-| Historia | Resultado y fichas ejecutables | Prioridad | Decisión pendiente |
+| Historia | Resultado y fichas ejecutables | Prioridad | Ajuste pendiente a contrato/negocio |
 | --- | --- | --- | --- |
-| HU1 | Acceso administrativo: roles/matriz [#70](https://github.com/Univalle-P-I/VINTRA/issues/70) → autenticación [#71](https://github.com/Univalle-P-I/VINTRA/issues/71). El login visual ya llegó en [PR #52](https://github.com/Univalle-P-I/VINTRA/pull/52); no equivale a autenticación real. | P1 | Confirmar actores y roles en #53/#70; #71 requiere stack, modelo y contrato (#54/#65/#66). |
-| HU2 | Registro/API [#72](https://github.com/Univalle-P-I/VINTRA/issues/72), listado [#73](https://github.com/Univalle-P-I/VINTRA/issues/73) y formulario [#74](https://github.com/Univalle-P-I/VINTRA/issues/74). | P0 | Confirmar campos y alcance CRUD (#53/#58). |
-| HU3 | Estado y disponibilidad de vehículos [#75](https://github.com/Univalle-P-I/VINTRA/issues/75); pruebas de integración [#86](https://github.com/Univalle-P-I/VINTRA/issues/86). Extiende el catálogo de HU2; no duplica su registro. | P0 | Validar estados y transiciones en #58. |
-| HU4 | Gestión de personal operativo, consolidada con la gestión de cuadrillas/turnos en [#76](https://github.com/Univalle-P-I/VINTRA/issues/76); pantallas coordinadas en [#77](https://github.com/Univalle-P-I/VINTRA/issues/77). | P0 | Confirmar tipos y datos mínimos (#53/#58). |
-| HU5 | Conductor y disponibilidad por turno/jornada, dentro del mismo resultado de dominio #76 y pantallas #77. | P0 | Acordar regla de disponibilidad y compatibilidad (#58). |
-| HU6 | Recolector, cuadrilla y turnos, consolidados con HU5 en #76/#77. No crear tickets duplicados por tipo de personal. | P0 | Acordar composición de cuadrilla y turnos (#58). |
-| HU7 | Jerarquía de rutas: modelo [#78](https://github.com/Univalle-P-I/VINTRA/issues/78) → API [#79](https://github.com/Univalle-P-I/VINTRA/issues/79) → pantallas [#80](https://github.com/Univalle-P-I/VINTRA/issues/80). | P1 | Confirmar términos y jerarquía (#53/#58). |
-| HU8 | Barrios/sectores asociados a rutas en #78/#79/#80; una sola capacidad de planificación, sin ticket duplicado. | P1 | Confirmar catálogo/fuente (#53/#58); geometría depende de #54. |
-| HU9 | Mapa separado de la gestión básica de rutas. Decisión sobre necesidad/proveedor en [#91](https://github.com/Univalle-P-I/VINTRA/issues/91); #80 no debe bloquearse si el mapa se difiere. | P3, diferible | Product/profesor decide alcance, privacidad, proveedor y costo (#91). |
-| HU10 | Asignación: modelo [#81](https://github.com/Univalle-P-I/VINTRA/issues/81) → API transaccional [#93](https://github.com/Univalle-P-I/VINTRA/issues/93) y tablero [#82](https://github.com/Univalle-P-I/VINTRA/issues/82) → orden de trabajo [#85](https://github.com/Univalle-P-I/VINTRA/issues/85) → aceptación integrada [#87](https://github.com/Univalle-P-I/VINTRA/issues/87). | P0 | Confirmar conflictos, compatibilidad y jornada (#58). |
-| HU11 | Segundo recorrido de camión de 7 yd³: decisión/implementación condicional [#83](https://github.com/Univalle-P-I/VINTRA/issues/83), tras #58/#81/#93. | P2, diferible | Exigir fuente y aprobación; si no se valida, posponer HU11 y cerrar #83 como no planificado. |
-| HU12 | Auditoría de cambios de asignación [#84](https://github.com/Univalle-P-I/VINTRA/issues/84), dependiente de #70/#81/#93. | P2 | Confirmar necesidad, datos y permisos; si sale del MVP, posponer #84 explícitamente. |
+| HU1 | Acceso: roles/matriz [#70](https://github.com/Univalle-P-I/VINTRA/issues/70) → autenticación [#71](https://github.com/Univalle-P-I/VINTRA/issues/71). El login visual llegó en [PR #52](https://github.com/Univalle-P-I/VINTRA/pull/52); autenticación real sigue pendiente. | P1 | Adaptar #70/#71 a roles por operación y Bearer JWT de OpenAPI v1; el cliente no envía su rol. |
+| HU2 | Registro/API [#72](https://github.com/Univalle-P-I/VINTRA/issues/72), listado [#73](https://github.com/Univalle-P-I/VINTRA/issues/73) y formulario [#74](https://github.com/Univalle-P-I/VINTRA/issues/74). | P0 | Implementar y consumir los campos, filtros y reglas de vehículo definidos por OpenAPI v1. |
+| HU3 | Estado y disponibilidad de vehículos [#75](https://github.com/Univalle-P-I/VINTRA/issues/75); integración [#86](https://github.com/Univalle-P-I/VINTRA/issues/86). | P0 | Usar los enums v1; las reglas de transición operativa que faltan en #58 no alteran el payload publicado. |
+| HU4 | Gestión de personal/cuadrillas [#76](https://github.com/Univalle-P-I/VINTRA/issues/76); pantallas en [#77](https://github.com/Univalle-P-I/VINTRA/issues/77). | P0 | Adaptar formularios y agregar la migración que requiera `PUT /cuadrillas/{id}/members`; no inventar otro esquema de request. |
+| HU5 | Disponibilidad y planificación, implementadas en #76/#77. | P0 | Consumir las ventanas contractuales v1; acordar solo reglas de negocio no especificadas, como compatibilidad operativa (#58). |
+| HU6 | Recolector, cuadrilla y disponibilidad, consolidados con HU5 en #76/#77. | P0 | Usar `memberAccountIds` para composición y las ventanas por conductor/integrante de OpenAPI; la asignación valida la disponibilidad de todos los miembros activos de la cuadrilla derivada. |
+| HU7 | Jerarquía de rutas: modelo [#78](https://github.com/Univalle-P-I/VINTRA/issues/78) → API [#79](https://github.com/Univalle-P-I/VINTRA/issues/79) → pantallas [#80](https://github.com/Univalle-P-I/VINTRA/issues/80). | P1 | Implementar rutas v1 y adaptar la pantalla a los campos requeridos, incluidos código y geometría. |
+| HU8 | Barrios/rutas en #78/#79/#80. | P1 | Mapear PostGIS SRID 4326 a GeoJSON de OpenAPI; coordinar fuente/catálogo sin cambiar el formato del contrato. |
+| HU9 | Mapa y posiciones están descritos por OpenAPI v1; [#91](https://github.com/Univalle-P-I/VINTRA/issues/91) cubre alcance operativo adicional. | P3, diferible | Frecuencia, retención y proveedor se resuelven en #91; si se aplaza runtime, se conserva el contrato v1 y `pending`. |
+| HU10 | Asignación: modelo [#81](https://github.com/Univalle-P-I/VINTRA/issues/81) → API transaccional [#93](https://github.com/Univalle-P-I/VINTRA/issues/93), tablero [#82](https://github.com/Univalle-P-I/VINTRA/issues/82), orden [#85](https://github.com/Univalle-P-I/VINTRA/issues/85) y aceptación [#87](https://github.com/Univalle-P-I/VINTRA/issues/87). | P0 | Alinear con OpenAPI v1: `driverId`, `microrouteScheduleId`, `vehicleId` e intervalo; la cuadrilla se deriva del conductor y no se envía `crewId`. Las reglas definitivas del MVP están en [REGLAS-VIN-30-MVP.md](REGLAS-VIN-30-MVP.md); la compatibilidad de recursos queda a cargo del operador, sin matriz automática. |
+| HU11 | Segundo recorrido de camión de 7 yd³ en [#83](https://github.com/Univalle-P-I/VINTRA/issues/83). La HU suministrada pide expresamente esa capacidad y la ubica en Sprint 2; #53 confirma alcance/exclusiones y el documento de alcance no la excluye. | Dentro del alcance previsto; decisión operativa pendiente | Validar en #83 cuándo se permite el segundo recorrido, su relación con jornada y conflictos, y qué fuente confirma la capacidad de 7 yd³. No agregar `tripNumber` al payload v1; mantener separados los recorridos mediante asignaciones con intervalos propios solo después de la decisión. |
+| HU12 | Auditoría de cambios de asignación [#84](https://github.com/Univalle-P-I/VINTRA/issues/84), dependiente de #70/#81/#93. | P2 | Usar `GET /assignments/{assignmentId}/history` y roles v1; #84 concreta retención y alcance operativo sin ampliar la respuesta. La auditoría registra decisiones de asignación, no valida por sí sola las reglas de dominio. |
 
 ## Dependencias de producto y ejecución
 
@@ -27,7 +32,7 @@
 - Datos: modelo [#63](https://github.com/Univalle-P-I/VINTRA/issues/63) → diccionario [#64](https://github.com/Univalle-P-I/VINTRA/issues/64) → migración [#65](https://github.com/Univalle-P-I/VINTRA/issues/65); contrato API [#66](https://github.com/Univalle-P-I/VINTRA/issues/66).
 - Plataforma: workflow/trazabilidad [#67](https://github.com/Univalle-P-I/VINTRA/issues/67), entorno [#68](https://github.com/Univalle-P-I/VINTRA/issues/68), CI [#69](https://github.com/Univalle-P-I/VINTRA/issues/69).
 
-Orden sugerido: validar alcance/reglas (#53/#58), cerrar decisiones y contratos (#54/#63–#66), implementar catálogos (#72–#77), rutas (#78–#80), asignación/orden (#81–#85), y ejecutar integración/entrega (#86–#90). #91, #83 y #84 quedan fuera del compromiso P0 hasta resolver sus decisiones.
+Orden sugerido: validar las reglas que quedan fuera del contrato (#53/#58), integrar #66 y adaptar tickets/PRs dependientes, implementar catálogos (#72–#77), rutas (#78–#80), asignación/orden (#81–#85), y ejecutar integración/entrega (#86–#90). #91, #83 y #84 conservan sus prioridades de producto, pero cualquier implementación de sus operaciones se ajusta a OpenAPI v1.
 
 ## Duplicados, tarjetas y PR
 
@@ -36,7 +41,7 @@ Orden sugerido: validar alcance/reglas (#53/#58), cerrar decisiones y contratos 
 - HU10 se divide por responsabilidad técnica y dependencia entre #81, #93, #82 y #85. #87 valida el flujo; no duplica implementación.
 - Las tarjetas BD 3/6/7 se trazan a #63/#64/#65; Stack 8/9 a #62/#68; UX 1/2 a #59/#60; DevOps 12/14 a #67/#69/#90. Las tarjetas de origen no se recrean como Issues.
 - [PR #47](https://github.com/Univalle-P-I/VINTRA/pull/47) está fusionada y aporta base de entorno/CI. [PR #49](https://github.com/Univalle-P-I/VINTRA/pull/49) está abierta y es documental; no reemplaza la implementación de #68.
-- PRs documentales enlazadas por sus fichas: arquitectura #94/#99 → #62; diccionario #95 → #64; API #96 → #66; propuesta de seguridad #97 → #70/#71; plan backend #98 → #90. No cuentan como aprobación de reglas ni como entrega de implementación.
+- PRs documentales enlazadas por sus fichas: arquitectura #94/#99 → #62; diccionario #95 → #64; API #96 → #66; propuesta de seguridad #97 → #70/#71; plan backend #98 → #90. La propuesta API previa de #96 quedó sustituida por el contrato v1 integrado en #151; la confirmación de Frontend en #66 sigue pendiente.
 - [PR #52](https://github.com/Univalle-P-I/VINTRA/pull/52) ya integró landing/login visual; conservar #61 solo para sistema visual o trabajo institucional que aún falte.
 
 ## Pendientes para cerrar VIN-003

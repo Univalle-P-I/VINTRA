@@ -6,8 +6,11 @@ import { AppModule } from './../src/app.module';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
+  const originalJwtSecret = process.env.JWT_SECRET;
 
   beforeEach(async () => {
+    process.env.JWT_SECRET ??= 'vintra-e2e-test-secret-at-least-32-characters';
+
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -47,6 +50,14 @@ describe('AppController (e2e)', () => {
   });
 
   afterEach(async () => {
-    await app.close();
+    try {
+      await app?.close();
+    } finally {
+      if (originalJwtSecret === undefined) {
+        delete process.env.JWT_SECRET;
+      } else {
+        process.env.JWT_SECRET = originalJwtSecret;
+      }
+    }
   });
 });

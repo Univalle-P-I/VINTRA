@@ -1,26 +1,96 @@
-import { FormEvent, useMemo, useState } from "react"
-import { Button, Field, SelectField, PageHeading, Metric, Section, Footer, SchematicMap } from "./ui"
+import { useMemo, useState } from "react"
+import { Badge, Button, DataTable, EmptyState, Field, Figure, PageHeading, Section, SelectField } from "./ui"
+import type { Column } from "./ui"
+import { ASSIGNMENTS_PAGE_LIMIT, fleetApi, operationsApi, peopleApi, routesApi } from "./api/resources"
+import type { AssignmentFilters } from "./api/resources"
+import type { Assignment } from "./api/types"
+import { CONFLICT_LABEL, STATUS_LABEL, STATUS_TONE, dayRange } from "./assignments"
+import { useApiQuery } from "./api/useApiQuery"
+import { PendingService, QueryView } from "./QueryFeedback"
+import { useOperationalMapData } from "./route-map"
+import { figureFrom } from "./figures"
+import { OperationalMapView } from "./RolePanels"
 
-type TripStatus = "Programado" | "En recorrido" | "Finalizado" | "Cancelado"
-type Trip = { id:string; route:string; vehicle:string; driver:string; date:string; status:TripStatus }
-const emptyTrip:Trip={id:"",route:"",vehicle:"",driver:"",date:"",status:"Programado"}
-export default function OperationsPanel(){
-  const [trips,setTrips]=useState<Trip[]>([])
-  const [draft,setDraft]=useState<Trip>(emptyTrip)
-  const [search,setSearch]=useState("")
-  const [status,setStatus]=useState("Todos")
-  const [message,setMessage]=useState("")
-  const filtered=useMemo(()=>trips.filter(t=>(!search.trim()||[t.id,t.route,t.vehicle,t.driver].some(v=>v.toLowerCase().includes(search.trim().toLowerCase())))&&(status==="Todos"||t.status===status)),[trips,search,status])
-  function save(e:FormEvent){e.preventDefault();if(!draft.route.trim()||!draft.date){setMessage("Selecciona una ruta e indica la fecha.");return}setTrips(current=>[...current,{...draft,id:draft.id||crypto.randomUUID()}]);setDraft(emptyTrip);setMessage("Recorrido agregado a la lista local. La asignación real requiere validación y persistencia desde el backend.")}
-  return <main className="content">
-    <PageHeading title="Gestión de operación" description="Programa recorridos, asigna recursos y consulta el estado de las operaciones." />
-    <div className="metrics"><Metric label="Recorridos registrados" value={trips.length} detail="Registros cargados en esta sesión"/><Metric label="Programados" value={trips.filter(t=>t.status==="Programado").length} detail="Según los registros cargados"/><Metric label="En recorrido" value={trips.filter(t=>t.status==="En recorrido").length} detail="Según los registros cargados"/><Metric label="Finalizados" value={trips.filter(t=>t.status==="Finalizado").length} detail="Según los registros cargados"/></div>
-    <Section title="Recorridos" subtitle="El seguimiento en tiempo real requiere integración con los servicios de operación y GPS.">
-      <div className="filters"><Field label="Buscar" value={search} onChange={setSearch} placeholder="Ruta, vehículo o conductor"/><SelectField label="Estado" value={status} onChange={setStatus}><option>Todos</option><option>Programado</option><option>En recorrido</option><option>Finalizado</option><option>Cancelado</option></SelectField></div>
-      <div className="data-table responsive-table operation-list-table"><div className="table-row table-head"><span>Ruta</span><span>Vehículo</span><span>Conductor</span><span>Fecha</span><span>Estado</span></div>{filtered.length?filtered.map(t=><div className="table-row" key={t.id}><span data-label="Ruta">{t.route}</span><span data-label="Vehículo">{t.vehicle||"Sin asignar"}</span><span data-label="Conductor">{t.driver||"Sin asignar"}</span><span data-label="Fecha">{t.date}</span><span data-label="Estado">{t.status}</span></div>):<p className="empty-state">No hay recorridos registrados para mostrar.</p>}</div>
+const fmt = (iso: string) => new Date(iso).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })
+
+export default function OperationsPanel({ canManage = true }: { canManage?: boolean }) {
+  const [filters, setFilters] = useState({ date: "", crewId: "", vehicleId: "", microrouteId: "" })
+  const query = useMemo<AssignmentFilters>(() => ({
+    ...(filters.date ? dayRange(filters.date) : {}),
+    crewId: filters.crewId || undefined,
+    vehicleId: filters.vehicleId || undefined,
+    microrouteId: filters.microrouteId || undefined,
+  }), [filters])
+  const assignmentsQuery = useApiQuery(() => operationsApi.listAssignments(query), JSON.stringify(query))
+  const crews = useApiQuery(peopleApi.listCrews).data ?? []
+  const vehicles = useApiQuery(fleetApi.listVehicles).data ?? []
+  const microroutes = useApiQuery(() => routesApi.listMicroroutes()).data ?? []
+  const map = useOperationalMapData()
+
+  const listed = figureFrom(assignmentsQuery, (rows) => rows.length)
+  const inProgress = figureFrom(assignmentsQuery, (rows) => rows.filter((a) => a.assignmentStatus === "IN_PROGRESS").length)
+  const withConflicts = figureFrom(assignmentsQuery, (rows) => rows.filter((a) => a.conflicts?.length).length)
+  const set = (k: keyof typeof filters) => (v: string) => setFilters((f) => ({ ...f, [k]: v }))
+
+  const columns: Column<Assignment>[] = [
+    { header: "Microrruta", render: (a) => <strong>{a.microroute?.name ?? "—"}</strong> },
+    { header: "Cuadrilla", render: (a) => a.crew?.name ?? "Sin cuadrilla" },
+    { header: "Vehículo", render: (a) => a.vehicle?.plate ?? "—" },
+    { header: "Inicio", render: (a) => fmt(a.scheduledStartAt) },
+    { header: "Fin", render: (a) => fmt(a.scheduledEndAt) },
+    { header: "Estado", render: (a) => <Badge tone={STATUS_TONE[a.assignmentStatus]}>{STATUS_LABEL[a.assignmentStatus]}</Badge> },
+    {
+      header: "Revisión",
+      render: (a) => a.conflicts?.length
+        ? <div className="actions">{a.conflicts.map((c) => <Badge key={c} tone="warn">{CONFLICT_LABEL[c] ?? c}</Badge>)}</div>
+        : <Badge tone="ok">Sin conflictos</Badge>,
+    },
+  ]
+
+  return <>
+    <PageHeading
+      title="Gestión de operación"
+      description="Cada asignación une a un conductor (y su cuadrilla), un horario de microrruta y un vehículo."
+      action={canManage ? <Button disabled icon="plus" primary>Nueva asignación</Button> : undefined}
+    />
+    {canManage && (
+      <div className="attention">
+        <strong>Crear asignaciones aún no está disponible</strong>
+        Para crear una asignación hay que elegir el día concreto del horario de la microrruta, y el servicio de horarios todavía no lo entrega.
+      </div>
+    )}
+
+    <div className="figures">
+      <Figure lead label="Asignaciones listadas" {...listed} />
+      <Figure label="En curso" {...inProgress} />
+      <Figure label="Con conflictos" value={withConflicts.value} note={withConflicts.value ? "Revisa los horarios repetidos" : withConflicts.note} />
+    </div>
+
+    <Section title="Asignaciones">
+      <div className="filters">
+        <Field label="Fecha" type="date" value={filters.date} onChange={set("date")} />
+        <SelectField label="Cuadrilla" value={filters.crewId} onChange={set("crewId")}><option value="">Todas</option>{crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</SelectField>
+        <SelectField label="Vehículo" value={filters.vehicleId} onChange={set("vehicleId")}><option value="">Todos</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</SelectField>
+        <SelectField label="Microrruta" value={filters.microrouteId} onChange={set("microrouteId")}><option value="">Todas</option>{microroutes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</SelectField>
+      </div>
+      <QueryView query={assignmentsQuery} what="las asignaciones" pending={<PendingService title="Las asignaciones aún no están disponibles" operations={["GET /assignments", "POST /assignments"]} />}>
+        {(rows) => <>
+          {rows.length >= ASSIGNMENTS_PAGE_LIMIT && (
+            <p className="muted" role="status">Se muestran las primeras {ASSIGNMENTS_PAGE_LIMIT} asignaciones. Usa los filtros para acotar la búsqueda.</p>
+          )}
+          <DataTable caption="Asignaciones de operación" columns={columns} rows={rows} empty={
+            <EmptyState title={Object.values(filters).some(Boolean) ? "Ninguna asignación coincide con los filtros" : "Todavía no hay asignaciones"}>
+              <p>{Object.values(filters).some(Boolean) ? "Cambia o limpia los filtros para ver más resultados." : "Las asignaciones aparecerán aquí cuando se creen."}</p>
+            </EmptyState>} />
+        </>}
+      </QueryView>
     </Section>
-    <div className="two-column"><Section title="Monitoreo GPS" subtitle="La ubicación se mostrará cuando exista conexión con el proveedor GPS."><SchematicMap/><p className="empty-state">Sin datos de ubicación disponibles.</p></Section><Section title="Novedades e incidencias" subtitle="Las incidencias se mostrarán cuando sean registradas en el sistema."><p className="empty-state">No hay novedades registradas.</p></Section></div>
-    <Section title="Programar recorrido"><form className="assignment-form" onSubmit={save}><div className="assignment-grid"><Field label="Ruta" value={draft.route} onChange={v=>setDraft(d=>({...d,route:v}))}/><Field label="Fecha" type="date" value={draft.date} onChange={v=>setDraft(d=>({...d,date:v}))}/><Field label="Vehículo" value={draft.vehicle} onChange={v=>setDraft(d=>({...d,vehicle:v}))}/><Field label="Conductor" value={draft.driver} onChange={v=>setDraft(d=>({...d,driver:v}))}/><SelectField label="Estado" value={draft.status} onChange={v=>setDraft(d=>({...d,status:v as TripStatus}))}><option>Programado</option><option>En recorrido</option><option>Finalizado</option><option>Cancelado</option></SelectField></div>{message&&<p className="form-message" role="status">{message}</p>}<div className="actions"><Button primary type="submit">Guardar recorrido</Button><Button onClick={()=>{setDraft(emptyTrip);setMessage("")}}>Limpiar</Button></div></form></Section>
-    <Footer/>
-  </main>
+
+    <Section
+      title="Seguimiento en el mapa"
+      subtitle={map.live ? "Rutas, barrios y posiciones registradas de las asignaciones." : "Trazados de las rutas. Las posiciones en vivo llegarán con GET /map-data."}
+    >
+      <OperationalMapView map={map} label="Mapa de seguimiento de Buenaventura" />
+    </Section>
+  </>
 }

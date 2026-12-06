@@ -40,9 +40,15 @@ Desde `frontend/`, con Node/npm disponibles:
 ```powershell
 npm ci
 npm run lint
+npm run typecheck
 npm test
 npm run build
 ```
+
+Los tipos de la API del frontend se generan desde `docs/openapi.yaml` en
+`frontend/src/api/schema.d.ts`. Si tu cambio modifica el contrato, ejecuta
+`npm run api:types` desde `frontend/` e incluye el archivo regenerado en el mismo
+PR; la CI falla si no coincide con el contrato.
 
 Desde `backend/`, con Node.js y npm disponibles:
 
@@ -50,11 +56,19 @@ Desde `backend/`, con Node.js y npm disponibles:
 npm ci
 npm run lint
 npm test -- --runInBand
+if (-not (Test-Path ..\.env.e2e)) { Copy-Item ..\e2e.env.example ..\.env.e2e }
+npm run test:e2e:prepare
 npm run test:e2e -- --runInBand
 npm run build
 ```
 
-El backend usa NestJS y estos scripts están definidos en `backend/package.json`. El workflow reutilizable `backend.yml` ejecuta lint, pruebas unitarias con cobertura, pruebas e2e con PostgreSQL y compilación. Ejecuta únicamente validaciones pertinentes al cambio y copia sus resultados en el PR. Para documentación/configuración, revisa también `git diff --check` y Markdown lint.
+El backend usa NestJS y estos scripts están definidos en `backend/package.json`.
+Configura `.env.e2e` para apuntar a una base PostGIS vacía llamada `vintra_test`;
+los scripts E2E rechazan otro nombre para proteger la base de desarrollo. El
+workflow reutilizable `backend.yml` ejecuta lint, pruebas unitarias con
+cobertura, pruebas e2e con PostgreSQL y compilación. Ejecuta únicamente
+validaciones pertinentes al cambio y copia sus resultados en el PR. Para
+documentación/configuración, revisa también `git diff --check` y Markdown lint.
 
 ## Pull Request y evidencia
 
@@ -75,4 +89,4 @@ El backend usa NestJS y estos scripts están definidos en `backend/package.json`
 
 ## Automatizaciones disponibles
 
-El workflow `ci.yml` verifica espacios en blanco, lint de Markdown, enlaces del README y llama a los workflows reutilizables de backend y frontend en PR hacia `develop` y `main`. Verifica el estado de cada job en el PR: que el workflow exista no demuestra por sí solo que el backend se haya compilado o probado.
+El workflow `ci.yml` verifica espacios en blanco, lint de Markdown, enlaces del README y llama a los workflows reutilizables de backend y frontend en PR hacia `develop` y `main`. El de frontend ejecuta lint, verificación de tipos, comprobación de que los tipos de la API corresponden al contrato, pruebas y compilación. Verifica el estado de cada job en el PR: que el workflow exista no demuestra por sí solo que el backend se haya compilado o probado.

@@ -220,14 +220,14 @@ Las siguientes reglas deben orientar el diseño funcional y la implementación.
 | --- | --- | --- |
 | **RN-01** | Acceso por rol | Las funcionalidades disponibles deben corresponder al rol y los permisos del usuario autenticado. |
 | **RN-02** | Disponibilidad de vehículos | Antes de crear o confirmar una asignación, el sistema debe comprobar que el vehículo esté habilitado para operar. Los vehículos fuera de servicio no podrán recibir nuevas asignaciones. Deben definirse los estados que impiden asignar un vehículo y cómo se gestionan las asignaciones existentes cuando cambia su estado. |
-| **RN-03** | Disponibilidad del personal | Antes de confirmar una asignación, el sistema debe verificar que el personal requerido esté disponible y cumpla las condiciones de turno aplicables. Deben precisarse los horarios, las ausencias, las restricciones de disponibilidad y si una persona puede participar en más de una asignación durante el mismo periodo. |
+| **RN-03** | Disponibilidad del personal | Antes de confirmar una asignación, el sistema exige que una ventana `isAvailable=true` cubra todo el intervalo para el conductor y cada integrante activo de su cuadrilla derivada. La ausencia de cobertura impide la creación. No se impone un mínimo de integrantes sin una decisión funcional. |
 | **RN-04** | Prevención de conflictos | El sistema debe detectar incompatibilidades antes de confirmar una asignación, como la reutilización de un recurso en actividades que se superponen. Deben definirse las restricciones aplicables a vehículos, personal, rutas, horarios y demás recursos, así como las excepciones autorizadas. |
-| **RN-05** | Segundo recorrido | El sistema debe contemplar la posibilidad de asignar un segundo recorrido a los vehículos cuando las condiciones operativas lo permitan. Esta posibilidad se contempla para vehículos de 7 yardas cúbicas y puede aplicarse ocasionalmente a vehículos de otras capacidades, según las necesidades operativas y las condiciones autorizadas por el equipo funcional. La asignación no debe ser automática ni asumirse como permitida para todos los vehículos en todas las jornadas. |
+| **RN-05** | Segundo recorrido | HU11 sitúa el segundo recorrido de 7 yardas cúbicas dentro del alcance previsto del MVP. La capacidad, el cuándo aplicarlo, la relación con jornada, traslados y conflictos siguen sin decisión aprobada en #83 y no deben inferirse ni implementarse como regla definitiva. |
 | **RN-06** | Límite operativo conocido | La cantidad máxima de recorridos por vehículo en una jornada está pendiente de validación. Deben definirse el origen del límite, el significado de «recorrido», el periodo que constituye una «jornada» y las excepciones aplicables. No debe implementarse un máximo definitivo hasta confirmar estos aspectos. |
 | **RN-07** | Trazabilidad | El sistema debe conservar información consultable sobre los cambios relevantes de las asignaciones, incluyendo qué cambió, cuándo ocurrió y qué usuario realizó la operación, cuando corresponda. Deben definirse los eventos que se registrarán, los datos que se conservarán y quién podrá consultarlos. |
 | **RN-08** | Integridad de datos | El sistema debe impedir que se registren relaciones inválidas entre zonas, rutas, recursos y asignaciones. Las operaciones deben respetar las relaciones, las restricciones y las referencias definidas en el modelo de datos. Deben precisarse las reglas de eliminación, modificación y tratamiento de registros relacionados. |
 
-> **Regla operativa importante:** el segundo recorrido se contempla para vehículos de 7 yardas cúbicas y para los otros vehículos cuando corresponda. Las condiciones exactas para permitirlo y las excepciones deben validarse con el equipo funcional.
+La matriz de fuentes, validadores y ejemplos está en [VIN-006 — Reglas de operación](../gestion-github/VIN-006-reglas-operacion.md). No añadas límites operativos que las fuentes no definan.
 
 Los estados permitidos, las excepciones y las condiciones exactas de cada regla deben especificarse en las historias de usuario y sus criterios de aceptación.
 
@@ -273,7 +273,7 @@ La siguiente tabla representa la planificación de referencia del alcance inicia
 | HU8 | Crear microrrutas | Sprint 2 |
 | HU9 | Asociar barrios a una microrruta | Sprint 2 |
 | HU10 | Asignar recursos a una microrruta | Sprint 2 |
-| HU11 | Gestionar segundo recorrido de vehículo de 7 yd³ | Sprint 2 |
+| HU11 | Gestionar segundo recorrido de vehículo de 7 yd³ (condiciones operativas pendientes) | Sprint 2, según HU suministrada |
 | HU12 | Trazabilidad de asignaciones | Sprint 2 |
 
 La distribución es una referencia y no implica que todas las historias estén aprobadas o completadas. Los criterios de aceptación, las dependencias y el alcance definitivo deberán mantenerse en la ubicación oficial acordada por el equipo.

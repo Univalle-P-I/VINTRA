@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { SwaggerModule } from '@nestjs/swagger';
 import { bootstrap } from './main';
 
 jest.mock('@nestjs/core', () => ({
@@ -7,20 +8,40 @@ jest.mock('@nestjs/core', () => ({
   },
 }));
 
-describe('bootstrap', () => {
-  const originalPort = process.env.PORT;
-
+describe('inicio de la aplicación', () => {
   const mockApp = {
     enableCors: jest.fn(),
+    setGlobalPrefix: jest.fn(),
     listen: jest.fn().mockResolvedValue(undefined),
   };
+  let swaggerSetup: jest.SpyInstance;
+  let originalCorsOrigin: string | undefined;
+  let originalPort: string | undefined;
 
   beforeEach(() => {
+    originalCorsOrigin = process.env.CORS_ORIGIN;
+    originalPort = process.env.PORT;
     jest.clearAllMocks();
     (NestFactory.create as jest.Mock).mockResolvedValue(mockApp);
+    jest
+      .spyOn(SwaggerModule, 'createDocument')
+      .mockReturnValue({
+        openapi: '3.0.0',
+        info: { title: 'API VINTRA', version: '0.0.1' },
+        paths: {},
+      });
+    swaggerSetup = jest
+      .spyOn(SwaggerModule, 'setup')
+      .mockImplementation(() => undefined);
   });
 
-  afterAll(() => {
+  afterEach(() => {
+    if (originalCorsOrigin === undefined) {
+      delete process.env.CORS_ORIGIN;
+    } else {
+      process.env.CORS_ORIGIN = originalCorsOrigin;
+    }
+
     if (originalPort === undefined) {
       delete process.env.PORT;
     } else {
@@ -28,19 +49,35 @@ describe('bootstrap', () => {
     }
   });
 
-  it('configures CORS and uses port 3002 by default', async () => {
+  it('configura el prefijo global, CORS y usa el puerto 3002 por defecto', async () => {
+    delete process.env.CORS_ORIGIN;
     delete process.env.PORT;
 
     await bootstrap();
 
     expect(NestFactory.create.mock.calls).toHaveLength(1);
+    expect(mockApp.setGlobalPrefix).toHaveBeenCalledWith('api/v1', {
+      exclude: [
+        { path: 'health', method: expect.any(Number) },
+        { path: 'health/db', method: expect.any(Number) },
+        { path: '/', method: expect.any(Number) },
+      ],
+    });
     expect(mockApp.enableCors).toHaveBeenCalledWith({
       origin: 'http://localhost:5173',
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+      exposedHeaders: ['X-Request-Id'],
     });
+    expect(swaggerSetup).toHaveBeenCalledWith(
+      'api/docs',
+      mockApp,
+      expect.any(Object),
+    );
     expect(mockApp.listen.mock.calls).toEqual([[3002]]);
   });
 
-  it('uses the PORT environment variable when defined', async () => {
+  it('usa la variable de entorno PORT cuando está definida', async () => {
+    process.env.CORS_ORIGIN = 'http://localhost:5173';
     process.env.PORT = '4000';
 
     await bootstrap();
@@ -48,7 +85,8 @@ describe('bootstrap', () => {
     expect(mockApp.listen.mock.calls).toEqual([[4000]]);
   });
 
-  it('rejects an invalid port before listening', async () => {
+  it('rechaza un puerto no válido antes de empezar a escuchar', async () => {
+    process.env.CORS_ORIGIN = 'http://localhost:5173';
     process.env.PORT = 'not-a-port';
 
     await expect(bootstrap()).rejects.toThrow(

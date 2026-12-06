@@ -32,3 +32,6 @@ Thumbs.db
 
 # Directorios locales de Git
 /.worktrees/
+
+# Reportes de pruebas generados por CI
+reports/
