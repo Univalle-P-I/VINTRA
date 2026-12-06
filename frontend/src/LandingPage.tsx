@@ -14,12 +14,16 @@ import "./landing-home.css"
 
 const YEAR = new Date().getFullYear()
 
-/** Fotos de la portada. Cambian solas; son decorativas, así que no llevan texto alternativo. */
+/**
+ * Fotos de la portada. Cambian solas; son decorativas, así que no llevan texto
+ * alternativo. La ruta parte de import.meta.env.BASE_URL para que carguen
+ * también cuando la app se construye con un VITE_BASE_PATH distinto de "/".
+ */
 const HERO_PHOTOS = [
-  { src: "/assets/landing/carrusel-ballena.jpg", position: "center 35%" },
-  { src: "/assets/landing/carrusel-centro.jpg", position: "center" },
-  { src: "/assets/landing/carrusel-letras.jpg", position: "center" },
-  { src: "/assets/landing/carrusel-costa.jpg", position: "center" },
+  { src: `${import.meta.env.BASE_URL}assets/landing/carrusel-ballena.jpg`, position: "center 35%" },
+  { src: `${import.meta.env.BASE_URL}assets/landing/carrusel-centro.jpg`, position: "center" },
+  { src: `${import.meta.env.BASE_URL}assets/landing/carrusel-letras.jpg`, position: "center" },
+  { src: `${import.meta.env.BASE_URL}assets/landing/carrusel-costa.jpg`, position: "center" },
 ]
 const HERO_INTERVAL_MS = 6000
 
