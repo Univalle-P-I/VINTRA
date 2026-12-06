@@ -1,9 +1,11 @@
 name: CD Staging to VPS
 
+# El despliegue automático lo hace Jenkins después de validar el commit (ver
+# docs/infraestructura/JENKINS.md, sección "Despliegue"). Este workflow queda
+# solo como respaldo manual: Actions → este workflow → Run workflow, con la
+# rama develop. No valida el código antes de desplegar.
 on:
-  push:
-    branches:
-      - develop
+  workflow_dispatch:
 
 jobs:
   deploy:
