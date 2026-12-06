@@ -7,10 +7,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   DataSource,
-  EntityManager,
   QueryFailedError,
   Repository,
 } from 'typeorm';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
 import { CreateScheduleDto } from './dto/create-schedule.dto';
 import { ListSchedulesQueryDto } from './dto/list-schedules-query.dto';
@@ -34,6 +34,7 @@ export class HorariosService {
     @InjectRepository(Schedule)
     private readonly scheduleRepository: Repository<Schedule>,
     private readonly dataSource: DataSource,
+    private readonly contextoAuditoria: ContextoAuditoriaService,
   ) {}
 
   async listar(query: ListSchedulesQueryDto = {}) {
@@ -112,7 +113,11 @@ export class HorariosService {
 
     try {
       return await this.dataSource.transaction(async (manager) => {
-        await this.setAuditContext(manager, actorId, requestIp);
+        await this.contextoAuditoria.setAuditContext(
+          manager,
+          actorId,
+          requestIp,
+        );
 
         await manager.query(
           'SELECT id FROM microroute WHERE id = $1 FOR UPDATE',
@@ -196,19 +201,6 @@ export class HorariosService {
             .map(Number)
         : value;
     return days.map(Number).sort((a, b) => a - b);
-  }
-
-  private async setAuditContext(
-    manager: EntityManager,
-    actorId: string,
-    requestIp: string,
-  ): Promise<void> {
-    await manager.query(`SELECT set_config('app.current_user_id', $1, true)`, [
-      actorId,
-    ]);
-    await manager.query(`SELECT set_config('app.request_ip', $1, true)`, [
-      requestIp ?? '',
-    ]);
   }
 
   private mapDatabaseError(error: unknown): void {
