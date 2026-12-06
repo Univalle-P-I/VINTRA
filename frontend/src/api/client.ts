@@ -39,6 +39,15 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * El backend responde `404 NOT_FOUND` a una ruta que aún no implementa. Las
+ * pantallas usan esto para mostrar "servicio pendiente" en lugar de un error;
+ * cuando el backend publique la operación, la pantalla funciona sin cambios.
+ */
+export function isPendingService(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404 && error.code === "NOT_FOUND"
+}
+
 export type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   body?: unknown

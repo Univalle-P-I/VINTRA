@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { act, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 import LandingPage from "./LandingPage"
@@ -21,13 +21,68 @@ describe("LandingPage", () => {
     expect(screen.queryByRole("img")).not.toBeInTheDocument()
   })
 
-  it("tiene la animación de la portada y el mapa de Buenaventura como cosas separadas", async () => {
+  it("tiene el carrusel de fotos en la portada y el mapa de Buenaventura en su sección", async () => {
     const { container } = render(<LandingPage onLogin={vi.fn()} />)
 
-    expect(container.querySelector(".home-hero .hero-routes")).not.toBeNull()
+    expect(container.querySelectorAll(".home-hero .home-hero-slide")).toHaveLength(4)
     expect(screen.getByRole("heading", { name: /Las rutas, sobre Buenaventura/ })).toBeInTheDocument()
     expect(await screen.findByText("Mapa de prueba")).toBeInTheDocument()
-    expect(container.querySelector("#mapa .hero-routes")).toBeNull()
+    expect(container.querySelector("#mapa .home-hero-slide")).toBeNull()
+  })
+
+  // Con "reducir movimiento" las fotos también cambian cada 6 s con el mismo
+  // fundido de 1,8 s, pero sin zoom: lo quitan las reglas de
+  // prefers-reduced-motion de landing-home.css.
+  it.each([
+    { caso: "con movimiento normal", reducido: false },
+    { caso: "con «reducir movimiento» activado", reducido: true },
+  ])("cambia sola la foto de la portada cada 6 s $caso, sin botones para controlarla", ({ reducido }) => {
+    vi.useFakeTimers()
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: reducido && query.includes("prefers-reduced-motion: reduce"),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    try {
+      const { container } = render(<LandingPage onLogin={vi.fn()} />)
+      const activa = () =>
+        Array.from(container.querySelectorAll(".home-hero-slide")).findIndex(
+          (slide) => slide.getAttribute("data-active") === "true",
+        )
+
+      expect(activa()).toBe(0)
+      act(() => vi.advanceTimersByTime(5999))
+      expect(activa()).toBe(0)
+      act(() => vi.advanceTimersByTime(1))
+      expect(activa()).toBe(1)
+      // Recorre las fotos restantes y vuelve a la primera.
+      for (const siguiente of [2, 3, 0]) {
+        act(() => vi.advanceTimersByTime(6000))
+        expect(activa()).toBe(siguiente)
+      }
+      expect(container.querySelector(".home-hero button")).toHaveTextContent("Iniciar sesión")
+      expect(container.querySelector(".home-hero-slides")).toHaveAttribute("aria-hidden", "true")
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("arma la ruta de las fotos con la base de Vite", () => {
+    const { container } = render(<LandingPage onLogin={vi.fn()} />)
+    const primera = container.querySelector<HTMLElement>(".home-hero-slide")
+
+    expect(primera?.style.backgroundImage).toContain(
+      `${import.meta.env.BASE_URL}assets/landing/carrusel-ballena.jpg`,
+    )
+  })
+
+  it("no muestra la etiqueta de proyecto piloto", () => {
+    render(<LandingPage onLogin={vi.fn()} />)
+
+    expect(screen.queryByText(/Proyecto piloto/)).not.toBeInTheDocument()
+    expect(screen.getByText("Buenaventura, Valle del Cauca")).toBeInTheDocument()
   })
 
   it("no ofrece controles para mover los camiones a mano", () => {
