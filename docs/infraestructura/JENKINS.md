@@ -192,6 +192,27 @@ Un push a `develop` o `main` (normalmente la fusión de un PR) despliega en stag
 4. Subir otro commit vacío a la rama: el mismo job `PR-<número>` debe ejecutar un build nuevo.
 5. Cerrar el PR sin fusionar y borrar la rama. Registrar en el Issue el número del PR, los builds y las capturas de **Recent Deliveries**.
 
+## Operación diaria
+
+### Revisar una ejecución
+
+1. En la carpeta `VINTRA`, abrir el job de `develop`, `main` o `PR-<número>` que corresponda al evento.
+2. Confirmar la causa del build, la rama, el commit completo y, para PR, el destino. Deben coincidir con el evento de GitHub.
+3. Revisar las etapas en orden y abrir **Console Output** si una etapa falla. Consultar **Test Result** para unitarias y e2e.
+4. En builds de PR, **Despliegue** debe aparecer omitido. En builds de `develop` o `main`, esa etapa solo corre después de todas las validaciones y apunta a staging o producción según la tabla de [Despliegue](#despliegue).
+
+### Atender un fallo
+
+- Identificar la primera etapa roja y guardar el fragmento de log necesario para diagnosticarlo. Antes de compartirlo, eliminar valores de credenciales, variables sensibles y cualquier dato de entorno que no sea necesario.
+- Si fallan lint, pruebas o build, corregir el código en la rama del PR y subir el cambio. El evento de sincronización debe iniciar otro build del mismo job.
+- Si el webhook no inicia el job, revisar **Settings → Webhooks → Recent Deliveries** en GitHub y confirmar respuesta HTTP 2xx; después, un administrador puede ejecutar **Scan Multibranch Pipeline Now** en Jenkins.
+- Si fallan Docker, BuildKit, la red de PostGIS o el espacio en disco, corregir primero la causa del agente y construir de nuevo el commit vigente. No usar un build antiguo para desplegar: el script de la VPS omite commits que ya no son la punta de la rama.
+- Los workflows manuales de despliegue de GitHub Actions son un respaldo sin validación de código; no sustituyen la aprobación de CI ni son parte de esta prueba.
+
+### Recuperación y mantenimiento
+
+Jenkins conserva hasta 20 builds por job y cancela la ejecución al alcanzar el límite de 60 minutos. Tras un reinicio, el servicio debe volver a cargar los jobs desde el volumen `jenkins-data`. Si Jenkins no responde, un administrador revisa el estado y los logs del contenedor antes de reiniciar; no borrar el volumen ni la caché de Docker como primer paso. Para recuperar una versión de VINTRA, seguir el procedimiento de reversión de la sección [Despliegue](#despliegue).
+
 ## Despliegue
 
 Jenkins despliega `develop` en staging y `main` en producción, y solo cuando el build pasó completo: un commit con pruebas o compilación en rojo nunca llega a la VPS. Los builds de PR no despliegan.
