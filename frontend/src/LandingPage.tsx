@@ -186,10 +186,9 @@ function ProfileTabs() {
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const index = profiles.findIndex((p) => p.role === active)
-    let next = index
-    if (event.key === "ArrowRight") next = (index + 1) % profiles.length
-    else if (event.key === "ArrowLeft") next = (index - 1 + profiles.length) % profiles.length
-    else return
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return
+    const direction = event.key === "ArrowRight" ? 1 : -1
+    const next = (index + direction + profiles.length) % profiles.length
     event.preventDefault()
     setActive(profiles[next].role)
     document.getElementById(`tab-${profiles[next].role}`)?.focus()
