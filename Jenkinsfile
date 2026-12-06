@@ -6,10 +6,14 @@
 // PostgreSQL instalados a mano en Jenkins: solo necesita acceso a Docker
 // (ver docs/infraestructura/JENKINS.md, sección "Pipeline de CI").
 //
-// Al final construye las imágenes Docker de database, backend y frontend con
+// Después construye las imágenes Docker de database, backend y frontend con
 // sus Dockerfile, etiquetadas con el SHA del commit. No las publica en ningún
-// registry ni despliega: solo comprueba que se pueden construir (ver
-// "Imágenes Docker" en docs/infraestructura/JENKINS.md).
+// registry: solo comprueba que se pueden construir (ver "Imágenes Docker" en
+// docs/infraestructura/JENKINS.md).
+//
+// Si todo pasó y el build es de develop o main, despliega ese commit en staging
+// o producción por SSH (ver "Despliegue" en docs/infraestructura/JENKINS.md).
+// Los builds de Pull Requests nunca despliegan.
 //
 // Las etapas se ejecutan en orden. Si un comando termina con error, la etapa
 // queda en rojo, las siguientes se omiten y el log final indica cuál falló.
@@ -23,7 +27,8 @@ pipeline {
     // La VPS tiene 1 vCPU: no correr dos builds de la misma rama a la vez.
     disableConcurrentBuilds()
     timestamps()
-    timeout(time: 45, unit: 'MINUTES')
+    // Incluye el despliegue, que reconstruye los contenedores del entorno.
+    timeout(time: 60, unit: 'MINUTES')
     buildDiscarder(logRotator(numToKeepStr: '20'))
   }
 
@@ -62,6 +67,12 @@ pipeline {
     // cada entorno del VPS compila su frontend con su propio VITE_API_URL.
     CI_VITE_API_URL = 'http://localhost:3002'
     CI_VITE_BASE_PATH = '/'
+
+    // Despliegue: Jenkins corre en un contenedor de la misma VPS y llega al
+    // host por la puerta de enlace de la red bridge de Docker. La clave de la
+    // credencial solo puede ejecutar /usr/local/bin/vintra-desplegar.
+    DEPLOY_HOST = '172.17.0.1'
+    DEPLOY_CREDENTIALS_ID = 'vintra-vps-deploy'
   }
 
   stages {
@@ -202,6 +213,17 @@ pipeline {
         }
       }
     }
+
+    // Solo llega aquí si todas las etapas anteriores pasaron.
+    stage('Despliegue') {
+      when {
+        beforeAgent true
+        anyOf { branch 'develop'; branch 'main' }
+      }
+      steps {
+        script { desplegar(env.BRANCH_NAME == 'main' ? 'produccion' : 'staging') }
+      }
+    }
   }
 
   post {
@@ -217,7 +239,8 @@ pipeline {
       echo "CI de VINTRA falló en la etapa: ${env.ETAPA_FALLIDA ?: 'no identificada (revisa la vista de etapas)'}."
     }
     cleanup {
-      // Las imágenes no se publican ni se despliegan: se borran para no llenar
+      // Las imágenes de CI no se publican ni se despliegan (el despliegue las
+      // construye con Docker Compose en la VPS): se borran para no llenar
       // el disco de la VPS. Las capas base quedan en caché para el siguiente build.
       script {
         if (env.IMAGENES_CONSTRUIDAS) {
@@ -300,6 +323,30 @@ void construirImagen(String servicio, Map<String, String> buildArgs) {
         ${servicio}
     """
     sh "docker image inspect --format 'Imagen ${imagen}: {{.Id}}' ${imagen}"
+  }
+}
+
+// Pide a la VPS que despliegue el commit del build en el entorno indicado. La
+// clave SSH se enlaza solo dentro de este bloque y nunca se imprime. Del lado
+// de la VPS, el comando forzado de la clave valida el entorno y el commit, y
+// solo despliega si sigue siendo la punta de la rama. Si los contenedores no
+// arrancan, devuelve error y el build queda en rojo.
+void desplegar(String entorno) {
+  registrarFallo {
+    if (!env.GIT_COMMIT) {
+      error 'No se conoce el commit del build; no se puede desplegar.'
+    }
+    echo "Despliegue de ${env.GIT_COMMIT} en ${entorno}."
+    withCredentials([sshUserPrivateKey(credentialsId: env.DEPLOY_CREDENTIALS_ID,
+        keyFileVariable: 'DEPLOY_KEY', usernameVariable: 'DEPLOY_USER')]) {
+      withEnv(["DEPLOY_ENTORNO=${entorno}"]) {
+        sh '''
+          ssh -i "$DEPLOY_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 "$DEPLOY_USER@$DEPLOY_HOST" \
+            "desplegar $DEPLOY_ENTORNO $GIT_COMMIT"
+        '''
+      }
+    }
   }
 }
 
