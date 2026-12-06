@@ -69,6 +69,15 @@ describe("LandingPage", () => {
     }
   })
 
+  it("arma la ruta de las fotos con la base de Vite", () => {
+    const { container } = render(<LandingPage onLogin={vi.fn()} />)
+    const primera = container.querySelector<HTMLElement>(".home-hero-slide")
+
+    expect(primera?.style.backgroundImage).toContain(
+      `${import.meta.env.BASE_URL}assets/landing/carrusel-ballena.jpg`,
+    )
+  })
+
   it("no muestra la etiqueta de proyecto piloto", () => {
     render(<LandingPage onLogin={vi.fn()} />)
 
