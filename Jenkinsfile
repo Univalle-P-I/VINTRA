@@ -76,6 +76,12 @@ pipeline {
               error "El workspace está en ${head}, pero el build corresponde a ${env.GIT_COMMIT}."
             }
             sh 'git log -1 --format="Commit: %H%nAutor: %an%nMensaje: %s"'
+            // Qué disparó el build: rama o Pull Request (Multibranch define
+            // CHANGE_ID, CHANGE_BRANCH y CHANGE_TARGET solo en los PR).
+            echo "Rama: ${env.BRANCH_NAME ?: env.GIT_BRANCH ?: 'desconocida'}"
+            if (env.CHANGE_ID) {
+              echo "Pull Request: #${env.CHANGE_ID} (${env.CHANGE_BRANCH} -> ${env.CHANGE_TARGET})"
+            }
             currentBuild.description = "${env.BRANCH_NAME ?: env.GIT_BRANCH ?: ''} @ ${head.substring(0, 7)}".trim()
             // Falla aquí, con un mensaje claro, si Jenkins no puede usar Docker.
             sh 'docker version --format "Docker {{.Server.Version}}"'
@@ -199,6 +205,10 @@ pipeline {
   }
 
   post {
+    always {
+      // Resumen final para el historial del job: rama, commit y resultado.
+      echo "Resumen: rama ${env.BRANCH_NAME ?: 'desconocida'}, commit ${env.GIT_COMMIT ?: 'desconocido'}, resultado ${currentBuild.currentResult}."
+    }
     success {
       echo "CI de VINTRA aprobado para ${env.GIT_COMMIT ?: 'el commit actual'}."
       echo "Imágenes construidas: ${env.IMAGENES_CONSTRUIDAS ?: 'ninguna'}"
