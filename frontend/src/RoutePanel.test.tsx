@@ -2,9 +2,8 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import RoutePanel from "./RoutePanel"
-import { DataProvider } from "./store"
 import { ApiError } from "./api/client"
-import { routesApi } from "./api/resources"
+import { routesApi, schedulesApi } from "./api/resources"
 import type { MultiLineString } from "./geometry"
 
 vi.mock("./api/resources", () => ({
@@ -15,9 +14,8 @@ vi.mock("./api/resources", () => ({
     createMicroroute: vi.fn(),
     listNeighborhoods: vi.fn(),
     listMicrorouteNeighborhoods: vi.fn(),
-    listSchedules: vi.fn(),
-    createSchedule: vi.fn(),
   },
+  schedulesApi: { listSchedules: vi.fn(), createSchedule: vi.fn() },
 }))
 // El mapa (Leaflet) tiene sus propias pruebas; aquí solo importa qué datos recibe.
 vi.mock("./MapView", () => ({
@@ -30,7 +28,7 @@ const api = vi.mocked(routesApi)
 const LINE: MultiLineString = { type: "MultiLineString", coordinates: [[[-77.03, 3.88], [-77.02, 3.89]]] }
 const MACRO = { id: "ma-1", code: "MAC-01", name: "Zona Centro", geom: LINE, isActive: true }
 const MICRO = { id: "mi-1", macrorouteId: "ma-1", code: "MIC-01", name: "Cascajal mañana", geom: LINE, isActive: true }
-const renderPanel = (canManage = true) => render(<DataProvider><RoutePanel canManage={canManage} /></DataProvider>)
+const renderPanel = (canManage = true) => render(<RoutePanel canManage={canManage} />)
 
 describe("RoutePanel conectado a la API", () => {
   beforeEach(() => {
@@ -38,8 +36,8 @@ describe("RoutePanel conectado a la API", () => {
     api.listMacroroutes.mockResolvedValue([MACRO])
     api.listMicroroutes.mockResolvedValue([MICRO])
     api.listNeighborhoods.mockResolvedValue([])
-    api.listSchedules.mockResolvedValue([])
-    api.createSchedule.mockResolvedValue({ id: "schedule-1", name: "Horario", microrouteId: MICRO.id, startTime: "06:00:00", endTime: "10:00:00", daysOfWeek: [1], isActive: true })
+    vi.mocked(schedulesApi.listSchedules).mockResolvedValue([])
+    vi.mocked(schedulesApi.createSchedule).mockResolvedValue({ id: "schedule-1", name: "Horario", microrouteId: MICRO.id, startTime: "06:00:00", endTime: "10:00:00", daysOfWeek: [1], isActive: true })
   })
 
   it("lista macro y microrrutas y dibuja sus trazados en el mapa", async () => {
@@ -120,6 +118,48 @@ describe("RoutePanel conectado a la API", () => {
     expect(api.listMicrorouteNeighborhoods).toHaveBeenCalledWith("mi-1")
   })
 
+  it("mientras /schedules no exista, lo indica y bloquea programar horarios", async () => {
+    vi.mocked(schedulesApi.listSchedules).mockRejectedValue(new ApiError(404, "NOT_FOUND"))
+    renderPanel()
+
+    expect(await screen.findByText("Los horarios aún no están disponibles")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Programar horario" })).toBeDisabled()
+  })
+
+  it("programa un horario con el cuerpo de CreateSchedule cuando el servicio existe", async () => {
+    vi.mocked(schedulesApi.listSchedules).mockResolvedValue([])
+    vi.mocked(schedulesApi.createSchedule).mockResolvedValue({ id: "s-1", name: "Turno mañana", microrouteId: "mi-1", startTime: "06:00", endTime: "10:00", daysOfWeek: [1, 3], isActive: true })
+    const user = userEvent.setup()
+    renderPanel()
+    await screen.findByText("Zona Centro")
+    await screen.findByText("No hay horarios para mostrar")
+
+    await user.click(screen.getByRole("button", { name: "Programar horario" }))
+    const dialog = screen.getByRole("dialog")
+    await user.type(within(dialog).getByLabelText("Nombre del horario"), "Turno mañana")
+    await user.click(within(dialog).getByLabelText("Mié"))
+    await user.click(within(dialog).getByLabelText("Lun"))
+    await user.click(within(dialog).getByRole("button", { name: "Guardar horario" }))
+
+    expect(schedulesApi.createSchedule).toHaveBeenCalledWith({ name: "Turno mañana", microrouteId: "mi-1", startTime: "06:00", endTime: "10:00", daysOfWeek: [1, 3] })
+    expect(await screen.findByRole("status")).toHaveTextContent("Horario Turno mañana guardado.")
+  })
+
+  it("valida el nombre corto del horario (máximo 20 caracteres)", async () => {
+    vi.mocked(schedulesApi.listSchedules).mockResolvedValue([])
+    const user = userEvent.setup()
+    renderPanel()
+    await screen.findByText("No hay horarios para mostrar")
+
+    await user.click(screen.getByRole("button", { name: "Programar horario" }))
+    const dialog = screen.getByRole("dialog")
+    await user.type(within(dialog).getByLabelText("Nombre del horario"), "Recolección de la mañana")
+    await user.click(within(dialog).getByRole("button", { name: "Guardar horario" }))
+
+    expect(within(dialog).getByText("El nombre admite máximo 20 caracteres.")).toBeInTheDocument()
+    expect(within(dialog).getByText("Selecciona al menos un día.")).toBeInTheDocument()
+    expect(schedulesApi.createSchedule).not.toHaveBeenCalled()
+  })
 
   it("solo consulta sin permisos de administración", async () => {
     renderPanel(false)
