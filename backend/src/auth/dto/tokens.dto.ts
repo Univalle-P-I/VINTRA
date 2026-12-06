@@ -1,5 +1,4 @@
-import { IsEmail, IsString, IsNotEmpty } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { IsString, IsNotEmpty } from 'class-validator';
 
 export class TokensDto {
   @IsString()

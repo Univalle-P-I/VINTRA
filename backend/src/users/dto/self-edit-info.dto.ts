@@ -1,9 +1,4 @@
-import { Transform } from 'class-transformer';
-import {
-  IsEmail,
-  IsString,
-  MaxLength,
-} from 'class-validator'
+import { IsEmail, MaxLength } from 'class-validator'
 
 export class selfEditInfo{
 

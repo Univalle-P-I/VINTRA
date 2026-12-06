@@ -60,11 +60,13 @@ El diccionario remitido por BD propone `vehicle_position` ligado a una asignaci�
 
 1. El controlador valida el contrato HTTP; DTOs validan forma, tipos y campos admitidos.
 2. La capa de aplicación verifica identidad/permisos y carga los recursos necesarios por interfaces de repositorio.
-3. El servicio de dominio aplica reglas aprobadas: disponibilidad, compatibilidad, conflictos de horario/estado y demás límites confirmados.
-4. Un único límite transaccional guarda la asignación y su auditoría. Las restricciones únicas/índices de la base complementan las comprobaciones para evitar carreras concurrentes.
+3. El servicio aplica las reglas aprobadas de disponibilidad, estado y conflictos de horario. La selección de conductor, vehículo y microrruta es manual; la API no certifica compatibilidad entre ellos.
+4. Una transacción guarda la asignación y su auditoría. Antes de revisar conflictos, el servicio bloquea el vehículo, el conductor, la cuadrilla y sus integrantes activos, la programación, el horario y la microrruta; después vuelve a cargar los recursos y valida bajo esos bloqueos.
+   Las escrituras de disponibilidad bloquean al conductor o integrante correspondiente. La migración 040 agrega un índice único parcial para la misma programación y hora inicial en asignaciones activas `SCHEDULED`/`IN_PROGRESS`;
+   ese índice no reemplaza los bloqueos ni representa por sí solo todos los solapamientos de intervalos.
 5. La API devuelve el recurso creado o un error de dominio estable. No devuelve SQL, stack traces ni secretos.
 
-Reglas de capacidad, segundo viaje, jornada, duración y estados se mantienen pendientes hasta que sean verificadas (#58, #83, #93); no deben aparecer como constantes arbitrarias.
+HU11/#83 queda diferida fuera del MVP actual por falta de fuente aprobada. Las reglas de capacidad, jornada, duración y estados no deben codificarse como constantes arbitrarias; reconsiderar HU11 cuando Producto/Operaciones adjunte una decisión verificable.
 
 ## Configuración, errores y trazabilidad
 
