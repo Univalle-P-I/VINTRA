@@ -2,7 +2,6 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import RoutePanel from "./RoutePanel"
-import { DataProvider } from "./store"
 import { ApiError } from "./api/client"
 import { routesApi, schedulesApi } from "./api/resources"
 import type { MultiLineString } from "./geometry"
@@ -29,7 +28,7 @@ const api = vi.mocked(routesApi)
 const LINE: MultiLineString = { type: "MultiLineString", coordinates: [[[-77.03, 3.88], [-77.02, 3.89]]] }
 const MACRO = { id: "ma-1", code: "MAC-01", name: "Zona Centro", geom: LINE, isActive: true }
 const MICRO = { id: "mi-1", macrorouteId: "ma-1", code: "MIC-01", name: "Cascajal mañana", geom: LINE, isActive: true }
-const renderPanel = (canManage = true) => render(<DataProvider><RoutePanel canManage={canManage} /></DataProvider>)
+const renderPanel = (canManage = true) => render(<RoutePanel canManage={canManage} />)
 
 describe("RoutePanel conectado a la API", () => {
   beforeEach(() => {
