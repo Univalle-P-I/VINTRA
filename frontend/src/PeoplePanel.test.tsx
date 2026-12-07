@@ -101,12 +101,17 @@ describe("PeoplePanel conectado a la API", () => {
     expect(screen.getByText("Jostein Gaarder")).toBeInTheDocument()
   })
 
-  it("indica que la gestión de cuentas espera el backend y oculta acciones sin permisos", async () => {
-    render(<PeoplePanel canManage={false} />)
+  it("indica que las cuentas esperan el backend y oculta acciones cuando no hay permisos", async () => {
+    const { unmount } = render(<PeoplePanel />)
 
     expect(await screen.findByText("La gestión de cuentas aún no está disponible")).toBeInTheDocument()
     expect(screen.getByText("GET /users")).toBeInTheDocument()
+    expect(screen.getByText("POST /users")).toBeInTheDocument()
+
+    unmount()
+    render(<PeoplePanel canManage={false} />)
     expect(screen.queryByRole("button", { name: "Crear cuadrilla" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Cambiar cuadrilla" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Cuentas de usuario" })).not.toBeInTheDocument()
   })
 })

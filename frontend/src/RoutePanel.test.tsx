@@ -19,8 +19,17 @@ vi.mock("./api/resources", () => ({
 }))
 // El mapa (Leaflet) tiene sus propias pruebas; aquí solo importa qué datos recibe.
 vi.mock("./MapView", () => ({
-  default: ({ data }: { data?: { macroroutes: { features: unknown[] }; microroutes: { features: unknown[] } } }) => (
-    <div data-testid="map">{data ? `${data.macroroutes.features.length} macro · ${data.microroutes.features.length} micro` : "sin datos"}</div>
+  default: ({ data, onMapPoint }: {
+    data?: { macroroutes: { features: unknown[] }; microroutes: { features: unknown[] } }
+    onMapPoint?: (point: [number, number]) => void
+  }) => (
+    <>
+      <div data-testid="map">{data ? `${data.macroroutes.features.length} macro · ${data.microroutes.features.length} micro` : "sin datos"}</div>
+      {onMapPoint && <>
+        <button type="button" onClick={() => onMapPoint([3.88, -77.03])}>Añadir punto 1</button>
+        <button type="button" onClick={() => onMapPoint([3.89, -77.02])}>Añadir punto 2</button>
+      </>}
+    </>
   ),
 }))
 
@@ -49,7 +58,7 @@ describe("RoutePanel conectado a la API", () => {
     expect(screen.getByTestId("map")).toHaveTextContent("1 macro · 1 micro")
   })
 
-  it("crea una macrorruta con código, nombre y trazado GeoJSON", async () => {
+  it("crea una macrorruta con código, nombre y trazado dibujado en el mapa", async () => {
     api.createMacroroute.mockResolvedValue(MACRO)
     const user = userEvent.setup()
     renderPanel()
@@ -59,14 +68,14 @@ describe("RoutePanel conectado a la API", () => {
     const dialog = screen.getByRole("dialog")
     await user.type(within(dialog).getByLabelText("Código"), "MAC-02")
     await user.type(within(dialog).getByLabelText("Nombre"), "Zona Norte")
-    await user.click(within(dialog).getByLabelText("Trazado (GeoJSON)"))
-    await user.paste('{"type":"LineString","coordinates":[[-77.03,3.88],[-77.02,3.89]]}')
+    await user.click(within(dialog).getByRole("button", { name: "Añadir punto 1" }))
+    await user.click(within(dialog).getByRole("button", { name: "Añadir punto 2" }))
     await user.click(within(dialog).getByRole("button", { name: "Crear macrorruta" }))
 
     expect(api.createMacroroute).toHaveBeenCalledWith({ code: "MAC-02", name: "Zona Norte", geom: LINE })
   })
 
-  it("explica por qué el trazado no es válido y no envía nada", async () => {
+  it("exige dibujar al menos dos puntos y no envía un trazado incompleto", async () => {
     const user = userEvent.setup()
     renderPanel()
     await screen.findByText("Zona Centro")
@@ -75,11 +84,10 @@ describe("RoutePanel conectado a la API", () => {
     const dialog = screen.getByRole("dialog")
     await user.type(within(dialog).getByLabelText("Código"), "MAC-02")
     await user.type(within(dialog).getByLabelText("Nombre"), "Zona Norte")
-    await user.click(within(dialog).getByLabelText("Trazado (GeoJSON)"))
-    await user.paste('{"type":"Polygon","coordinates":[]}')
+    await user.click(within(dialog).getByRole("button", { name: "Añadir punto 1" }))
     await user.click(within(dialog).getByRole("button", { name: "Crear macrorruta" }))
 
-    expect(within(dialog).getByText(/debe contener líneas/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/al menos en dos puntos del mapa/)).toBeInTheDocument()
     expect(api.createMacroroute).not.toHaveBeenCalled()
   })
 
@@ -93,8 +101,8 @@ describe("RoutePanel conectado a la API", () => {
     const dialog = screen.getByRole("dialog")
     await user.type(within(dialog).getByLabelText("Código"), "MIC-01")
     await user.type(within(dialog).getByLabelText("Nombre"), "Otra")
-    await user.click(within(dialog).getByLabelText("Trazado (GeoJSON)"))
-    await user.paste(JSON.stringify(LINE))
+    await user.click(within(dialog).getByRole("button", { name: "Añadir punto 1" }))
+    await user.click(within(dialog).getByRole("button", { name: "Añadir punto 2" }))
     await user.click(within(dialog).getByRole("button", { name: "Crear microrruta" }))
 
     expect(api.createMicroroute).toHaveBeenCalledWith({ macrorouteId: "ma-1", code: "MIC-01", name: "Otra", geom: LINE })

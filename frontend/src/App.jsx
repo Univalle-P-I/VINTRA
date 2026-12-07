@@ -8,7 +8,6 @@ import RoutePanel from './RoutePanel'
 import OperationsPanel from './OperationsPanel'
 import OverviewPanel from './OverviewPanel'
 import { MapPage, DriverPanel } from './RolePanels'
-import { DataProvider } from './store'
 import { CAN_MANAGE, homeFor, navFor } from './navigation'
 import { onSessionExpired } from './api/client'
 import { fetchCurrentUser, logout, uiRoleFor } from './auth/auth-api'
@@ -100,7 +99,6 @@ function App() {
   const can = (k) => CAN_MANAGE[k].includes(role)
 
   return stage(
-    <DataProvider>
       <AppShell role={role} screen={allowed} onNavigate={navigate} onLogout={handleLogout} onHome={goToHome}>
         {allowed === 'overview' && <OverviewPanel role={role} onNavigate={navigate} />}
         {allowed === 'fleet' && <FleetPanel canManage={can('fleet')} canChangeStatus={can('fleetStatus')} />}
@@ -110,7 +108,6 @@ function App() {
         {allowed === 'map' && <MapPage />}
         {allowed === 'myroute' && <DriverPanel />}
       </AppShell>
-    </DataProvider>
   )
 }
 

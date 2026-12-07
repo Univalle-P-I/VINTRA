@@ -11,7 +11,7 @@ vi.mock("./api/resources", () => ({
   ASSIGNMENTS_PAGE_LIMIT: 100,
   operationsApi: { listAssignments: vi.fn(), getMapData: vi.fn() },
   schedulesApi: { listSchedules: vi.fn(), createSchedule: vi.fn() },
-  peopleApi: { listCrews: vi.fn() },
+  peopleApi: { listCrews: vi.fn(), listDrivers: vi.fn() },
   fleetApi: { listVehicles: vi.fn() },
   routesApi: { listMacroroutes: vi.fn(), listMicroroutes: vi.fn(), listNeighborhoods: vi.fn() },
 }))
@@ -32,6 +32,7 @@ describe("OperationsPanel según el contrato", () => {
     vi.clearAllMocks()
     vi.mocked(operationsApi.getMapData).mockRejectedValue(NOT_FOUND)
     vi.mocked(peopleApi.listCrews).mockResolvedValue([{ id: "c-1", name: "Cuadrilla del Cascajal", isActive: true, createdAt: "", updatedAt: "" }])
+    vi.mocked(peopleApi.listDrivers).mockResolvedValue([])
     vi.mocked(fleetApi.listVehicles).mockResolvedValue([])
     vi.mocked(routesApi.listMacroroutes).mockResolvedValue([])
     vi.mocked(routesApi.listMicroroutes).mockResolvedValue([])
