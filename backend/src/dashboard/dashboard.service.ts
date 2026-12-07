@@ -89,6 +89,10 @@ export class DashboardService {
           AND first_assignment.scheduled_end_at > second_assignment.scheduled_start_at
          INNER JOIN driver AS first_driver ON first_driver.id = first_assignment.driver_id
          INNER JOIN driver AS second_driver ON second_driver.id = second_assignment.driver_id
+         INNER JOIN microroute_schedule AS first_link
+           ON first_link.id = first_assignment.microroute_schedule_id
+         INNER JOIN microroute_schedule AS second_link
+           ON second_link.id = second_assignment.microroute_schedule_id
          WHERE first_assignment.is_active = true
            AND second_assignment.is_active = true
            AND first_assignment.assignment_status IN ('SCHEDULED', 'IN_PROGRESS')
@@ -101,6 +105,7 @@ export class DashboardService {
              first_assignment.vehicle_id = second_assignment.vehicle_id
              OR first_assignment.driver_id = second_assignment.driver_id
              OR (first_driver.crew_id IS NOT NULL AND first_driver.crew_id = second_driver.crew_id)
+             OR first_link.microroute_id = second_link.microroute_id
            )
        )
        SELECT COUNT(DISTINCT assignment_id)::int AS count

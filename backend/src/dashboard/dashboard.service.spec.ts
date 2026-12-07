@@ -33,6 +33,9 @@ describe('DashboardService', () => {
       new Date('2026-12-07T00:00:00-05:00'),
     ]);
     expect(query.mock.calls[4][0]).toContain('COUNT(DISTINCT assignment_id)');
+    expect(query.mock.calls[4][0]).toContain(
+      'first_link.microroute_id = second_link.microroute_id',
+    );
   });
 
   it('defaults to today in Bogota and rejects invalid calendar dates', async () => {
