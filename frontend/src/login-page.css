@@ -139,7 +139,9 @@
 .login-toggle { align-items: center; background: transparent; border: 0; border-radius: 10px; color: var(--l-ink-2); cursor: pointer; display: inline-flex; height: 44px; justify-content: center; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 44px; }
 .login-toggle svg { height: 22px; width: 22px; }
 .login-toggle:hover { background: #e4f1ea; color: var(--l-brand); }
-.login-forgot { color: var(--l-ink-2); font-size: 0.875rem; justify-self: end; text-align: right; }
+.login-forgot { background: transparent; border: 0; color: var(--l-ink-2); cursor: pointer; font: inherit; font-size: 0.875rem; justify-self: end; padding: 0; text-align: right; text-decoration: underline; text-underline-offset: 2px; }
+.login-forgot:hover { color: var(--l-brand); }
+.login-page--recovery { grid-template-columns: minmax(0, 1fr); }
 
 .login-message { animation: l-fade 200ms var(--l-ease) both; background: #fbe5e3; border-radius: 12px; color: #8c1f23; font-size: 0.9375rem; padding: 12px 14px; }
 

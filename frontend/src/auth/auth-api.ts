@@ -32,6 +32,24 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   return session.user
 }
 
+/** Solicita por correo un enlace de restablecimiento, sin exponer si la cuenta existe. */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await apiRequest<void>("/auth/password-reset-requests", {
+    method: "POST",
+    body: { email: email.trim().toLowerCase() },
+    auth: false,
+  })
+}
+
+/** Establece una contraseña con el token de un solo uso recibido por correo. */
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  await apiRequest<void>("/auth/password-resets", {
+    method: "POST",
+    body: { token, newPassword },
+    auth: false,
+  })
+}
+
 /** Recupera la cuenta de una sesión guardada (por ejemplo, al recargar la página). */
 export async function fetchCurrentUser(): Promise<AuthUser | null> {
   if (!readTokens()) return null

@@ -19,7 +19,10 @@ const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function App() {
-  const [screen, setScreen] = useState('landing') // landing | login | app
+  const [passwordResetLink] = useState(() =>
+    new URLSearchParams(window.location.hash.slice(1)).has('resetToken')
+  )
+  const [screen, setScreen] = useState(() => passwordResetLink ? 'login' : 'landing') // landing | login | app
   const [leaving, setLeaving] = useState(false)
   const timer = useRef(null)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -64,6 +67,7 @@ function App() {
 
   // Si hay una sesión guardada (por ejemplo, tras recargar la página), se recupera.
   useEffect(() => {
+    if (passwordResetLink) return
     let active = true
     fetchCurrentUser()
       .then((user) => {
@@ -74,7 +78,7 @@ function App() {
         // Sin sesión válida: se queda en la página pública.
       })
     return () => { active = false }
-  }, [])
+  }, [passwordResetLink])
 
   // Cuando la sesión ya no se puede renovar, se vuelve al login con un aviso.
   useEffect(() => {

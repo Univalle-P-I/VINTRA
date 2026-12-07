@@ -45,6 +45,7 @@ describe('App connection smoke test', () => {
 
   afterEach(() => {
     cleanup()
+    window.history.replaceState(null, '', '/')
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
   })
@@ -124,6 +125,16 @@ describe('App connection smoke test', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: /Buenaventura/ })
     ).toBeInTheDocument()
+  })
+
+  it('opens password setup directly from the emailed reset token', async () => {
+    axios.get.mockReturnValue(new Promise(() => {}))
+    window.history.replaceState(null, '', '/#resetToken=first-use-token')
+
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Establece tu contraseña' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: /Buenaventura/ })).not.toBeInTheDocument()
   })
 
   it('opens fleet from the module navigation after login', async () => {
