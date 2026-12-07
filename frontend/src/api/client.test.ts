@@ -130,7 +130,7 @@ describe('cliente de la API', () => {
       saveTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' })
       fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
 
-      await logout()
+      await expect(logout()).rejects.toMatchObject({ status: 0, code: 'NETWORK_ERROR' })
 
       expect(readTokens()).toBeNull()
     })
