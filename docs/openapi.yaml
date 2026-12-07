@@ -3403,7 +3403,6 @@ components:
     Schedule:
       type: object
       required: [id, name, microrouteId, startTime, endTime, daysOfWeek, days, dayAssociations, isActive]
-      required: [id, name, microrouteId, startTime, endTime, daysOfWeek, days, isActive]
       properties:
         id:
           type: string
@@ -3445,7 +3444,6 @@ components:
           type: array
           deprecated: true
           description: Backward-compatible alias for days. Use days for assignment creation.
-          description: Active microroute_schedule associations; use microrouteScheduleId when creating an assignment.
           items:
             type: object
             required: [dayOfWeek, microrouteScheduleId]

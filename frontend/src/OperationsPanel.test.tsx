@@ -100,6 +100,7 @@ describe("OperationsPanel según el contrato", () => {
       id: "s-1", name: "Horario diario", microrouteId: "mi-1", startTime: "06:00:00", endTime: "10:00:00",
       daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
       days: [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, microrouteScheduleId: `ms-${dayOfWeek}` })),
+      dayAssociations: [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, microrouteScheduleId: `ms-${dayOfWeek}` })),
       isActive: true,
     }])
     vi.mocked(operationsApi.createAssignment).mockResolvedValue(assignment())
