@@ -3,6 +3,8 @@ import { ApiError } from "./api/client"
 import { requestPasswordReset, resetPassword } from "./auth/auth-api"
 import "./login-page.css"
 
+const BACKEND_SYMBOLS = "-#!$@£%^&*()_+|~=`{}[]:\";'<>?,./\\ "
+
 export default function PasswordRecoveryPage({
   token,
   onBack,
@@ -40,7 +42,7 @@ export default function PasswordRecoveryPage({
         !/[a-z]/.test(password) ||
         !/[A-Z]/.test(password) ||
         !/[0-9]/.test(password) ||
-        !/[^A-Za-z0-9]/.test(password)
+        !Array.from(password).some((character) => BACKEND_SYMBOLS.includes(character))
       ) {
         setMessage("Usa entre 8 y 128 caracteres, con mayúscula, minúscula, número y símbolo.")
         return
@@ -57,7 +59,7 @@ export default function PasswordRecoveryPage({
         setSuccess("Si el correo corresponde a una cuenta, recibirá un enlace para restablecer la contraseña.")
       }
     } catch (error) {
-      if (isSettingPassword && error instanceof ApiError && [400, 401].includes(error.status)) {
+      if (isSettingPassword && error instanceof ApiError && error.status === 401) {
         setMessage("El enlace no es válido o ya venció. Solicita uno nuevo para continuar.")
       } else if (error instanceof Error) {
         setMessage(error.message)

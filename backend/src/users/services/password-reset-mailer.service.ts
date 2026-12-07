@@ -10,6 +10,7 @@ export class PasswordResetMailerService {
     email: string;
     firstName: string;
     token: string;
+    purpose: 'invitation' | 'recovery';
   }): Promise<void> {
     const host = this.config.get<string>('SMTP_HOST', 'smtp.gmail.com');
     const port = Number(this.config.get<string>('SMTP_PORT', '587'));
@@ -65,6 +66,16 @@ export class PasswordResetMailerService {
     const resetUrl = `${publicFrontendUrl}/#resetToken=${encodeURIComponent(input.token)}`;
     const safeName = this.escapeHtml(input.firstName);
     const safeUrl = this.escapeHtml(resetUrl);
+    const isInvitation = input.purpose === 'invitation';
+    const subject = isInvitation
+      ? 'Configura tu acceso a VINTRA'
+      : 'Restablece tu contraseña de VINTRA';
+    const instruction = isInvitation
+      ? 'La administración de VINTRA creó tu cuenta. Usa este enlace para definir tu contraseña inicial:'
+      : 'Recibimos una solicitud para restablecer la contraseña de tu cuenta VINTRA. Usa este enlace para crear una nueva contraseña:';
+    const linkLabel = isInvitation
+      ? 'Definir contraseña'
+      : 'Restablecer contraseña';
     const transporter = nodemailer.createTransport({
       host,
       port,
@@ -81,17 +92,17 @@ export class PasswordResetMailerService {
       await transporter.sendMail({
         from,
         to: input.email,
-        subject: 'Configura tu acceso a VINTRA',
+        subject,
         text: [
           `Hola ${input.firstName},`,
           '',
-          'La administración de VINTRA creó tu cuenta. Usa este enlace para definir tu contraseña:',
+          instruction,
           resetUrl,
           '',
           `El enlace vence en ${tokenTtlMinutes} minutos y solo se puede usar una vez.`,
           'Si no esperabas este correo, puedes ignorarlo.',
         ].join('\n'),
-        html: `<!doctype html><html lang="es"><body><p>Hola ${safeName},</p><p>La administración de VINTRA creó tu cuenta. Usa este enlace para definir tu contraseña:</p><p><a href="${safeUrl}">Definir contraseña</a></p><p>El enlace vence en ${tokenTtlMinutes} minutos y solo se puede usar una vez.</p><p>Si no esperabas este correo, puedes ignorarlo.</p></body></html>`,
+        html: `<!doctype html><html lang="es"><body><p>Hola ${safeName},</p><p>${instruction}</p><p><a href="${safeUrl}">${linkLabel}</a></p><p>El enlace vence en ${tokenTtlMinutes} minutos y solo se puede usar una vez.</p><p>Si no esperabas este correo, puedes ignorarlo.</p></body></html>`,
       });
     } finally {
       transporter.close();

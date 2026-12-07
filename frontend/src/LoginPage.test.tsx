@@ -190,4 +190,44 @@ describe('LoginPage', () => {
     expect(resetPasswordMock).toHaveBeenCalledExactlyOnceWith('initial-token', 'StrongPass1!')
     expect(await screen.findByRole('status')).toHaveTextContent(/Ya puedes iniciar sesión/i)
   })
+
+  it('no cuenta una letra acentuada como símbolo de contraseña', async () => {
+    window.history.replaceState(null, '', '/#resetToken=initial-token')
+    const user = userEvent.setup()
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
+
+    await user.type(screen.getByLabelText('Nueva contraseña'), 'Contraseña1')
+    await user.type(screen.getByLabelText('Confirma la contraseña'), 'Contraseña1')
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/número y símbolo/i)
+    expect(resetPasswordMock).not.toHaveBeenCalled()
+  })
+
+  it('muestra el error 400 del servidor sin decir que el enlace venció', async () => {
+    resetPasswordMock.mockRejectedValueOnce(new ApiError(400, 'VALIDATION_ERROR'))
+    window.history.replaceState(null, '', '/#resetToken=initial-token')
+    const user = userEvent.setup()
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
+
+    await user.type(screen.getByLabelText('Nueva contraseña'), 'StrongPass1!')
+    await user.type(screen.getByLabelText('Confirma la contraseña'), 'StrongPass1!')
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/datos con un formato no válido/i)
+    expect(screen.queryByText(/enlace no es válido o ya venció/i)).not.toBeInTheDocument()
+  })
+
+  it('indica que el enlace venció cuando el backend rechaza el token', async () => {
+    resetPasswordMock.mockRejectedValueOnce(new ApiError(401, 'AUTHENTICATION_REQUIRED'))
+    window.history.replaceState(null, '', '/#resetToken=expired-token')
+    const user = userEvent.setup()
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
+
+    await user.type(screen.getByLabelText('Nueva contraseña'), 'StrongPass1!')
+    await user.type(screen.getByLabelText('Confirma la contraseña'), 'StrongPass1!')
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/enlace no es válido o ya venció/i)
+  })
 })

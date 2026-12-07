@@ -224,6 +224,7 @@ export class UserService {
         email: account.email,
         firstName: account.firstName,
         token,
+        purpose: 'recovery',
       })
       .catch(async () => {
         await this.passwordRecovery.revokeToken(token).catch(() => undefined);
@@ -390,6 +391,7 @@ export class UserService {
           email: dto.email,
           firstName: account.firstName,
           token: resetToken,
+          purpose: 'invitation',
         });
 
         return this.toUserResponse(account);

@@ -28,7 +28,7 @@ describe('PasswordResetMailerService', () => {
   });
 
   it('sends the single-use link with TLS and escaped HTML', async () => {
-    await service.sendResetLink({ email: 'ana@example.test', firstName: '<Ana & Luis>', token: 'a+b/c' });
+    await service.sendResetLink({ email: 'ana@example.test', firstName: '<Ana & Luis>', token: 'a+b/c', purpose: 'recovery' });
 
     expect(nodemailer.createTransport).toHaveBeenCalledWith(expect.objectContaining({
       host: 'smtp.gmail.com', port: 587, secure: false, requireTLS: true,
@@ -36,15 +36,34 @@ describe('PasswordResetMailerService', () => {
     }));
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({
       to: 'ana@example.test',
-      text: expect.stringContaining('https://vintra.test/app/#resetToken=a%2Bb%2Fc'),
-      html: expect.stringContaining('&lt;Ana &amp; Luis&gt;'),
+      subject: 'Restablece tu contraseña de VINTRA',
     }));
+    const sentMail = sendMail.mock.calls[0][0];
+    expect(sentMail.text).toContain('Recibimos una solicitud para restablecer la contraseña');
+    expect(sentMail.text).toContain('https://vintra.test/app/#resetToken=a%2Bb%2Fc');
+    expect(sentMail.html).toContain('&lt;Ana &amp; Luis&gt;');
+    expect(sentMail.html).toContain('Restablecer contraseña');
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends an initial invitation with distinct copy', async () => {
+    await service.sendResetLink({
+      email: 'ana@example.test',
+      firstName: 'Ana',
+      token: 'initial-token',
+      purpose: 'invitation',
+    });
+
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({
+      subject: 'Configura tu acceso a VINTRA',
+      text: expect.stringContaining('creó tu cuenta'),
+      html: expect.stringContaining('Definir contraseña'),
+    }));
   });
 
   it('rejects missing SMTP configuration', async () => {
     configValues.SMTP_APP_PASSWORD = '';
-    await expect(service.sendResetLink({ email: 'a@b.test', firstName: 'Ana', token: 'token' }))
+    await expect(service.sendResetLink({ email: 'a@b.test', firstName: 'Ana', token: 'token', purpose: 'recovery' }))
       .rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(nodemailer.createTransport).not.toHaveBeenCalled();
     configValues.SMTP_APP_PASSWORD = 'test-app-password';
@@ -53,7 +72,7 @@ describe('PasswordResetMailerService', () => {
   it.each(['ftp://vintra.test', 'https://user:pass@vintra.test', 'https://vintra.test/?q=1', 'https://vintra.test/#x', 'not a url'])(
     'rejects an invalid frontend URL: %s', async (url) => {
       configValues.FRONTEND_PUBLIC_URL = url;
-      await expect(service.sendResetLink({ email: 'a@b.test', firstName: 'Ana', token: 'token' }))
+      await expect(service.sendResetLink({ email: 'a@b.test', firstName: 'Ana', token: 'token', purpose: 'recovery' }))
         .rejects.toBeInstanceOf(ServiceUnavailableException);
       expect(nodemailer.createTransport).not.toHaveBeenCalled();
       configValues.FRONTEND_PUBLIC_URL = 'https://vintra.test/app/';
@@ -62,7 +81,7 @@ describe('PasswordResetMailerService', () => {
 
   it('closes the SMTP transport when sending fails', async () => {
     sendMail.mockRejectedValueOnce(new Error('SMTP unavailable'));
-    await expect(service.sendResetLink({ email: 'a@b.test', firstName: 'Ana', token: 'token' }))
+    await expect(service.sendResetLink({ email: 'a@b.test', firstName: 'Ana', token: 'token', purpose: 'recovery' }))
       .rejects.toThrow('SMTP unavailable');
     expect(close).toHaveBeenCalledTimes(1);
   });

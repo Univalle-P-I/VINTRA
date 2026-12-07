@@ -87,7 +87,7 @@ describe('UserService read and recovery operations', () => {
     await service.requestPasswordReset('ana@example.test', '127.0.0.1');
     await new Promise((resolve) => setImmediate(resolve));
     expect(createToken).toHaveBeenCalledWith('user-1', '127.0.0.1');
-    expect(sendResetLink).toHaveBeenCalledWith({ email: 'ana@example.test', firstName: 'Ana', token: 'one-time-token' });
+    expect(sendResetLink).toHaveBeenCalledWith({ email: 'ana@example.test', firstName: 'Ana', token: 'one-time-token', purpose: 'recovery' });
     await service.resetPassword('one-time-token', 'NewPassword1!');
     expect(consume).toHaveBeenCalledWith('one-time-token', 'NewPassword1!');
   });
@@ -130,7 +130,7 @@ describe('UserService read and recovery operations', () => {
 
     expect(created).toMatchObject({ id: 'new-user', email: 'ana@example.test', userRole: 'OP' });
     expect(passwordHasher.hash).toHaveBeenCalled();
-    expect((service as any).passwordResetMailer.sendResetLink).toHaveBeenCalledWith({ email: 'ana@example.test', firstName: 'Ana', token: 'initial-token' });
+    expect((service as any).passwordResetMailer.sendResetLink).toHaveBeenCalledWith({ email: 'ana@example.test', firstName: 'Ana', token: 'initial-token', purpose: 'invitation' });
   });
 
   it('filters and maps user listings', async () => {
