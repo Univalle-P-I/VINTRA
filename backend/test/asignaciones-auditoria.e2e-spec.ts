@@ -336,7 +336,7 @@ describe('Auditoría de asignaciones (e2e)', () => {
       .set('Authorization', authorization)
       .expect(200);
 
-    const driverToken = await issueE2eToken(app, actorId, roles.DRIVER);
+    const driverToken = await issueE2eToken(app, randomUUID(), roles.DRIVER);
     await request(app.getHttpServer())
       .get(`/api/v1/assignments/${assignmentId}/history`)
       .set('Authorization', `Bearer ${driverToken}`)
