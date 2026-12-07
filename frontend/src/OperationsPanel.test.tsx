@@ -3,13 +3,14 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import OperationsPanel from "./OperationsPanel"
 import { ApiError } from "./api/client"
-import { fleetApi, operationsApi, peopleApi, routesApi } from "./api/resources"
+import { fleetApi, operationsApi, peopleApi, routesApi, schedulesApi } from "./api/resources"
 import type { Assignment } from "./api/types"
 import { dayRange } from "./assignments"
 
 vi.mock("./api/resources", () => ({
   ASSIGNMENTS_PAGE_LIMIT: 100,
   operationsApi: { listAssignments: vi.fn(), getMapData: vi.fn() },
+  schedulesApi: { listSchedules: vi.fn(), createSchedule: vi.fn() },
   peopleApi: { listCrews: vi.fn() },
   fleetApi: { listVehicles: vi.fn() },
   routesApi: { listMacroroutes: vi.fn(), listMicroroutes: vi.fn(), listNeighborhoods: vi.fn() },
@@ -35,6 +36,7 @@ describe("OperationsPanel según el contrato", () => {
     vi.mocked(routesApi.listMacroroutes).mockResolvedValue([])
     vi.mocked(routesApi.listMicroroutes).mockResolvedValue([])
     vi.mocked(routesApi.listNeighborhoods).mockResolvedValue([])
+    vi.mocked(schedulesApi.listSchedules).mockResolvedValue([])
   })
 
   it("indica que el servicio está pendiente mientras el backend responda 404", async () => {

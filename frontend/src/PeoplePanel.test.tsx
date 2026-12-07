@@ -2,7 +2,8 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import PeoplePanel from "./PeoplePanel"
-import { peopleApi } from "./api/resources"
+import { peopleApi, usersApi } from "./api/resources"
+import { ApiError } from "./api/client"
 
 vi.mock("./api/resources", () => ({
   peopleApi: {
@@ -13,6 +14,7 @@ vi.mock("./api/resources", () => ({
     listDrivers: vi.fn(),
     updateDriver: vi.fn(),
   },
+  usersApi: { listUsers: vi.fn(), createUser: vi.fn() },
 }))
 
 const api = vi.mocked(peopleApi)
@@ -27,6 +29,7 @@ describe("PeoplePanel conectado a la API", () => {
     api.listCrews.mockResolvedValue([CREW])
     api.listCrewMembers.mockResolvedValue([MEMBER])
     api.listDrivers.mockResolvedValue([DRIVER])
+    vi.mocked(usersApi.listUsers).mockRejectedValue(new ApiError(404, "NOT_FOUND"))
   })
 
   it("muestra cuadrillas, integrantes y conductores del backend", async () => {
