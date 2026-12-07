@@ -963,7 +963,7 @@ export interface paths {
         };
         /**
          * Get overview metrics and alerts
-         * @description Derived from vehicle, crew, route, schedule, and assignment tables. date is interpreted as a calendar day in America/Bogota. Conflict rules use overlapping scheduled intervals for the same vehicle or derived crew.
+         * @description Derived from vehicle, crew, route, schedule, and assignment tables. date is interpreted as a calendar day in America/Bogota. ASSIGNMENT_CONFLICT counts distinct active SCHEDULED or IN_PROGRESS assignments that overlap in time and share a vehicle, driver, derived crew, or microroute.
          */
         get: operations["getDashboardSummary"];
         put?: never;
