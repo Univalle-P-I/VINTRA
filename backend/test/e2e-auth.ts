@@ -17,7 +17,7 @@ export async function issueE2eToken(
        (id, user_status, document_type, document_id, pwd_hash, first_name, last_name, is_active)
      VALUES ($1, 'ACTIVE', 'CC', $2, 'e2e-only', 'E2E', 'Test', TRUE)
      ON CONFLICT (id) DO UPDATE SET user_status = 'ACTIVE', is_active = TRUE`,
-    [userId, `E2E-${userId}`],
+    [userId, `E2E-${userId.replace(/-/g, '').slice(-16)}`],
   );
   await dataSource.query(
     `INSERT INTO profile (user_account_id, user_role, is_active)
