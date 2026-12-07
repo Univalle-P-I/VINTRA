@@ -1,20 +1,29 @@
 import { FormEvent, useMemo, useState } from "react"
 import { Badge, Button, DataTable, EmptyState, Field, Modal, PageHeading, Section, SelectField, Figure } from "./ui"
 import type { Column } from "./ui"
-import { peopleApi } from "./api/resources"
-import type { Crew, CrewMember, Driver } from "./api/types"
+import { peopleApi, usersApi } from "./api/resources"
+import type { Crew, CrewMember, Driver, CreateUser, User, UserRole } from "./api/types"
+import { ApiError } from "./api/client"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
-import { PendingService, QueryView } from "./QueryFeedback"
+import { PendingQueryView, QueryView } from "./QueryFeedback"
 import { useToast } from "./useToast"
 
-type ModalKind = "crew" | "member" | null
+type ModalKind = "crew" | "member" | "user" | null
 const NO_CREW = ""
 const FIELD_MESSAGES: Record<string, string> = {
   name: "Escribe un nombre de 1 a 100 caracteres.",
   fullName: "Escribe el nombre completo (máximo 120 caracteres).",
   crewId: "Selecciona una cuadrilla válida.",
+  documentId: "Escribe un documento válido (máximo 20 caracteres).",
+  firstName: "Escribe los nombres (máximo 80 caracteres).",
+  lastName: "Escribe los apellidos (máximo 80 caracteres).",
+  email: "Escribe un correo válido.",
+  phone: "El teléfono admite máximo 20 caracteres.",
+  userRole: "Selecciona un rol válido.",
 }
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("es-CO", { dateStyle: "medium" })
+const ROLE_LABEL: Record<UserRole, string> = { ADMIN: "Administrador", OP: "Jefe de operaciones", DRIVER: "Conductor" }
+const BLANK_USER: CreateUser = { documentType: "CC", documentId: "", firstName: "", lastName: "", email: "", phone: "", userRole: "OP", userStatus: "ACTIVE", isActive: true }
 /** El contrato solo entrega el id de la cuenta; el nombre llegará con `GET /users`. */
 const shortId = (id: string) => id.slice(-8)
 
@@ -22,6 +31,12 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
   const crewsQuery = useApiQuery(peopleApi.listCrews)
   const membersQuery = useApiQuery(peopleApi.listCrewMembers)
   const driversQuery = useApiQuery(peopleApi.listDrivers)
+  const [userSearch, setUserSearch] = useState("")
+  const [userRole, setUserRole] = useState<UserRole | "">("")
+  const userQueryKey = `${canManage}|${userSearch.trim()}|${userRole}`
+  const usersQuery = useApiQuery(() => canManage && usersApi?.listUsers
+    ? usersApi.listUsers({ q: userSearch.trim() || undefined, userRole: userRole || undefined })
+    : Promise.reject(new ApiError(404, "NOT_FOUND")), userQueryKey)
   const crews = useMemo(() => crewsQuery.data ?? [], [crewsQuery.data])
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data])
   const drivers = useMemo(() => driversQuery.data ?? [], [driversQuery.data])
@@ -32,6 +47,8 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
   const [crewName, setCrewName] = useState("")
   const [memberDraft, setMemberDraft] = useState({ fullName: "", crewId: NO_CREW })
   const [driverTarget, setDriverTarget] = useState<Driver | null>(null)
+  const [userDraft, setUserDraft] = useState<CreateUser>(BLANK_USER)
+  const [userErrors, setUserErrors] = useState<Record<string, string>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const { show, toast } = useToast()
@@ -45,7 +62,7 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
       (crewFilter === "Todas" || (crewFilter === "Sin cuadrilla" ? m.crewId === null : m.crewId === crewFilter))
   }), [members, search, crewFilter])
 
-  function close() { setModal(null); setCrewName(""); setMemberDraft({ fullName: "", crewId: NO_CREW }); setErrors({}) }
+  function close() { setModal(null); setCrewName(""); setMemberDraft({ fullName: "", crewId: NO_CREW }); setUserDraft(BLANK_USER); setUserErrors({}); setErrors({}) }
 
   /** Ejecuta la creación y traduce los errores del backend a los campos del formulario. */
   async function submit(work: () => Promise<unknown>, done: () => void) {
@@ -79,6 +96,31 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
     )
   }
 
+  function saveUser(e: FormEvent) {
+    e.preventDefault()
+    const next: Record<string, string> = {}
+    const draft = { ...userDraft, documentId: userDraft.documentId.trim(), firstName: userDraft.firstName.trim(), lastName: userDraft.lastName.trim(), email: userDraft.email.trim(), phone: userDraft.phone?.trim() || null }
+    if (!draft.documentId || draft.documentId.length > 20) next.documentId = FIELD_MESSAGES.documentId
+    if (!draft.firstName || draft.firstName.length > 80) next.firstName = FIELD_MESSAGES.firstName
+    if (!draft.lastName || draft.lastName.length > 80) next.lastName = FIELD_MESSAGES.lastName
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email) || draft.email.length > 254) next.email = FIELD_MESSAGES.email
+    if (draft.phone && draft.phone.length > 20) next.phone = FIELD_MESSAGES.phone
+    setUserErrors(next)
+    if (Object.keys(next).length) return
+    setSaving(true)
+    void usersApi.createUser(draft).then(() => {
+      close()
+      show(`Cuenta de ${draft.firstName} ${draft.lastName} creada.`)
+      usersQuery.reload()
+    }).catch((error: unknown) => {
+      const servicePending = error instanceof ApiError && error.status === 404
+      setUserErrors({
+        ...fieldErrors(error, FIELD_MESSAGES),
+        form: servicePending ? "La creación de cuentas aún está pendiente de implementación en el backend." : error instanceof Error ? error.message : "No se pudo crear la cuenta.",
+      })
+    }).finally(() => setSaving(false))
+  }
+
   const crewColumns: Column<Crew>[] = [
     { header: "Cuadrilla", render: (c) => <strong>{c.name}</strong> },
     { header: "Integrantes", numeric: true, render: (c) => members.filter((m) => m.crewId === c.id && m.isActive).length },
@@ -91,11 +133,21 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
     { header: "Estado", render: (m) => <Badge tone={m.isActive ? "ok" : "neutral"}>{m.isActive ? "Activo" : "Inactivo"}</Badge> },
   ]
   const driverColumns: Column<Driver>[] = [
-    { header: "Cuenta", render: (d) => <code title={d.userAccountId}>{shortId(d.userAccountId)}</code> },
+    { header: "Conductor", render: (d) => {
+      const account = usersQuery.data?.find((user) => user.id === d.userAccountId)
+      return account ? <><strong>{account.firstName} {account.lastName}</strong> <code title={d.userAccountId}>{shortId(d.userAccountId)}</code></> : <code title={d.userAccountId}>{shortId(d.userAccountId)}</code>
+    } },
     { header: "Cuadrilla", render: (d) => crewLabel(d.crewId) },
     { header: "Desde", render: (d) => fmtDate(d.startedAt) },
     { header: "Estado", render: (d) => <Badge tone={d.isActive ? "ok" : "neutral"}>{d.isActive ? "Activo" : "Inactivo"}</Badge> },
     ...(canManage ? [{ header: "Acciones", render: (d: Driver) => <Button quiet onClick={() => setDriverTarget(d)}>Cambiar cuadrilla</Button> }] : []),
+  ]
+  const userColumns: Column<User>[] = [
+    { header: "Nombre", render: (u) => <strong>{u.firstName} {u.lastName}</strong> },
+    { header: "Documento", render: (u) => `${u.documentType} ${u.documentId}` },
+    { header: "Correo", render: (u) => u.email ?? "—" },
+    { header: "Rol", render: (u) => ROLE_LABEL[u.userRole] },
+    { header: "Estado", render: (u) => <Badge tone={u.isActive && u.userStatus === "ACTIVE" ? "ok" : "neutral"}>{u.isActive && u.userStatus === "ACTIVE" ? "Activa" : "Inactiva"}</Badge> },
   ]
 
   return <>
@@ -145,11 +197,37 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
       </QueryView>
     </Section>
 
-    <Section title="Cuentas de usuario" subtitle="Quién puede ingresar a VINTRA y con qué rol: administrador, jefe de operaciones o conductor.">
-      <PendingService title="La gestión de cuentas aún no está disponible" operations={["GET /users", "POST /users"]}>
-        <p>Con ese módulo se registrarán las cuentas (documento, nombres, correo y rol), se mostrará el nombre de cada conductor y se podrán registrar conductores nuevos.</p>
-      </PendingService>
-    </Section>
+    {canManage && <Section title="Cuentas de usuario" subtitle="Quién puede ingresar a VINTRA y con qué rol: administrador, jefe de operaciones o conductor.">
+      {canManage && <div className="actions" style={{ marginBottom: 16 }}><Button primary icon="plus" onClick={() => setModal("user")}>Crear cuenta</Button></div>}
+      <div className="filters">
+        <Field label="Buscar cuenta" value={userSearch} onChange={setUserSearch} placeholder="Nombre o documento" />
+        <SelectField label="Rol" value={userRole} onChange={(value) => setUserRole(value as UserRole | "")}>
+          <option value="">Todos</option><option value="ADMIN">Administrador</option><option value="OP">Jefe de operaciones</option><option value="DRIVER">Conductor</option>
+        </SelectField>
+      </div>
+      <PendingQueryView query={usersQuery} what="las cuentas" title="La gestión de cuentas aún no está disponible" operations={["GET /users", "POST /users"]}>
+        {(users) => <DataTable caption="Cuentas de usuario" columns={userColumns} rows={users} empty={<EmptyState title="No hay cuentas que coincidan"><p>Cambia la búsqueda o el filtro de rol.</p></EmptyState>} />}
+      </PendingQueryView>
+      {modal === "user" && (
+        <Modal title="Crear cuenta" onClose={close}>
+          <form noValidate onSubmit={saveUser}>
+            <div className="form-grid">
+              <div className="field"><span className="field-label">Tipo de documento</span><p>CC · Cédula de ciudadanía</p></div>
+              <Field label="Número de documento" required value={userDraft.documentId} onChange={(v) => setUserDraft((d) => ({ ...d, documentId: v }))} error={userErrors.documentId} />
+              <Field label="Nombres" required value={userDraft.firstName} onChange={(v) => setUserDraft((d) => ({ ...d, firstName: v }))} error={userErrors.firstName} />
+              <Field label="Apellidos" required value={userDraft.lastName} onChange={(v) => setUserDraft((d) => ({ ...d, lastName: v }))} error={userErrors.lastName} />
+              <Field label="Correo electrónico" required type="email" value={userDraft.email ?? ""} onChange={(v) => setUserDraft((d) => ({ ...d, email: v }))} error={userErrors.email} />
+              <Field label="Teléfono (opcional)" type="tel" value={userDraft.phone ?? ""} onChange={(v) => setUserDraft((d) => ({ ...d, phone: v }))} error={userErrors.phone} />
+              <SelectField label="Rol" required value={userDraft.userRole} onChange={(v) => setUserDraft((d) => ({ ...d, userRole: v as UserRole }))}>
+                <option value="ADMIN">Administrador</option><option value="OP">Jefe de operaciones</option><option value="DRIVER">Conductor</option>
+              </SelectField>
+            </div>
+            {userErrors.form && <p className="form-alert" role="alert">{userErrors.form}</p>}
+            <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Crear cuenta"}</Button><Button onClick={close}>Cancelar</Button></div>
+          </form>
+        </Modal>
+      )}
+    </Section>}
 
     {modal === "crew" && (
       <Modal title="Crear cuadrilla" onClose={close}>

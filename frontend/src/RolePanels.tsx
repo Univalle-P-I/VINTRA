@@ -3,7 +3,7 @@ import { Badge, EmptyState, PageHeading, Section } from "./ui"
 import { operationsApi } from "./api/resources"
 import type { Assignment } from "./api/types"
 import { useApiQuery } from "./api/useApiQuery"
-import { LoadError, LoadingBlock, PendingService, QueryView } from "./QueryFeedback"
+import { LoadError, LoadingBlock, PendingQueryView } from "./QueryFeedback"
 import { STATUS_LABEL } from "./assignments"
 import { useOperationalMapData } from "./route-map"
 import type { OperationalMap } from "./route-map"
@@ -42,13 +42,13 @@ export function DriverPanel() {
   return <>
     <PageHeading title="Mi recorrido" description="Tu asignación de hoy: microrruta, horario y vehículo." />
     <Section title="Asignación de hoy">
-      <QueryView query={query} what="tu asignación" pending={<PendingService title="Tu recorrido aún no está disponible" operations={["GET /assignments/me"]} />}>
+      <PendingQueryView query={query} what="tu asignación" title="Tu recorrido aún no está disponible" operations={["GET /assignments/me"]}>
         {(items) => items.length
           ? <div style={{ display: "grid", gap: 12 }}>{items.map((a) => <AssignmentCard assignment={a} key={a.id} />)}</div>
           : <EmptyState title="No se encontró una asignación para hoy">
               <p>Cuando el jefe de operaciones te asigne una microrruta, aquí verás la cuadrilla, el vehículo y el horario. Si esperabas una asignación, consúltalo con tu jefe de operaciones.</p>
             </EmptyState>}
-      </QueryView>
+      </PendingQueryView>
     </Section>
     <Section title="Mapa de Buenaventura" subtitle="El trazado de tu microrruta se mostrará cuando el servicio de seguimiento lo entregue al conductor.">
       <MapView label="Mapa de mi recorrido en Buenaventura" />

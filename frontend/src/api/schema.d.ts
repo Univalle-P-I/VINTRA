@@ -1402,6 +1402,7 @@ export interface components {
             endTime: string;
             daysOfWeek: number[];
             /** @description Per-day microroute_schedule links; use the ID for assignment creation. Alias for dayAssociations. */
+            /** @description Active microroute_schedule associations; use microrouteScheduleId when creating an assignment. */
             days: {
                 dayOfWeek: number;
                 /** Format: uuid */
@@ -1416,6 +1417,7 @@ export interface components {
                 /** Format: uuid */
                 microrouteScheduleId: string;
             }[];
+
             isActive: boolean;
         };
         /** @description Driver availability windows for a requested time range. */

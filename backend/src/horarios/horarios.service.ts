@@ -28,6 +28,7 @@ interface ScheduleListRow {
 export interface ScheduleDayAssociation {
   dayOfWeek: number;
   microrouteScheduleId: string;
+  days: { dayOfWeek: number; microrouteScheduleId: string }[] | string;
 }
 
 @Injectable()
@@ -59,8 +60,8 @@ export class HorariosService {
         `JSON_AGG(JSON_BUILD_OBJECT(
           'dayOfWeek', link.dayOfWeek,
           'microrouteScheduleId', link.id
-        ) ORDER BY link.dayOfWeek)`,
         'dayAssociations',
+        'days',
       )
       .where('link.isActive = true')
       .groupBy('schedule.id')
@@ -102,6 +103,7 @@ export class HorariosService {
       daysOfWeek: this.parseDays(row.daysOfWeek),
       days: this.parseDayAssociations(row.dayAssociations),
       dayAssociations: this.parseDayAssociations(row.dayAssociations),
+      days: this.parseScheduleDays(row.days),
       isActive: row.isActive,
     }));
   }
@@ -163,6 +165,7 @@ export class HorariosService {
 
         const links = manager.getRepository(MicrorouteSchedule);
         const dayAssociations = await links.save(
+        const savedLinks = await links.save(
           dto.daysOfWeek.map((dayOfWeek) =>
             links.create({
               microroute: { id: microroute.id },
@@ -188,6 +191,7 @@ export class HorariosService {
             }))
             .sort((a, b) => a.dayOfWeek - b.dayOfWeek),
           dayAssociations: dayAssociations
+          days: savedLinks
             .map((link) => ({
               dayOfWeek: link.dayOfWeek,
               microrouteScheduleId: link.id,
@@ -237,10 +241,18 @@ export class HorariosService {
       .map((association) => ({
         dayOfWeek: Number(association.dayOfWeek),
         microrouteScheduleId: String(association.microrouteScheduleId),
+  private parseScheduleDays(
+    value: { dayOfWeek: number; microrouteScheduleId: string }[] | string,
+  ): { dayOfWeek: number; microrouteScheduleId: string }[] {
+    const days: { dayOfWeek: number; microrouteScheduleId: string }[] =
+      typeof value === 'string' ? JSON.parse(value) : value;
+    return days
+      .map((day) => ({
+        dayOfWeek: Number(day.dayOfWeek),
+        microrouteScheduleId: day.microrouteScheduleId,
       }))
       .sort((a, b) => a.dayOfWeek - b.dayOfWeek);
   }
-
   private mapDatabaseError(error: unknown): void {
     if (!(error instanceof QueryFailedError)) return;
     const driverError = error.driverError as {

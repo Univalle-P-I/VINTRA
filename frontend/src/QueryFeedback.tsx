@@ -1,5 +1,4 @@
 import type { ReactNode } from "react"
-import { isPendingService } from "./api/client"
 import type { ApiError } from "./api/client"
 import { Button, EmptyState } from "./ui"
 
@@ -43,19 +42,31 @@ export function PendingService({ title, operations, children }: { title: string;
 /**
  * Elige qué mostrar según el estado de una consulta: cargando, error o el
  * contenido. Mientras recarga con datos previos, sigue mostrando el contenido.
- * Si la operación aún no existe en el backend (404) y se indica `pending`,
- * muestra ese aviso en lugar de un error.
  */
 export function QueryView<T>({
-  query, what, pending, children,
+  query, what, children,
 }: {
   query: { data: T | undefined; error: ApiError | null; loading: boolean; reload: () => void }
   what: string
-  pending?: ReactNode
+  children: (data: T) => ReactNode
+}) {
+  if (query.error && query.data === undefined) return <LoadError error={query.error} onRetry={query.reload} what={what} />
+  if (query.data === undefined) return <LoadingBlock label={`Cargando ${what}`} />
+  return <>{children(query.data)}</>
+}
+
+/** Igual que QueryView, pero traduce un 404 de una operación aún no publicada a un aviso explícito. */
+export function PendingQueryView<T>({
+  query, what, title, operations, children,
+}: {
+  query: { data: T | undefined; error: ApiError | null; loading: boolean; reload: () => void }
+  what: string
+  title: string
+  operations: string[]
   children: (data: T) => ReactNode
 }) {
   if (query.error && query.data === undefined) {
-    if (pending && isPendingService(query.error)) return <>{pending}</>
+    if (query.error.status === 404) return <PendingService title={title} operations={operations} />
     return <LoadError error={query.error} onRetry={query.reload} what={what} />
   }
   if (query.data === undefined) return <LoadingBlock label={`Cargando ${what}`} />
