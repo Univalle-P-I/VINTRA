@@ -63,7 +63,11 @@ export async function fetchCurrentUser(): Promise<AuthUser | null> {
   return currentUserRequest
 }
 
-/** Cierra la sesión local. El contrato marca POST /auth/logout como pendiente. */
+/** Revoca la sesión en el servidor y siempre limpia los tokens locales. */
 export async function logout(): Promise<void> {
-  clearTokens()
+  try {
+    await apiRequest<void>("/auth/logout", { method: "POST" })
+  } finally {
+    clearTokens()
+  }
 }

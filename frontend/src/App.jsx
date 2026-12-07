@@ -61,8 +61,14 @@ function App() {
   const handleLogin = ({ role: signedRole }) => transition(() => enterApp(signedRole))
 
   const handleLogout = async () => {
-    await logout()
-    goToLogin()
+    try {
+      await logout()
+      setNotice('')
+    } catch {
+      setNotice('Se cerró la sesión en este dispositivo, pero no se pudo confirmar la revocación en el servidor.')
+    } finally {
+      goToLogin()
+    }
   }
 
   // Si hay una sesión guardada (por ejemplo, tras recargar la página), se recupera.

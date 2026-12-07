@@ -31,10 +31,17 @@ se firman con HS256 y duran 15 minutos por defecto; configura `JWT_SECRET` con u
 secreto aleatorio de al menos 32 caracteres y opcionalmente
 `JWT_ACCESS_TOKEN_TTL` en formato como `15m` o `1h`.
 
-La estrategia todavía no consulta la cuenta en la base de datos: hasta que exista
-esa capa, valida la firma, expiración, subject y roles del token y construye una
-identidad mínima. La autenticación de credenciales, refresh y revocación de
-sesiones requieren esa capa y quedan fuera de este guard.
+Al validar un bearer token, la estrategia comprueba su firma, expiración, subject,
+roles y `sid`; después consulta la sesión y la cuenta en PostgreSQL. Rechaza
+sesiones vencidas o revocadas, cuentas inactivas y cuentas sin perfiles activos,
+y obtiene los roles actuales desde esos perfiles.
+
+`POST /api/v1/auth/login` verifica las credenciales y el estado de la cuenta,
+aplica el bloqueo por intentos fallidos y crea una sesión con un refresh token
+almacenado como hash. `POST /api/v1/auth/refresh` rota ese token y emite un nuevo
+access token. `POST /api/v1/auth/logout` revoca la sesión autenticada; desde ese
+momento sus access tokens dejan de pasar la estrategia y el refresh token no
+puede renovarla.
 
 ## Validación
 

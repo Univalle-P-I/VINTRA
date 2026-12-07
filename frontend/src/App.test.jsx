@@ -204,4 +204,16 @@ describe('App connection smoke test', () => {
     expect(await screen.findByLabelText(/correo electrónico/i)).toBeInTheDocument()
     expect(logout).toHaveBeenCalledOnce()
   })
+
+  it('returns to login and reports local sign-out when server revocation fails', async () => {
+    axios.get.mockReturnValue(new Promise(() => {}))
+    logout.mockRejectedValueOnce(new Error('network unavailable'))
+    const user = userEvent.setup()
+    render(<App />)
+
+    await signIn(user)
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/Se cerró la sesión en este dispositivo/i)
+  })
 })
