@@ -338,7 +338,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get the authenticated account and roles (contracted) */
+        /** Get the authenticated account and roles */
         get: operations["getCurrentUser"];
         put?: never;
         post?: never;
@@ -358,7 +358,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Rotate session tokens (contracted)
+         * Rotate session tokens
          * @description A refresh token is single-use. A successful request revokes the presented
          *     token and returns a new access/refresh pair. Reuse, expiration, or
          *     revocation returns 401. The token is supplied in the request body.
@@ -380,7 +380,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Revoke the current session (contracted)
+         * Revoke the current session
          * @description Revoke the session associated with the authenticated request.
          */
         post: operations["logout"];
@@ -400,7 +400,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Request a password-reset link (contracted)
+         * Request a password-reset link
          * @description This operation is part of the v1 authentication contract. Return the
          *     same 202 response whether or not the email is registered. Derive the
          *     request IP on the server; the client must not submit it.
@@ -422,14 +422,34 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reset a password using a single-use token (contracted)
-         * @description Based on the existing ResetPwdDto and password_reset_token migration; no controller handler exists.
+         * Reset a password using a single-use token
+         * @description A valid single-use token changes the password and revokes all active sessions.
          */
         post: operations["resetPassword"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the authenticated user's password
+         * @description Requires the current password. Revokes all other sessions and keeps the current session active.
+         */
+        patch: operations["changePassword"];
         trace?: never;
     };
     "/api/v1/users": {
@@ -440,13 +460,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List and filter user accounts (contracted)
+         * List and filter user accounts
          * @description Supports PeoplePanel name/document search and role filtering.
          */
         get: operations["listUsers"];
         put?: never;
         /**
-         * Create an account and its initial profile (contracted)
+         * Create an account and its initial profile
          * @description This aggregates `user_account` and `profile` creation. The current
          *     Frontend form must be updated to send the fields in CreateUser. The
          *     server creates pwd_hash and provisions the initial credential through
@@ -470,14 +490,14 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Get an account and its profile (contracted) */
+        /** Get an account and its profile */
         get: operations["getUser"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Update user details or active state (contracted) */
+        /** Update user details or active state */
         patch: operations["updateUser"];
         trace?: never;
     };
@@ -493,7 +513,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Assign a profile role to a user (contracted)
+         * Assign a profile role to a user
          * @description Profile roles are persisted separately in `profile`; map UI roles to ADMIN, OP, or DRIVER.
          */
         post: operations["createUserProfile"];
@@ -920,7 +940,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get route geometry and position data for map views (contracted)
+         * Get route geometry and position data for map views
          * @description Aggregates GeoJSON from macroroute, microroute, and btura_neighborhood
          *     with position samples. The response mirrors frontend MapData; access to
          *     live positions must be role-filtered and citizen exposure is not assumed.
@@ -942,7 +962,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get overview metrics and alerts (contracted)
+         * Get overview metrics and alerts
          * @description Derived from vehicle, crew, route, schedule, and assignment tables. date is interpreted as a calendar day in America/Bogota. Conflict rules use overlapping scheduled intervals for the same vehicle or derived crew.
          */
         get: operations["getDashboardSummary"];
@@ -1208,6 +1228,15 @@ export interface components {
             lastName: string;
             roles: components["schemas"]["UserRole"][];
         };
+        ChangePassword: {
+            /** Format: password */
+            currentPassword: string;
+            /**
+             * Format: password
+             * @description Must include uppercase, lowercase, number, and symbol.
+             */
+            newPassword: string;
+        };
         CreateUser: {
             /** @enum {string} */
             documentType: "CC";
@@ -1372,6 +1401,12 @@ export interface components {
             startTime: string;
             endTime: string;
             daysOfWeek: number[];
+            /** @description Per-day microroute_schedule links; use the ID for assignment creation. */
+            dayAssociations: {
+                dayOfWeek: number;
+                /** Format: uuid */
+                microrouteScheduleId: string;
+            }[];
             isActive: boolean;
         };
         /** @description Driver availability windows for a requested time range. */
@@ -2708,6 +2743,31 @@ export interface operations {
             500: components["responses"]["ApiError"];
         };
     };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePassword"];
+            };
+        };
+        responses: {
+            /** @description Password changed; other sessions revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["ApiError"];
+            500: components["responses"]["ApiError"];
+        };
+    };
     listUsers: {
         parameters: {
             query?: {
@@ -3686,6 +3746,8 @@ export interface operations {
                 assignmentId?: string;
                 from?: string;
                 to?: string;
+                /** @description Maximum number of recent positions to return (1-1000; defaults to 500). */
+                limit?: number;
             };
             header?: never;
             path?: never;

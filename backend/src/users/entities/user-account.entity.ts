@@ -18,10 +18,10 @@ export class UserAccount {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'enum', enum: userStatus, enumName: 'user_status', name: 'user_status' })
+  @Column({ type: 'enum', enum: userStatus, enumName: 'user_status_enum', name: 'user_status' })
   userStatus: userStatus;
 
-  @Column({ type: 'enum', enum: documentType, enumName: 'document_type', name: 'document_type' })
+  @Column({ type: 'enum', enum: documentType, enumName: 'document_type_enum', name: 'document_type' })
   documentType: documentType;
 
   @Column({ type: 'varchar', name: 'document_id' })
@@ -36,11 +36,11 @@ export class UserAccount {
   @Column({ type: 'varchar', name: 'last_name' })
   lastName: string;
 
-  @Column({ type: 'varchar' })
-  email: string;
+  @Column({ type: 'varchar', nullable: true })
+  email: string | null;
 
-  @Column({ type: 'varchar' })
-  phone: string;
+  @Column({ type: 'varchar', nullable: true })
+  phone: string | null;
 
   @Column({ type: 'smallint', default: 0, name: 'failed_attempts' })
   failedAttempts: number;

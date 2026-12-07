@@ -16,9 +16,9 @@ tags:
   - name: Health
     description: Implemented public availability checks.
   - name: Authentication
-    description: Normative session contract; login is implemented and the remaining handlers are pending implementation.
+    description: Implemented login, session rotation, logout, current-user, and password management.
   - name: Users
-    description: Normative account/profile contract; handlers are pending implementation.
+    description: Implemented administrator account and profile management.
   - name: Personal
     description: Implemented driver and crew-member CRUD.
   - name: Crews
@@ -26,13 +26,13 @@ tags:
   - name: Vehicles
     description: Normative vehicle contract aligned with migrations 006 and 007. Runtime availability is reported per operation through x-vintra-implementation-status; implemented means a handler exists, not that it fully conforms to this contract.
   - name: Routes
-    description: Normative route and neighborhood contract; route handlers are implemented, while map-data handlers remain pending.
+    description: Implemented route and neighborhood catalogs, route schedules, and operational map data.
   - name: Schedules
     description: Normative route-schedule contract; handlers are implemented.
   - name: Assignments
     description: Normative assignment, history, and tracking contract; assignment and history handlers are implemented, while position-tracking handlers remain pending.
   - name: Dashboard
-    description: Normative aggregate read contract for the overview screen; handler is pending implementation.
+    description: Implemented operation summary and alerts for the overview screen.
 security:
   - bearerAuth: []
 x-vintra-authorization:
@@ -977,8 +977,8 @@ paths:
       tags: [Authentication]
       operationId: getCurrentUser
       x-vintra-roles: [ADMIN, OP, DRIVER]
-      summary: Get the authenticated account and roles (contracted)
-      x-vintra-implementation-status: pending
+      summary: Get the authenticated account and roles
+      x-vintra-implementation-status: implemented
       responses:
         '200':
           description: Account and profile roles resolved by the backend.
@@ -1000,13 +1000,13 @@ paths:
       tags: [Authentication]
       operationId: refreshSession
       x-vintra-roles: []
-      summary: Rotate session tokens (contracted)
+      summary: Rotate session tokens
       description: |
         A refresh token is single-use. A successful request revokes the presented
         token and returns a new access/refresh pair. Reuse, expiration, or
         revocation returns 401. The token is supplied in the request body.
       security: []
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1032,9 +1032,9 @@ paths:
       tags: [Authentication]
       operationId: logout
       x-vintra-roles: [ADMIN, OP, DRIVER]
-      summary: Revoke the current session (contracted)
+      summary: Revoke the current session
       description: Revoke the session associated with the authenticated request.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       responses:
         '204':
           description: Session revoked; no response body.
@@ -1052,13 +1052,13 @@ paths:
       tags: [Authentication]
       operationId: requestPasswordReset
       x-vintra-roles: []
-      summary: Request a password-reset link (contracted)
+      summary: Request a password-reset link
       description: |
         This operation is part of the v1 authentication contract. Return the
         same 202 response whether or not the email is registered. Derive the
         request IP on the server; the client must not submit it.
       security: []
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1084,10 +1084,10 @@ paths:
       tags: [Authentication]
       operationId: resetPassword
       x-vintra-roles: []
-      summary: Reset a password using a single-use token (contracted)
-      description: Based on the existing ResetPwdDto and password_reset_token migration; no controller handler exists.
+      summary: Reset a password using a single-use token
+      description: A valid single-use token changes the password and revokes all active sessions.
       security: []
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1116,14 +1116,37 @@ paths:
 
         '500':
           $ref: '#/components/responses/ApiError'
+  /api/v1/auth/password:
+    patch:
+      tags: [Authentication]
+      operationId: changePassword
+      x-vintra-roles: [ADMIN, OP, DRIVER]
+      summary: Change the authenticated user's password
+      description: Requires the current password. Revokes all other sessions and keeps the current session active.
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePassword'
+      responses:
+        '204':
+          description: Password changed; other sessions revoked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
   /api/v1/users:
     get:
       tags: [Users]
       operationId: listUsers
       x-vintra-roles: [ADMIN]
-      summary: List and filter user accounts (contracted)
+      summary: List and filter user accounts
       description: Supports PeoplePanel name/document search and role filtering.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: q
           in: query
@@ -1162,7 +1185,7 @@ paths:
       tags: [Users]
       operationId: createUser
       x-vintra-roles: [ADMIN]
-      summary: Create an account and its initial profile (contracted)
+      summary: Create an account and its initial profile
       description: |
         This aggregates `user_account` and `profile` creation. The current
         Frontend form must be updated to send the fields in CreateUser. The
@@ -1170,7 +1193,7 @@ paths:
         the password-reset flow; the request never accepts a password or hash.
         userStatus and isActive map to separate database fields and remain
         independent in requests and responses.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1217,8 +1240,8 @@ paths:
       tags: [Users]
       operationId: getUser
       x-vintra-roles: [ADMIN]
-      summary: Get an account and its profile (contracted)
-      x-vintra-implementation-status: pending
+      summary: Get an account and its profile
+      x-vintra-implementation-status: implemented
       responses:
         '200':
           description: Account and profile.
@@ -1240,8 +1263,8 @@ paths:
       tags: [Users]
       operationId: updateUser
       x-vintra-roles: [ADMIN]
-      summary: Update user details or active state (contracted)
-      x-vintra-implementation-status: pending
+      summary: Update user details or active state
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1278,9 +1301,9 @@ paths:
       tags: [Users]
       operationId: createUserProfile
       x-vintra-roles: [ADMIN]
-      summary: Assign a profile role to a user (contracted)
+      summary: Assign a profile role to a user
       description: Profile roles are persisted separately in `profile`; map UI roles to ADMIN, OP, or DRIVER.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -2362,12 +2385,12 @@ paths:
       tags: [Routes]
       operationId: getMapData
       x-vintra-roles: [ADMIN, OP]
-      summary: Get route geometry and position data for map views (contracted)
+      summary: Get route geometry and position data for map views
       description: |
         Aggregates GeoJSON from macroroute, microroute, and btura_neighborhood
         with position samples. The response mirrors frontend MapData; access to
         live positions must be role-filtered and citizen exposure is not assumed.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: assignmentId
           in: query
@@ -2387,6 +2410,15 @@ paths:
           schema:
             type: string
             format: date-time
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of recent positions to return (1-1000; defaults to 500).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 500
       responses:
         '200':
           description: Map features and optional positions.
@@ -2408,9 +2440,9 @@ paths:
       tags: [Dashboard]
       operationId: getDashboardSummary
       x-vintra-roles: [ADMIN, OP]
-      summary: Get overview metrics and alerts (contracted)
+      summary: Get overview metrics and alerts
       description: Derived from vehicle, crew, route, schedule, and assignment tables. date is interpreted as a calendar day in America/Bogota. Conflict rules use overlapping scheduled intervals for the same vehicle or derived crew.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: date
           in: query
@@ -2997,6 +3029,23 @@ components:
           items:
             $ref: '#/components/schemas/UserRole'
 
+    ChangePassword:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 128
+          format: password
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+          format: password
+          description: Must include uppercase, lowercase, number, and symbol.
+
     CreateUser:
       type: object
       additionalProperties: false
@@ -3353,7 +3402,7 @@ components:
 
     Schedule:
       type: object
-      required: [id, name, microrouteId, startTime, endTime, daysOfWeek, isActive]
+      required: [id, name, microrouteId, startTime, endTime, daysOfWeek, dayAssociations, isActive]
       properties:
         id:
           type: string
@@ -3377,6 +3426,20 @@ components:
             type: integer
             minimum: 1
             maximum: 7
+        dayAssociations:
+          type: array
+          description: Per-day microroute_schedule links; use the ID for assignment creation.
+          items:
+            type: object
+            required: [dayOfWeek, microrouteScheduleId]
+            properties:
+              dayOfWeek:
+                type: integer
+                minimum: 1
+                maximum: 7
+              microrouteScheduleId:
+                type: string
+                format: uuid
         isActive:
           type: boolean
 

@@ -38,13 +38,42 @@ describe('DTOs de usuario', () => {
       firstName: ' Ada ',
       lastName: ' Lovelace ',
       phone: '123456',
+      userRole: roles.OPERATOR,
+      userStatus: userStatus.ACTIVE,
     });
     expect(dto.documentId).toBe('AB-123');
     expect(dto.email).toBe('user@example.com');
     expect(dto.firstName).toBe('Ada');
     expect(dto.lastName).toBe('Lovelace');
     expect(validateSync(dto)).toHaveLength(0);
-    expect(validateSync(plainToInstance(CreateUserDto, { ...dto, email: 'invalid' })).length).toBeGreaterThan(0);
+    expect(
+      validateSync(
+        plainToInstance(CreateUserDto, {
+          documentType: dto.documentType,
+          documentId: dto.documentId,
+          email: 'invalid',
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          phone: dto.phone,
+          userRole: dto.userRole,
+          userStatus: dto.userStatus,
+        }),
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      validateSync(
+        plainToInstance(CreateUserDto, {
+          documentType: dto.documentType,
+          documentId: dto.documentId,
+          email: dto.email,
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          phone: dto.phone,
+          userRole: 'UNKNOWN',
+          userStatus: dto.userStatus,
+        }),
+      ).length,
+    ).toBeGreaterThan(0);
   });
 
   it('acepta cambios parciales y transforma los campos proporcionados', () => {

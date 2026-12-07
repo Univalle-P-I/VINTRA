@@ -22,6 +22,12 @@ interface ScheduleListRow {
   microrouteId: string;
   microrouteName: string;
   daysOfWeek: number[] | string;
+  dayAssociations: ScheduleDayAssociation[] | string;
+}
+
+export interface ScheduleDayAssociation {
+  dayOfWeek: number;
+  microrouteScheduleId: string;
 }
 
 @Injectable()
@@ -48,6 +54,13 @@ export class HorariosService {
       .addSelect(
         'ARRAY_AGG(DISTINCT link.dayOfWeek ORDER BY link.dayOfWeek)',
         'daysOfWeek',
+      )
+      .addSelect(
+        `JSON_AGG(JSON_BUILD_OBJECT(
+          'dayOfWeek', link.dayOfWeek,
+          'microrouteScheduleId', link.id
+        ) ORDER BY link.dayOfWeek)`,
+        'dayAssociations',
       )
       .where('link.isActive = true')
       .groupBy('schedule.id')
@@ -87,6 +100,7 @@ export class HorariosService {
       startTime: row.startTime,
       endTime: row.endTime,
       daysOfWeek: this.parseDays(row.daysOfWeek),
+      dayAssociations: this.parseDayAssociations(row.dayAssociations),
       isActive: row.isActive,
     }));
   }
@@ -147,7 +161,7 @@ export class HorariosService {
         );
 
         const links = manager.getRepository(MicrorouteSchedule);
-        await links.save(
+        const dayAssociations = await links.save(
           dto.daysOfWeek.map((dayOfWeek) =>
             links.create({
               microroute: { id: microroute.id },
@@ -166,6 +180,12 @@ export class HorariosService {
           startTime: schedule.startTime,
           endTime: schedule.endTime,
           daysOfWeek: [...dto.daysOfWeek].sort((a, b) => a - b),
+          dayAssociations: dayAssociations
+            .map((link) => ({
+              dayOfWeek: link.dayOfWeek,
+              microrouteScheduleId: link.id,
+            }))
+            .sort((a, b) => a.dayOfWeek - b.dayOfWeek),
           isActive: schedule.isActive,
         };
       });
@@ -197,6 +217,21 @@ export class HorariosService {
             .map(Number)
         : value;
     return days.map(Number).sort((a, b) => a - b);
+  }
+
+  private parseDayAssociations(
+    value: ScheduleDayAssociation[] | string,
+  ): ScheduleDayAssociation[] {
+    const associations: ScheduleDayAssociation[] =
+      typeof value === 'string'
+        ? (JSON.parse(value) as ScheduleDayAssociation[])
+        : value;
+    return associations
+      .map((association) => ({
+        dayOfWeek: Number(association.dayOfWeek),
+        microrouteScheduleId: String(association.microrouteScheduleId),
+      }))
+      .sort((a, b) => a.dayOfWeek - b.dayOfWeek);
   }
 
   private mapDatabaseError(error: unknown): void {

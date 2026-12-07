@@ -1,83 +1,550 @@
-import { UUID } from "crypto";
-import { UserAccount } from "./entities/user-account.entity";
-import { UserInfoDto } from "./dto/user-info.dto";
-import { CreateUserDto } from "./dto/create-user.dto";
-import { ChangePwdDto } from "./dto/change-pwd.dto";
-import { Injectable } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
-import { PasswordHasherService } from "../common/security/password-hasher.service";
-import { Profile } from "../profiles/entities/profile.entity";
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { randomBytes } from 'node:crypto';
+import { QueryFailedError, Repository } from 'typeorm';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
+import { roles } from '../common/enums/roles.enum';
+import { userStatus } from '../common/enums/user-status.enum';
+import { PasswordHasherService } from '../common/security/password-hasher.service';
+import { Profile } from '../profiles/entities/profile.entity';
+import { CreateUserProfileDto } from './dto/create-user-profile.dto';
+import { CreateUserDto } from './dto/create-user.dto';
+import { ListUsersQueryDto } from './dto/list-users-query.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { Session } from './entities/session.entity';
+import { UserAccount } from './entities/user-account.entity';
+import { PwdRecoveryService } from './services/pwd-recovery.service';
+import { PasswordResetMailerService } from './services/password-reset-mailer.service';
+
+export interface UserResponse {
+  id: string;
+  documentType: UserAccount['documentType'];
+  documentId: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string | null;
+  userStatus: userStatus.ACTIVE | userStatus.INACTIVE;
+  isActive: boolean;
+  userRole: roles | null;
+}
+
+export interface AuthUserResponse {
+  id: string;
+  firstName: string;
+  lastName: string;
+  roles: roles[];
+}
+
+export interface ProfileResponse {
+  id: string;
+  userAccountId: string;
+  userRole: roles;
+  isActive: boolean;
+}
+
+interface UserListRow {
+  id: string;
+  documentType: UserAccount['documentType'];
+  documentId: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string | null;
+  userStatus: userStatus.ACTIVE | userStatus.INACTIVE;
+  isActive: boolean;
+  userRole: roles | null;
+}
 
 @Injectable()
 export class UserService {
-     constructor(
-      @InjectRepository(UserAccount)
-      private readonly userAccountRepo: Repository<UserAccount>,
-      @InjectRepository(Profile)
-      private readonly profileRepo: Repository<Profile>,
-      private readonly passwordHasher: PasswordHasherService
-    ) {}
+  private readonly logger = new Logger(UserService.name);
+  constructor(
+    @InjectRepository(UserAccount)
+    private readonly userAccountRepo: Repository<UserAccount>,
+    @InjectRepository(Profile)
+    private readonly profileRepo: Repository<Profile>,
+    private readonly passwordHasher: PasswordHasherService,
+    private readonly passwordRecovery: PwdRecoveryService,
+    private readonly passwordResetMailer: PasswordResetMailerService,
+    private readonly auditContext: ContextoAuditoriaService,
+  ) {}
 
-    async findUserAccount(email: string): Promise<UserAccount | null> {
-        return this.userAccountRepo
-            .createQueryBuilder('user')
-            .addSelect('user.pwdHash')
-            .leftJoinAndSelect('user.profiles', 'profile', 'profile.isActive = true')
-            .where('LOWER(user.email) = :email', { email: email.toLowerCase() })
-            .getOne();
+  async findUserAccount(email: string): Promise<UserAccount | null> {
+    return this.userAccountRepo
+      .createQueryBuilder('user')
+      .addSelect('user.pwdHash')
+      .leftJoinAndSelect('user.profiles', 'profile', 'profile.isActive = true')
+      .where('LOWER(user.email) = :email', { email: email.trim().toLowerCase() })
+      .getOne();
+  }
+
+  async findAuthenticatedAccount(id: string): Promise<UserAccount | null> {
+    return this.userAccountRepo.findOne({
+      where: { id },
+      relations: { profiles: true },
+      order: { profiles: { createdAt: 'ASC' } },
+    });
+  }
+
+  async findPasswordResetAccount(email: string): Promise<UserAccount | null> {
+    return this.userAccountRepo
+      .createQueryBuilder('user')
+      .where('LOWER(user.email) = :email', { email: email.trim().toLowerCase() })
+      .andWhere('user.isActive = true')
+      .andWhere('user.userStatus = :status', { status: userStatus.ACTIVE })
+      .getOne();
+  }
+
+  async getCurrentUser(id: string): Promise<AuthUserResponse> {
+    const account = await this.findAuthenticatedAccount(id);
+    if (
+      !account ||
+      !account.isActive ||
+      account.userStatus !== userStatus.ACTIVE
+    ) {
+      throw new UnauthorizedException('La cuenta de usuario no está disponible.');
     }
 
-    async updateLoginState(
-        id: string,
-        state: Partial<Pick<UserAccount, 'failedAttempts' | 'lockedUntil' | 'lastLoginAt'>>,
-    ): Promise<void> {
-        await this.userAccountRepo.update(id, state);
+    return {
+      id: account.id,
+      firstName: account.firstName,
+      lastName: account.lastName,
+      roles: [...new Set(
+        (account.profiles ?? [])
+          .filter((profile) => profile.isActive)
+          .map((profile) => profile.userRole),
+      )],
+    };
+  }
+
+  async listUsers(query: ListUsersQueryDto = {}): Promise<UserResponse[]> {
+    const builder = this.userAccountRepo
+      .createQueryBuilder('user')
+      .select('user.id', 'id')
+      .addSelect('user.documentType', 'documentType')
+      .addSelect('user.documentId', 'documentId')
+      .addSelect('user.firstName', 'firstName')
+      .addSelect('user.lastName', 'lastName')
+      .addSelect('user.email', 'email')
+      .addSelect('user.phone', 'phone')
+      .addSelect('user.userStatus', 'userStatus')
+      .addSelect('user.isActive', 'isActive')
+      .addSelect(
+        `(SELECT profile.user_role
+          FROM profile
+          WHERE profile.user_account_id = user.id AND profile.is_active = true
+          ORDER BY profile.created_at ASC, profile.id ASC
+          LIMIT 1)`,
+        'userRole',
+      )
+      .orderBy('user.lastName', 'ASC')
+      .addOrderBy('user.firstName', 'ASC')
+      .addOrderBy('user.id', 'ASC');
+
+    if (query.q) {
+      builder.andWhere(
+        `(
+          user.firstName ILIKE :q OR user.lastName ILIKE :q
+          OR user.documentId ILIKE :q OR COALESCE(user.email, '') ILIKE :q
+        )`,
+        { q: `%${query.q}%` },
+      );
+    }
+    if (query.userRole) {
+      builder.andWhere(
+        `EXISTS (
+          SELECT 1 FROM profile AS matching_profile
+          WHERE matching_profile.user_account_id = user.id
+            AND matching_profile.is_active = true
+            AND matching_profile.user_role = :userRole
+        )`,
+        { userRole: query.userRole },
+      );
+    }
+    if (query.isActive !== undefined) {
+      builder.andWhere('user.isActive = :isActive', {
+        isActive: query.isActive,
+      });
     }
 
-    /**
-     * Registra un fallo con un único UPDATE. PostgreSQL evalúa el contador
-     * actual dentro de la sentencia, por lo que fallos concurrentes no se pisan.
-     */
-    async registerFailedLogin(
-        id: string,
-        maxAttempts: number,
-        lockMinutes: number,
-        now: Date,
-    ): Promise<void> {
-        const expiredLock =
-            '"locked_until" IS NOT NULL AND "locked_until" <= :now';
-        const nextAttempts =
-            `CASE WHEN ${expiredLock} THEN 1 ELSE "failed_attempts" + 1 END`;
+    const rows = await builder.getRawMany<UserListRow>();
+    return rows.map((row) => this.toUserResponse(row));
+  }
 
-        await this.userAccountRepo
-            .createQueryBuilder()
-            .update(UserAccount)
-            .set({
-                failedAttempts: () => nextAttempts,
-                lockedUntil: () =>
-                    `CASE WHEN (${nextAttempts}) >= :maxAttempts THEN :lockUntil ELSE NULL END`,
-            })
-            .where('"id" = :id', { id })
-            .setParameters({
-                now,
-                maxAttempts,
-                lockUntil: new Date(now.getTime() + lockMinutes * 60_000),
-            })
-            .execute();
+  async updateLoginState(
+    id: string,
+    state: Pick<UserAccount, 'failedAttempts' | 'lockedUntil' | 'lastLoginAt'>,
+  ): Promise<void> {
+    await this.userAccountRepo.update({ id }, state);
+  }
+
+  async registerFailedLogin(
+    id: string,
+    maxAttempts: number,
+    lockMinutes: number,
+    now: Date,
+  ): Promise<void> {
+    // Increment atomically so two simultaneous bad logins cannot lose an attempt.
+    await this.userAccountRepo.manager.query(
+      `UPDATE user_account
+       SET failed_attempts = CASE
+             WHEN locked_until IS NOT NULL AND locked_until <= $3 THEN 1
+             ELSE failed_attempts + 1
+           END,
+           locked_until = CASE
+             WHEN (CASE
+               WHEN locked_until IS NOT NULL AND locked_until <= $3 THEN 1
+               ELSE failed_attempts + 1
+             END) >= $2
+               THEN $3::timestamptz + ($4::int * INTERVAL '1 minute')
+             WHEN locked_until IS NOT NULL AND locked_until <= $3 THEN NULL
+             ELSE locked_until
+           END
+       WHERE id = $1 AND is_active = true`,
+      [id, maxAttempts, now, lockMinutes],
+    );
+  }
+
+  async requestPasswordReset(email: string, requestIp?: string): Promise<void> {
+    const account = await this.findPasswordResetAccount(email);
+    if (!account?.email) return;
+
+    const token = await this.passwordRecovery.createToken(account.id, requestIp);
+    if (!token) return;
+    void this.passwordResetMailer
+      .sendResetLink({
+        email: account.email,
+        firstName: account.firstName,
+        token,
+      })
+      .catch(async () => {
+        await this.passwordRecovery.revokeToken(token).catch(() => undefined);
+        // Never log the email address, token, or SMTP credentials.
+        this.logger.warn('No fue posible enviar un enlace de restablecimiento.');
+      });
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    await this.passwordRecovery.consume(token, newPassword);
+  }
+
+  async changePassword(
+    userId: string,
+    currentSessionId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    await this.userAccountRepo.manager.transaction(async (transaction) => {
+      const accounts = transaction.getRepository(UserAccount);
+      const account = await accounts
+        .createQueryBuilder('user')
+        .addSelect('user.pwdHash')
+        .setLock('pessimistic_write')
+        .where('user.id = :userId', { userId })
+        .andWhere('user.isActive = true')
+        .andWhere('user.userStatus = :status', { status: userStatus.ACTIVE })
+        .getOne();
+
+      if (!account) {
+        throw new UnauthorizedException('La cuenta no está disponible.');
+      }
+      if (!(await this.passwordHasher.verify(account.pwdHash, currentPassword))) {
+        throw new UnauthorizedException('La contraseña actual no es válida.');
+      }
+      if (await this.passwordHasher.verify(account.pwdHash, newPassword)) {
+        throw new BadRequestException({
+          details: [
+            {
+              field: 'newPassword',
+              reason: 'La nueva contraseña debe ser diferente a la actual.',
+            },
+          ],
+        });
+      }
+
+      const now = new Date();
+      account.pwdHash = await this.passwordHasher.hash(newPassword);
+      account.passwordChangedAt = now;
+      account.failedAttempts = 0;
+      account.lockedUntil = null;
+      await accounts.save(account);
+
+      await transaction.query(
+        `UPDATE session
+         SET is_active = false, revoked_at = $1, last_used_at = $1
+         WHERE user_account_id = $2 AND is_active = true AND id <> $3`,
+        [now, userId, currentSessionId],
+      );
+    });
+  }
+
+  async getUser(id: string): Promise<UserResponse> {
+    const account = await this.userAccountRepo.findOne({
+      where: { id },
+      relations: { profiles: true },
+      order: { profiles: { createdAt: 'ASC' } },
+    });
+    if (!account) throw new NotFoundException('La cuenta no existe.');
+    return this.toUserResponse(account);
+  }
+
+  async createNewUser(
+    dto: CreateUserDto,
+    actorId: string,
+    requestIp: string,
+  ): Promise<UserResponse> {
+    const manager = this.userAccountRepo.manager;
+    try {
+      return await manager.transaction(async (transaction) => {
+        await this.auditContext.setAuditContext(
+          transaction,
+          actorId,
+          requestIp,
+        );
+
+        const accountRepository = transaction.getRepository(UserAccount);
+        const accounts = await accountRepository
+          .createQueryBuilder('user')
+          .where('LOWER(user.email) = LOWER(:email)', { email: dto.email })
+          .orWhere(
+            'user.documentType = :documentType AND user.documentId = :documentId',
+            {
+              documentType: dto.documentType,
+              documentId: dto.documentId,
+            },
+          )
+          .getMany();
+        if (accounts.length) {
+          const emailExists = accounts.some(
+            (account) => account.email?.toLowerCase() === dto.email.toLowerCase(),
+          );
+          throw new ConflictException({
+            details: [
+              {
+                field: emailExists ? 'email' : 'documentId',
+                reason: emailExists
+                  ? 'Ya existe una cuenta con ese correo.'
+                  : 'Ya existe una cuenta con ese documento.',
+              },
+            ],
+          });
+        }
+
+        const temporaryPassword = randomBytes(32).toString('base64url');
+        const account = await accountRepository.save(
+          accountRepository.create({
+            documentType: dto.documentType,
+            documentId: dto.documentId,
+            pwdHash: await this.passwordHasher.hash(temporaryPassword),
+            firstName: dto.firstName,
+            lastName: dto.lastName,
+            email: dto.email,
+            phone: dto.phone ?? null,
+            userStatus: dto.userStatus,
+            isActive: dto.isActive ?? true,
+            failedAttempts: 0,
+            lockedUntil: null,
+            lastLoginAt: null,
+            emailVerifiedAt: null,
+            passwordChangedAt: null,
+          }),
+        );
+
+        const profileRepository = transaction.getRepository(Profile);
+        const profile = await profileRepository.save(
+          profileRepository.create({
+            userAccountId: account.id,
+            userAccount: { id: account.id },
+            userRole: dto.userRole,
+            isActive: true,
+          }),
+        );
+        account.profiles = [profile];
+
+        const resetToken = await this.passwordRecovery.createToken(
+          account.id,
+          requestIp,
+          transaction,
+        );
+        if (!resetToken) {
+          throw new BadRequestException(
+            'No fue posible preparar el enlace inicial de acceso.',
+          );
+        }
+        await this.passwordResetMailer.sendResetLink({
+          email: dto.email,
+          firstName: account.firstName,
+          token: resetToken,
+        });
+
+        return this.toUserResponse(account);
+      });
+    } catch (error) {
+      this.mapDatabaseError(error);
+      throw error;
+    }
+  }
+
+  async updateUser(
+    id: string,
+    dto: UpdateUserDto,
+    actorId: string,
+    requestIp: string,
+  ): Promise<UserResponse> {
+    if (Object.keys(dto).length === 0) {
+      throw new BadRequestException({
+        details: [{ field: 'body', reason: 'Indica al menos un campo para actualizar.' }],
+      });
     }
 
-    async findUserInfo(idUserAccount: UUID): Promise<UserInfoDto> {
-        throw new Error("Method not implemented.");
+    try {
+      await this.userAccountRepo.manager.transaction(async (transaction) => {
+        await this.auditContext.setAuditContext(
+          transaction,
+          actorId,
+          requestIp,
+        );
+        const accounts = transaction.getRepository(UserAccount);
+        const account = await accounts.findOneBy({ id });
+        if (!account) throw new NotFoundException('La cuenta no existe.');
+
+        if (dto.firstName !== undefined) account.firstName = dto.firstName;
+        if (dto.lastName !== undefined) account.lastName = dto.lastName;
+        if (dto.email !== undefined && dto.email !== account.email) {
+          account.email = dto.email;
+          account.emailVerifiedAt = null;
+        }
+        if (dto.phone !== undefined) account.phone = dto.phone;
+        if (dto.userStatus !== undefined) account.userStatus = dto.userStatus;
+        if (dto.isActive !== undefined) account.isActive = dto.isActive;
+        await accounts.save(account);
+
+        if (
+          account.isActive === false ||
+          account.userStatus === userStatus.INACTIVE
+        ) {
+          const now = new Date();
+          await transaction.getRepository(Session).update(
+            { userAccountId: account.id, isActive: true },
+            { isActive: false, revokedAt: now },
+          );
+        }
+      });
+    } catch (error) {
+      this.mapDatabaseError(error);
+      throw error;
     }
 
-    async createNewUser(ForgotDto: CreateUserDto) {
-    }
+    return this.getUser(id);
+  }
 
-    async changePassword(ChangePwdDto: ChangePwdDto) {
-    }
+  async createUserProfile(
+    userId: string,
+    dto: CreateUserProfileDto,
+    actorId: string,
+    requestIp: string,
+  ): Promise<ProfileResponse> {
+    return this.userAccountRepo.manager.transaction(async (transaction) => {
+      await this.auditContext.setAuditContext(transaction, actorId, requestIp);
+      const account = await transaction.getRepository(UserAccount).findOne({
+        where: { id: userId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!account) throw new NotFoundException('La cuenta no existe.');
 
-    async disableUser(idUserAccount: UUID){
-    }
+      const profiles = transaction.getRepository(Profile);
+      const existing = await profiles.findOne({
+        where: { userAccountId: userId, userRole: dto.userRole },
+      });
+      if (existing?.isActive) {
+        throw new ConflictException({
+          details: [
+            {
+              field: 'userRole',
+              reason: 'La cuenta ya tiene ese perfil activo.',
+            },
+          ],
+        });
+      }
 
+      let profile: Profile;
+      if (existing) {
+        existing.isActive = true;
+        profile = await profiles.save(existing);
+      } else {
+        profile = await profiles.save(
+          profiles.create({
+            userAccountId: userId,
+            userAccount: { id: userId },
+            userRole: dto.userRole,
+            isActive: true,
+          }),
+        );
+      }
+
+      return {
+        id: profile.id,
+        userAccountId: profile.userAccountId,
+        userRole: profile.userRole,
+        isActive: profile.isActive,
+      };
+    });
+  }
+
+  private toUserResponse(
+    account: UserAccount | UserListRow,
+  ): UserResponse {
+    const profiles = 'profiles' in account ? account.profiles ?? [] : [];
+    const activeProfile = profiles.find((profile) => profile.isActive);
+    const anyProfile = profiles[0];
+    const userRole =
+      'userRole' in account
+        ? account.userRole
+        : activeProfile?.userRole ?? anyProfile?.userRole ?? null;
+
+    return {
+      id: account.id,
+      documentType: account.documentType,
+      documentId: account.documentId,
+      firstName: account.firstName,
+      lastName: account.lastName,
+      email: account.email ?? null,
+      phone: account.phone ?? null,
+      userStatus: account.userStatus as userStatus.ACTIVE | userStatus.INACTIVE,
+      isActive: account.isActive,
+      userRole,
+    };
+  }
+
+  private mapDatabaseError(error: unknown): void {
+    if (!(error instanceof QueryFailedError)) return;
+    const driverError = error.driverError as {
+      code?: string;
+      constraint?: string;
+    };
+    if (driverError.code !== '23505') return;
+
+    const field = driverError.constraint?.includes('document')
+      ? 'documentId'
+      : 'email';
+    throw new ConflictException({
+      details: [
+        {
+          field,
+          reason:
+            field === 'email'
+              ? 'Ya existe una cuenta con ese correo.'
+              : 'Ya existe una cuenta con ese documento.',
+        },
+      ],
+    });
+  }
 }

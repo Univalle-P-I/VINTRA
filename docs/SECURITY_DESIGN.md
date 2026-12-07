@@ -5,15 +5,17 @@
 El contrato HTTP de autenticación y permisos de API v1 es normativo y está en
 [`docs/openapi.yaml`](openapi.yaml). Este documento complementa ese contrato con
 controles de implementación y despliegue; no define rutas, roles ni mecanismos
-HTTP alternativos. Los handlers y guards aún deben implementarse y verificarse.
+HTTP alternativos. Los handlers de sesión, cuentas y recuperación, junto con
+los guards de autenticación y rol, ya están implementados; la verificación
+integrada requiere una base de datos local disponible.
 
 ## Identidad y autenticación
 
-- Implementar el flujo publicado: login con email/contraseña, Bearer JWT, refresh de un solo uso con rotación, cierre de sesión y recuperación de contraseña. El perfil de cuenta es la fuente de roles; la UI no asigna identidad ni autoridad.
+- Flujo implementado: login con email/contraseña, Bearer JWT, refresh de un solo uso con rotación, cierre de sesión, cambio y recuperación de contraseña. El perfil activo de cuenta es la fuente de roles; la UI no asigna identidad ni autoridad.
 - Guardar hashes de credenciales con algoritmo de derivación de contraseñas reconocido y parámetros vigentes al implementarlo; nunca texto plano ni cifrado reversible. La selección concreta se registra con fecha y justificación al aprobar autenticación.
 - Definir parámetros criptográficos, expiración, revocación global y almacenamiento de tokens según política de seguridad; esos parámetros no autorizan cambiar la forma HTTP publicada.
 - La v1 no define autenticación por cookies; no sustituir el Bearer JWT por cookies o proveedor externo sin versionar el contrato y coordinar la migración de clientes.
-- No incluir credenciales/tokens en URL, logs, capturas de CI ni mensajes de error.
+- No incluir credenciales/tokens en rutas o query strings de API, logs, capturas de CI ni mensajes de error. Los enlaces de recuperación llevan el token de un solo uso en el fragmento del frontend; la pantalla debe limpiarlo del historial después de leerlo.
 
 ## Autorización
 
@@ -43,6 +45,10 @@ HTTP alternativos. Los handlers y guards aún deben implementarse y verificarse.
 - Validar al iniciar la app variables obligatorias y formato. Evitar fallback silencioso a credenciales o endpoints de desarrollo en builds productivos.
 - Rotar y revocar secretos al sospechar exposición. Limitar el alcance de credenciales de DB y despliegue; separar staging y producción.
 - No exponer secretos en logs de `docker compose config`, workflows ni comandos copiables.
+- El correo de recuperación usa Gmail SMTP (`smtp.gmail.com`, puerto 587 con STARTTLS). Configurar `SMTP_USER=systemsvintra@gmail.com` y una contraseña de aplicación en `SMTP_APP_PASSWORD`; no usar la contraseña normal de Google ni incluir la clave en el repositorio.
+- La cuenta de Google debe tener verificación en dos pasos habilitada para crear una contraseña de aplicación. `SMTP_FROM` debe ser esa cuenta o un alias que Gmail permita enviar.
+- `FRONTEND_PUBLIC_URL` debe apuntar a la URL pública del frontend de ese entorno para que los enlaces de restablecimiento abran la aplicación correcta.
+- `AUTH_PASSWORD_RESET_TOKEN_TTL_MINUTES` y `AUTH_PASSWORD_RESET_COOLDOWN_SECONDS` controlan el vencimiento y la frecuencia de emisión de enlaces; el endpoint responde `202` sin esperar el envío para no revelar si el correo existe por el tiempo de respuesta.
 
 ## Datos, privacidad y auditoría
 

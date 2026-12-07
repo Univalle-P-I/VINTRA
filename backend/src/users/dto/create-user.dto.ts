@@ -1,14 +1,19 @@
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsEmail,
   IsEnum,
+  IsIn,
   IsNotEmpty,
+  IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
 import { documentType } from '../../common/enums/document-type.enum.js';
+import { roles } from '../../common/enums/roles.enum.js';
+import { userStatus } from '../../common/enums/user-status.enum.js';
 
-/** Public fields required to create an account; status and security fields stay server-managed. */
+/** Account fields accepted by the admin create endpoint; passwords stay server-managed. */
 export class CreateUserDto {
   @IsEnum(documentType)
   documentType!: documentType;
@@ -44,8 +49,21 @@ export class CreateUserDto {
   @MaxLength(80)
   lastName!: string;
 
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
   @MaxLength(20)
-  phone!: string;
+  phone?: string | null;
 
+  @IsEnum(roles)
+  userRole!: roles;
+
+  @IsIn([userStatus.ACTIVE, userStatus.INACTIVE])
+  userStatus!: userStatus.ACTIVE | userStatus.INACTIVE;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive = true;
 }
