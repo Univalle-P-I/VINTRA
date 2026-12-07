@@ -133,6 +133,11 @@ describe('HorariosService', () => {
         startTime: '06:00:00',
         endTime: '10:00:00',
         daysOfWeek: [1, 3, 5],
+        days: [
+          { dayOfWeek: 1, microrouteScheduleId: 'link-1' },
+          { dayOfWeek: 3, microrouteScheduleId: 'link-3' },
+          { dayOfWeek: 5, microrouteScheduleId: 'link-5' },
+        ],
         dayAssociations: [
           { dayOfWeek: 1, microrouteScheduleId: 'link-1' },
           { dayOfWeek: 3, microrouteScheduleId: 'link-3' },
@@ -154,6 +159,11 @@ describe('HorariosService', () => {
       id: 'schedule-2',
       microrouteId: ROUTE_ID,
       daysOfWeek: [1, 3, 5],
+      days: [
+        { dayOfWeek: 1, microrouteScheduleId: 'link-1' },
+        { dayOfWeek: 3, microrouteScheduleId: 'link-3' },
+        { dayOfWeek: 5, microrouteScheduleId: 'link-5' },
+      ],
       dayAssociations: [
         { dayOfWeek: 1, microrouteScheduleId: 'link-1' },
         { dayOfWeek: 3, microrouteScheduleId: 'link-3' },

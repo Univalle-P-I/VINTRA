@@ -278,6 +278,13 @@ export class UserService {
       await accounts.save(account);
 
       await transaction.query(
+        `UPDATE password_reset_token
+         SET is_active = false, used_at = $1
+         WHERE user_account_id = $2 AND is_active = true AND used_at IS NULL`,
+        [now, userId],
+      );
+
+      await transaction.query(
         `UPDATE session
          SET is_active = false, revoked_at = $1, last_used_at = $1
          WHERE user_account_id = $2 AND is_active = true AND id <> $3`,

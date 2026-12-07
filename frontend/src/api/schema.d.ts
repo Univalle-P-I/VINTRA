@@ -1401,7 +1401,14 @@ export interface components {
             startTime: string;
             endTime: string;
             daysOfWeek: number[];
+            /** @description Per-day microroute_schedule links; use the ID for assignment creation. Alias for dayAssociations. */
+            days: {
+                dayOfWeek: number;
+                /** Format: uuid */
+                microrouteScheduleId: string;
+            }[];
             /** @description Per-day microroute_schedule links; use the ID for assignment creation. */
+            /** @deprecated Backward-compatible alias for days. */
             dayAssociations: {
                 dayOfWeek: number;
                 /** Format: uuid */

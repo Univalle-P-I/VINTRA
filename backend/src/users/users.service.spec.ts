@@ -185,6 +185,11 @@ describe('UserService.changePassword', () => {
       lockedUntil: null,
     });
     expect(passwordHasher.hash).toHaveBeenCalledWith('NewPassword1!');
+    expect(transaction.query).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('UPDATE password_reset_token'),
+      [expect.any(Date), 'user-1'],
+    );
     expect(transaction.query).toHaveBeenCalledWith(
       expect.stringContaining('id <> $3'),
       [expect.any(Date), 'user-1', 'current-session'],

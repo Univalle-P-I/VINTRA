@@ -37,7 +37,7 @@ describe("RoutePanel conectado a la API", () => {
     api.listMicroroutes.mockResolvedValue([MICRO])
     api.listNeighborhoods.mockResolvedValue([])
     vi.mocked(schedulesApi.listSchedules).mockResolvedValue([])
-    vi.mocked(schedulesApi.createSchedule).mockResolvedValue({ id: "schedule-1", name: "Horario", microrouteId: MICRO.id, startTime: "06:00:00", endTime: "10:00:00", daysOfWeek: [1], dayAssociations: [{ dayOfWeek: 1, microrouteScheduleId: "link-1" }], isActive: true })
+    vi.mocked(schedulesApi.createSchedule).mockResolvedValue({ id: "schedule-1", name: "Horario", microrouteId: MICRO.id, startTime: "06:00:00", endTime: "10:00:00", daysOfWeek: [1], days: [{ dayOfWeek: 1, microrouteScheduleId: "link-1" }], dayAssociations: [{ dayOfWeek: 1, microrouteScheduleId: "link-1" }], isActive: true })
   })
 
   it("lista macro y microrrutas y dibuja sus trazados en el mapa", async () => {
@@ -128,7 +128,7 @@ describe("RoutePanel conectado a la API", () => {
 
   it("programa un horario con el cuerpo de CreateSchedule cuando el servicio existe", async () => {
     vi.mocked(schedulesApi.listSchedules).mockResolvedValue([])
-    vi.mocked(schedulesApi.createSchedule).mockResolvedValue({ id: "s-1", name: "Turno mañana", microrouteId: "mi-1", startTime: "06:00", endTime: "10:00", daysOfWeek: [1, 3], dayAssociations: [{ dayOfWeek: 1, microrouteScheduleId: "link-1" }, { dayOfWeek: 3, microrouteScheduleId: "link-3" }], isActive: true })
+    vi.mocked(schedulesApi.createSchedule).mockResolvedValue({ id: "s-1", name: "Turno mañana", microrouteId: "mi-1", startTime: "06:00", endTime: "10:00", daysOfWeek: [1, 3], days: [{ dayOfWeek: 1, microrouteScheduleId: "link-1" }, { dayOfWeek: 3, microrouteScheduleId: "link-3" }], dayAssociations: [{ dayOfWeek: 1, microrouteScheduleId: "link-1" }, { dayOfWeek: 3, microrouteScheduleId: "link-3" }], isActive: true })
     const user = userEvent.setup()
     renderPanel()
     await screen.findByText("Zona Centro")

@@ -3402,7 +3402,7 @@ components:
 
     Schedule:
       type: object
-      required: [id, name, microrouteId, startTime, endTime, daysOfWeek, dayAssociations, isActive]
+      required: [id, name, microrouteId, startTime, endTime, daysOfWeek, days, dayAssociations, isActive]
       properties:
         id:
           type: string
@@ -3426,9 +3426,24 @@ components:
             type: integer
             minimum: 1
             maximum: 7
+        days:
+          type: array
+          description: Per-day microroute_schedule links; use the ID for assignment creation. Alias for dayAssociations.
+          items:
+            type: object
+            required: [dayOfWeek, microrouteScheduleId]
+            properties:
+              dayOfWeek:
+                type: integer
+                minimum: 1
+                maximum: 7
+              microrouteScheduleId:
+                type: string
+                format: uuid
         dayAssociations:
           type: array
-          description: Per-day microroute_schedule links; use the ID for assignment creation.
+          deprecated: true
+          description: Backward-compatible alias for days. Use days for assignment creation.
           items:
             type: object
             required: [dayOfWeek, microrouteScheduleId]

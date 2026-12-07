@@ -100,6 +100,7 @@ export class HorariosService {
       startTime: row.startTime,
       endTime: row.endTime,
       daysOfWeek: this.parseDays(row.daysOfWeek),
+      days: this.parseDayAssociations(row.dayAssociations),
       dayAssociations: this.parseDayAssociations(row.dayAssociations),
       isActive: row.isActive,
     }));
@@ -180,6 +181,12 @@ export class HorariosService {
           startTime: schedule.startTime,
           endTime: schedule.endTime,
           daysOfWeek: [...dto.daysOfWeek].sort((a, b) => a - b),
+          days: dayAssociations
+            .map((link) => ({
+              dayOfWeek: link.dayOfWeek,
+              microrouteScheduleId: link.id,
+            }))
+            .sort((a, b) => a.dayOfWeek - b.dayOfWeek),
           dayAssociations: dayAssociations
             .map((link) => ({
               dayOfWeek: link.dayOfWeek,
