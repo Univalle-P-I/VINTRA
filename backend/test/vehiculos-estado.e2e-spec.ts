@@ -1,5 +1,4 @@
 import { INestApplication } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { App } from 'supertest/types';
 import request from 'supertest';
@@ -8,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 
 import { roles } from '../src/common/enums/roles.enum';
 import { AppModule } from '../src/app.module';
+import { issueE2eToken } from './e2e-auth';
 
 const TEST_JWT_SECRET = 'vintra-e2e-test-secret-at-least-32-characters';
 const SEEDED_ADMIN_ID = '00000000-0000-4000-8000-000000000001';
@@ -32,15 +32,8 @@ describe('Vehículos (e2e, PostgreSQL)', () => {
     app.setGlobalPrefix('api/v1');
     await app.init();
 
-    const jwtService = app.get(JwtService);
-    adminAuthorization = `Bearer ${jwtService.sign({
-      sub: SEEDED_ADMIN_ID,
-      roles: [roles.ADMIN],
-    })}`;
-    driverAuthorization = `Bearer ${jwtService.sign({
-      sub: SEEDED_DRIVER_ID,
-      roles: [roles.DRIVER],
-    })}`;
+    adminAuthorization = `Bearer ${await issueE2eToken(app, SEEDED_ADMIN_ID, roles.ADMIN)}`;
+    driverAuthorization = `Bearer ${await issueE2eToken(app, SEEDED_DRIVER_ID, roles.DRIVER)}`;
 
     const typesResponse = await request(app.getHttpServer())
       .get('/api/v1/vehicle-types')

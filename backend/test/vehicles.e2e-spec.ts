@@ -1,5 +1,4 @@
 import { INestApplication } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { App } from 'supertest/types';
 import request from 'supertest';
@@ -7,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { roles } from '../src/common/enums/roles.enum';
 import { AppModule } from '../src/app.module';
+import { issueE2eToken } from './e2e-auth';
 
 const TEST_JWT_SECRET = 'vintra-e2e-test-secret-at-least-32-characters';
 
@@ -78,10 +78,7 @@ describe('Vehicles (e2e, PostgreSQL)', () => {
     }
     vehicleTypeId = vehicleType.id;
 
-    const token = app.get(JwtService).sign({
-      sub: actor.id,
-      roles: [roles.ADMIN],
-    });
+    const token = await issueE2eToken(app, actor.id, roles.ADMIN);
     authorization = `Bearer ${token}`;
   });
 

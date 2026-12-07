@@ -1,5 +1,4 @@
 import { INestApplication } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { App } from 'supertest/types';
 import request from 'supertest';
@@ -7,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { roles } from '../src/common/enums/roles.enum';
 import { AppModule } from '../src/app.module';
+import { issueE2eToken } from './e2e-auth';
 
 const TEST_JWT_SECRET = 'vintra-e2e-test-secret-at-least-32-characters';
 
@@ -109,10 +109,7 @@ describe('Auditoría de asignaciones (e2e)', () => {
 
     actorId = actor.id;
 
-    const token = app.get(JwtService).sign({
-      sub: actorId,
-      roles: [roles.ADMIN],
-    });
+    const token = await issueE2eToken(app, actorId, roles.ADMIN);
 
     authorization = `Bearer ${token}`;
   });
@@ -339,10 +336,7 @@ describe('Auditoría de asignaciones (e2e)', () => {
       .set('Authorization', authorization)
       .expect(200);
 
-    const driverToken = app.get(JwtService).sign({
-      sub: actorId,
-      roles: [roles.DRIVER],
-    });
+    const driverToken = await issueE2eToken(app, actorId, roles.DRIVER);
     await request(app.getHttpServer())
       .get(`/api/v1/assignments/${assignmentId}/history`)
       .set('Authorization', `Bearer ${driverToken}`)
