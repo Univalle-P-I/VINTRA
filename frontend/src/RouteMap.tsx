@@ -9,16 +9,17 @@ import type { MapData } from "./mapData"
 const PALETTE = ["#075c42", "#0b6b8a", "#8a5300", "#7a3b8f", "#a3262a", "#2f5d9e"]
 type Selection = { kind: string; name: string; extra?: string }
 
-export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaventura" }: { data?: MapData; label?: string }) {
+export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaventura", draftPoints = [], onMapPoint }: { data?: MapData; label?: string; draftPoints?: [number, number][]; onMapPoint?: (point: [number, number]) => void }) {
   const host = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const layersRef = useRef<Record<string, L.LayerGroup>>({})
+  const draftLayerRef = useRef<L.LayerGroup | null>(null)
   const [visible, setVisible] = useState({ macro: true, micro: true, barrios: true, pos: true })
   const [selected, setSelected] = useState<Selection | null>(null)
 
   const hasData = useMemo(
-    () => data.macroroutes.features.length + data.microroutes.features.length + data.neighborhoods.features.length + data.positions.length > 0,
-    [data],
+    () => Boolean(onMapPoint) || data.macroroutes.features.length + data.microroutes.features.length + data.neighborhoods.features.length + data.positions.length > 0,
+    [data, onMapPoint],
   )
 
   // Mapa base: se crea una vez.
@@ -34,8 +35,26 @@ export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaven
       micro: L.layerGroup().addTo(map),
       pos: L.layerGroup().addTo(map),
     }
+    draftLayerRef.current = L.layerGroup().addTo(map)
     return () => { map.remove(); mapRef.current = null }
   }, [])
+
+  // Route creation mode: clicks add [lat, lng] draft points without any API call.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !onMapPoint) return
+    const addPoint = (event: L.LeafletMouseEvent) => onMapPoint([event.latlng.lat, event.latlng.lng])
+    map.on("click", addPoint)
+    return () => { map.off("click", addPoint) }
+  }, [onMapPoint])
+
+  useEffect(() => {
+    const layer = draftLayerRef.current
+    if (!layer) return
+    layer.clearLayers()
+    if (draftPoints.length > 1) L.polyline(draftPoints, { color: "#d35e00", weight: 5, dashArray: "7 5" }).addTo(layer)
+    draftPoints.forEach((point, index) => L.circleMarker(point, { radius: index === 0 ? 7 : 5, color: "#fff", weight: 2, fillColor: "#d35e00", fillOpacity: 1 }).addTo(layer))
+  }, [draftPoints])
 
   // Capas con datos.
   useEffect(() => {
@@ -101,7 +120,7 @@ export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaven
         <Button quiet onClick={() => mapRef.current?.setView(BUENAVENTURA_CENTER, DEFAULT_ZOOM)}>Centrar en Buenaventura</Button>
       </div>
       <div className="map-stage">
-        <div aria-label={label} className="map-canvas" ref={host} role="region" />
+        <div aria-label={label} className={`map-canvas${onMapPoint ? " map-canvas--draw" : ""}`} ref={host} role="region" />
         {!hasData && (
           <div className="map-empty" role="note">
             <strong>Aún no hay rutas ni posiciones para dibujar</strong>

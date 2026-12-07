@@ -32,6 +32,11 @@ function createHarness(
       microrouteId: ROUTE_ID,
       microrouteName: 'Ruta Centro',
       daysOfWeek: '{5,1,3}',
+      days: [
+        { dayOfWeek: 5, microrouteScheduleId: 'link-5' },
+        { dayOfWeek: 1, microrouteScheduleId: 'link-1' },
+        { dayOfWeek: 3, microrouteScheduleId: 'link-3' },
+      ],
     },
   ];
   const queryBuilder = {
@@ -59,7 +64,9 @@ function createHarness(
   };
   const linkStore = {
     create: jest.fn((value: Partial<MicrorouteSchedule>) => value),
-    save: jest.fn().mockResolvedValue(undefined),
+    save: jest.fn(async (value: Partial<MicrorouteSchedule>[]) =>
+      value.map((link) => ({ ...link, id: `link-${link.dayOfWeek}` })),
+    ),
   };
   const routeStore = {
     findOneBy: jest.fn().mockResolvedValue(route),
@@ -123,6 +130,11 @@ describe('HorariosService', () => {
         startTime: '06:00:00',
         endTime: '10:00:00',
         daysOfWeek: [1, 3, 5],
+        days: [
+          { dayOfWeek: 1, microrouteScheduleId: 'link-1' },
+          { dayOfWeek: 3, microrouteScheduleId: 'link-3' },
+          { dayOfWeek: 5, microrouteScheduleId: 'link-5' },
+        ],
         isActive: true,
       },
     ]);
@@ -139,6 +151,11 @@ describe('HorariosService', () => {
       id: 'schedule-2',
       microrouteId: ROUTE_ID,
       daysOfWeek: [1, 3, 5],
+      days: [
+        { dayOfWeek: 1, microrouteScheduleId: 'link-1' },
+        { dayOfWeek: 3, microrouteScheduleId: 'link-3' },
+        { dayOfWeek: 5, microrouteScheduleId: 'link-5' },
+      ],
       isActive: true,
     });
 

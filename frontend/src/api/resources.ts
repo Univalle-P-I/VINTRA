@@ -1,26 +1,29 @@
 /**
- * Operaciones de la API implementadas en el backend, agrupadas por recurso.
+ * Operaciones HTTP de la API agrupadas por recurso.
  * Rutas, métodos y cuerpos siguen `docs/openapi.yaml`; los tipos vienen de
  * `./types`, generados desde ese contrato.
  */
 import { apiRequest } from "./client"
 import type {
-  Assignment,
   CreateCrew,
   CreateCrewMember,
   CreateMacroroute,
   CreateMicroroute,
   CreateSchedule,
+  CreateAssignment,
+  CreateUser,
   CreateVehicle,
+  Assignment,
   Crew,
   CrewMember,
-  DashboardSummary,
   Driver,
   Macroroute,
-  MapData,
   Microroute,
   Neighborhood,
   Schedule,
+  User,
+  DashboardSummary,
+  MapData,
   UpdateDriver,
   UpdateVehicleStatus,
   Vehicle,
@@ -31,6 +34,7 @@ import type { components } from "./schema"
 type Schemas = components["schemas"]
 export type VehicleStatusRule = Schemas["VehicleStatusRule"]
 export type MicrorouteNeighborhood = Schemas["MicrorouteNeighborhood"]
+export type NeighborhoodOrder = Schemas["NeighborhoodOrder"]
 
 /** Arma `?a=1&b=2` omitiendo los valores vacíos. */
 function query(params: Record<string, string | number | boolean | undefined>): string {
@@ -44,6 +48,7 @@ function query(params: Record<string, string | number | boolean | undefined>): s
 
 const post = <T>(path: string, body: unknown) => apiRequest<T>(path, { method: "POST", body })
 const patch = <T>(path: string, body: unknown) => apiRequest<T>(path, { method: "PATCH", body })
+const put = <T>(path: string, body: unknown) => apiRequest<T>(path, { method: "PUT", body })
 
 // ── Flota (HU2/HU3) ──────────────────────────────────────────────
 export const fleetApi = {
@@ -76,30 +81,50 @@ export const routesApi = {
   listNeighborhoods: () => apiRequest<Neighborhood[]>("/barrios"),
   listMicrorouteNeighborhoods: (microrouteId: string) =>
     apiRequest<MicrorouteNeighborhood[]>(`/microrutas/${microrouteId}/barrios`),
+  replaceMicrorouteNeighborhoods: (microrouteId: string, body: NeighborhoodOrder) =>
+    put<MicrorouteNeighborhood[]>(`/microrutas/${microrouteId}/barrios`, body),
 }
 
-// ── Horarios de ruta (HU5) ───────────────────────────────────────
+// ── Horarios, asignaciones y vistas operativas ───────────────────
 export const schedulesApi = {
   listSchedules: () => apiRequest<Schedule[]>("/schedules"),
   createSchedule: (body: CreateSchedule) => post<Schedule>("/schedules", body),
 }
 
-// ── Asignaciones, seguimiento y resumen (HU10–HU12) ──────────────
-export type AssignmentFilters = { from?: string; to?: string; crewId?: string; vehicleId?: string; microrouteId?: string }
+export type AssignmentFilters = {
+  from?: string
+  to?: string
+  crewId?: string
+  vehicleId?: string
+  microrouteId?: string
+  page?: number
+  limit?: number
+}
 
 /**
- * `GET /assignments` y `/assignments/me` paginan (20 por defecto, máximo 100).
- * Se pide la página máxima; si llega completa, la pantalla avisa que puede
- * haber más resultados y sugiere filtrar.
+ * GET /assignments y /assignments/me paginan; el máximo es 100.
  */
 export const ASSIGNMENTS_PAGE_LIMIT = 100
 
 export const operationsApi = {
   listAssignments: (filters: AssignmentFilters = {}) =>
-    apiRequest<Assignment[]>(`/assignments${query({ ...filters, limit: ASSIGNMENTS_PAGE_LIMIT })}`),
-  /** Asignaciones del conductor autenticado; `date` es YYYY-MM-DD en America/Bogota. */
+    apiRequest<Assignment[]>(
+      `/assignments${query({ ...filters, limit: ASSIGNMENTS_PAGE_LIMIT })}`,
+    ),
+  createAssignment: (body: CreateAssignment) =>
+    post<Assignment>("/assignments", body),
   myAssignments: (date: string) =>
-    apiRequest<Assignment[]>(`/assignments/me${query({ date, limit: ASSIGNMENTS_PAGE_LIMIT })}`),
+    apiRequest<Assignment[]>(
+      `/assignments/me${query({ date, limit: ASSIGNMENTS_PAGE_LIMIT })}`,
+    ),
   getMapData: () => apiRequest<MapData>("/map-data"),
-  getDashboardSummary: (date: string) => apiRequest<DashboardSummary>(`/dashboard/summary${query({ date })}`),
+  getDashboardSummary: (date: string) =>
+    apiRequest<DashboardSummary>(`/dashboard/summary${query({ date })}`),
+}
+
+export const usersApi = {
+  listUsers: (
+    params: { q?: string; userRole?: User["userRole"]; isActive?: boolean } = {},
+  ) => apiRequest<User[]>(`/users${query(params)}`),
+  createUser: (body: CreateUser) => post<User>("/users", body),
 }

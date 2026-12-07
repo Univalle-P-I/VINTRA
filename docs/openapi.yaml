@@ -3353,7 +3353,7 @@ components:
 
     Schedule:
       type: object
-      required: [id, name, microrouteId, startTime, endTime, daysOfWeek, isActive]
+      required: [id, name, microrouteId, startTime, endTime, daysOfWeek, days, isActive]
       properties:
         id:
           type: string
@@ -3377,6 +3377,20 @@ components:
             type: integer
             minimum: 1
             maximum: 7
+        days:
+          type: array
+          description: Active microroute_schedule associations; use microrouteScheduleId when creating an assignment.
+          items:
+            type: object
+            required: [dayOfWeek, microrouteScheduleId]
+            properties:
+              dayOfWeek:
+                type: integer
+                minimum: 1
+                maximum: 7
+              microrouteScheduleId:
+                type: string
+                format: uuid
         isActive:
           type: boolean
 

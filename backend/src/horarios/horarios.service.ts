@@ -22,6 +22,7 @@ interface ScheduleListRow {
   microrouteId: string;
   microrouteName: string;
   daysOfWeek: number[] | string;
+  days: { dayOfWeek: number; microrouteScheduleId: string }[] | string;
 }
 
 @Injectable()
@@ -48,6 +49,13 @@ export class HorariosService {
       .addSelect(
         'ARRAY_AGG(DISTINCT link.dayOfWeek ORDER BY link.dayOfWeek)',
         'daysOfWeek',
+      )
+      .addSelect(
+        `JSON_AGG(JSON_BUILD_OBJECT(
+          'dayOfWeek', link.dayOfWeek,
+          'microrouteScheduleId', link.id
+        ) ORDER BY link.dayOfWeek)`,
+        'days',
       )
       .where('link.isActive = true')
       .groupBy('schedule.id')
@@ -87,6 +95,7 @@ export class HorariosService {
       startTime: row.startTime,
       endTime: row.endTime,
       daysOfWeek: this.parseDays(row.daysOfWeek),
+      days: this.parseScheduleDays(row.days),
       isActive: row.isActive,
     }));
   }
@@ -147,7 +156,7 @@ export class HorariosService {
         );
 
         const links = manager.getRepository(MicrorouteSchedule);
-        await links.save(
+        const savedLinks = await links.save(
           dto.daysOfWeek.map((dayOfWeek) =>
             links.create({
               microroute: { id: microroute.id },
@@ -166,6 +175,12 @@ export class HorariosService {
           startTime: schedule.startTime,
           endTime: schedule.endTime,
           daysOfWeek: [...dto.daysOfWeek].sort((a, b) => a - b),
+          days: savedLinks
+            .map((link) => ({
+              dayOfWeek: link.dayOfWeek,
+              microrouteScheduleId: link.id,
+            }))
+            .sort((a, b) => a.dayOfWeek - b.dayOfWeek),
           isActive: schedule.isActive,
         };
       });
@@ -197,6 +212,19 @@ export class HorariosService {
             .map(Number)
         : value;
     return days.map(Number).sort((a, b) => a - b);
+  }
+
+  private parseScheduleDays(
+    value: { dayOfWeek: number; microrouteScheduleId: string }[] | string,
+  ): { dayOfWeek: number; microrouteScheduleId: string }[] {
+    const days: { dayOfWeek: number; microrouteScheduleId: string }[] =
+      typeof value === 'string' ? JSON.parse(value) : value;
+    return days
+      .map((day) => ({
+        dayOfWeek: Number(day.dayOfWeek),
+        microrouteScheduleId: day.microrouteScheduleId,
+      }))
+      .sort((a, b) => a.dayOfWeek - b.dayOfWeek);
   }
 
   private mapDatabaseError(error: unknown): void {

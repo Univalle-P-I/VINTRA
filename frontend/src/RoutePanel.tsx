@@ -1,13 +1,13 @@
-import { FormEvent, useMemo, useState } from "react"
+import { FormEvent, useEffect, useMemo, useState } from "react"
 import type { Feature, FeatureCollection } from "geojson"
-import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField, TextAreaField } from "./ui"
+import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField } from "./ui"
 import type { Column } from "./ui"
 import { ApiError, isPendingService } from "./api/client"
 import { routesApi, schedulesApi } from "./api/resources"
 import type { Macroroute, Neighborhood } from "./api/types"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
-import { PendingService, QueryView } from "./QueryFeedback"
-import { parseRouteGeometry } from "./geometry"
+import { PendingQueryView, QueryView } from "./QueryFeedback"
+import type { MultiLineString } from "./geometry"
 import { useToast } from "./useToast"
 import { ScheduleTable } from "./ScheduleTable"
 import { DAYS } from "./days"
@@ -28,8 +28,6 @@ const FIELD_MESSAGES: Record<string, string> = {
 }
 /** `CreateSchedule.name` admite máximo 20 caracteres. */
 const SCHEDULE_NAME_MAX = 20
-const GEOM_HINT = "GeoJSON en EPSG:4326 ([longitud, latitud]). Acepta LineString, MultiLineString, Feature o FeatureCollection."
-const GEOM_EXAMPLE = '{"type":"LineString","coordinates":[[-77.03,3.88],[-77.02,3.89]]}'
 
 /** Convierte registros con `geom` del backend en una colección para el mapa. */
 function toCollection(items: { name: string; code?: string; geom: object }[]): FeatureCollection {
@@ -43,18 +41,19 @@ function toCollection(items: { name: string; code?: string; geom: object }[]): F
   }
 }
 
-export default function RoutePanel({ canManage = true }: { canManage?: boolean }) {
+export default function RoutePanel({ canManage = true, canManageSchedules = canManage }: { canManage?: boolean; canManageSchedules?: boolean }) {
   const macrosQuery = useApiQuery(routesApi.listMacroroutes)
   const microsQuery = useApiQuery(() => routesApi.listMicroroutes())
   const barriosQuery = useApiQuery(routesApi.listNeighborhoods)
-  const schedulesQuery = useApiQuery(schedulesApi.listSchedules)
-  const schedulesPending = isPendingService(schedulesQuery.error)
   const macroroutes = useMemo(() => macrosQuery.data ?? [], [macrosQuery.data])
   const microroutes = useMemo(() => microsQuery.data ?? [], [microsQuery.data])
+  const schedulesQuery = useApiQuery(schedulesApi.listSchedules)
+  const schedulesPending = isPendingService(schedulesQuery.error)
   const schedules = schedulesQuery.data ?? []
 
   const [modal, setModal] = useState<ModalKind>(null)
-  const [draft, setDraft] = useState({ code: "", name: "", geom: "", parent: "" })
+  const [draft, setDraft] = useState({ code: "", name: "", parent: "" })
+  const [routePoints, setRoutePoints] = useState<[number, number][]>([])
   const [micro, setMicro] = useState("")
   const [start, setStart] = useState("06:00")
   const [end, setEnd] = useState("10:00")
@@ -72,7 +71,7 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
   }), [macroroutes, microroutes, barriosQuery.data])
 
   const set = (key: keyof typeof draft) => (value: string) => setDraft((d) => ({ ...d, [key]: value }))
-  const close = () => { setModal(null); setDraft({ code: "", name: "", geom: "", parent: "" }); setMicro(""); setDays([]); setErrors({}) }
+  const close = () => { setModal(null); setDraft({ code: "", name: "", parent: "" }); setRoutePoints([]); setMicro(""); setDays([]); setErrors({}) }
   const open = (k: ModalKind) => {
     setDraft((d) => ({ ...d, parent: macroroutes[0]?.id ?? "" }))
     setMicro(microroutes[0]?.id ?? "")
@@ -80,18 +79,17 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
   }
 
   /** Validación común de macro y microrrutas; devuelve el trazado si todo está bien. */
-  function validate(kind: "macro" | "micro") {
+  function validate(kind: "macro" | "micro"): MultiLineString | null {
     const next: Record<string, string> = {}
     if (!draft.code.trim()) next.code = "Escribe el código de la ruta."
     if (!draft.name.trim()) next.name = "Escribe el nombre de la ruta."
     if (kind === "micro" && !draft.parent) next.macrorouteId = "Selecciona una macrorruta."
-    const parsed = parseRouteGeometry(draft.geom)
-    if (!parsed.ok) next.geom = parsed.error
+    if (routePoints.length < 2) next.geom = "Haz clic al menos en dos puntos del mapa para dibujar el trazado."
     setErrors(next)
-    return Object.keys(next).length || !parsed.ok ? null : parsed.geometry
+    if (Object.keys(next).length) return null
+    return { type: "MultiLineString", coordinates: [routePoints.map(([lat, lng]) => [lng, lat] as [number, number])] }
   }
 
-  /** Guarda y traduce los errores; `conflict` es el mensaje para un 409. */
   async function submit(work: () => Promise<unknown>, done: () => void, conflict: Record<string, string> = { code: "Ya existe una ruta con ese código." }) {
     setSaving(true)
     try {
@@ -152,18 +150,31 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
     { header: "Estado", render: (m) => <Badge tone={m.isActive ? "ok" : "neutral"}>{m.isActive ? "Activa" : "Inactiva"}</Badge> },
   ]
 
-  const geomField = <TextAreaField label="Trazado (GeoJSON)" value={draft.geom} onChange={set("geom")} error={errors.geom} hint={GEOM_HINT} placeholder={GEOM_EXAMPLE} required />
+  const routeSketch = <>
+    <div className="field">
+      <span>Dibuja el trazado en el mapa</span>
+      <p className="hint">Haz clic en el mapa para agregar puntos en orden. El trazado se enviará como GeoJSON MultiLineString.</p>
+      <MapView data={NO_MAP_DATA} label="Mapa para dibujar el trazado" draftPoints={routePoints} onMapPoint={(point) => setRoutePoints((current) => [...current, point])} />
+      <div className="actions">
+        <Button disabled={!routePoints.length} onClick={() => setRoutePoints((points) => points.slice(0, -1))}>Deshacer último punto</Button>
+        <Button disabled={!routePoints.length} onClick={() => setRoutePoints([])}>Limpiar trazado</Button>
+      </div>
+      {errors.geom && <span className="error-text" role="alert">{errors.geom}</span>}
+    </div>
+  </>
   const formAlert = errors.form && <p className="form-alert" role="alert">{errors.form}</p>
 
   return <>
     <PageHeading
       title="Gestión de rutas"
       description="Organiza las macrorrutas, las microrrutas que las componen y los horarios en que se recolecta."
-      action={canManage ? (
+      action={(canManage || canManageSchedules) ? (
         <div className="actions">
+          {canManage && <>
           <Button icon="plus" primary onClick={() => open("macro")}>Nueva macrorruta</Button>
           <Button disabled={!macroroutes.length} onClick={() => open("micro")}>Nueva microrruta</Button>
-          <Button disabled={!microroutes.length || schedulesPending} onClick={() => open("schedule")}>Programar horario</Button>
+          </>}
+          {canManageSchedules && <Button disabled={!microroutes.length || schedulesPending} onClick={() => open("schedule")}>Programar horario</Button>}
         </div>) : undefined}
     />
     {macrosQuery.data && microsQuery.data && schedulesQuery.data && <div className="figures">
@@ -193,15 +204,17 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
           {microroutes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </SelectField>
         {selectedMicro
-          ? <MicrorouteNeighborhoods microrouteId={selectedMicro} />
+          ? barriosQuery.data === undefined
+            ? <QueryView query={barriosQuery} what="los barrios disponibles">{() => null}</QueryView>
+            : <MicrorouteNeighborhoods key={selectedMicro} microrouteId={selectedMicro} neighborhoods={barriosQuery.data} canManage={canManage} onSaved={() => show("Barrios y orden de visita guardados.")} />
           : <EmptyState title="Selecciona una microrruta"><p>Verás sus barrios en el orden en que se recorren.</p></EmptyState>}
       </Section>
     </div>
 
     <Section title="Horarios de recolección" subtitle="Días y horas en que cada microrruta presta el servicio.">
-      <QueryView query={schedulesQuery} what="los horarios" pending={<PendingService title="Los horarios aún no están disponibles" operations={["GET /schedules", "POST /schedules"]} />}>
-        {(items) => <ScheduleTable schedules={items} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />}
-      </QueryView>
+      <PendingQueryView query={schedulesQuery} what="los horarios" title="Los horarios aún no están disponibles" operations={["GET /schedules", "POST /schedules"]}>
+        {(items) => <ScheduleTable schedules={items} microroutes={microroutes} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />}
+      </PendingQueryView>
     </Section>
 
     {modal === "macro" && (
@@ -211,7 +224,7 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
             <Field label="Código" value={draft.code} onChange={set("code")} error={errors.code} hint="Identificador corto, p. ej. MAC-01." required />
             <Field label="Nombre" value={draft.name} onChange={set("name")} error={errors.name} required />
           </div>
-          {geomField}
+          {routeSketch}
           {formAlert}
           <div className="actions" style={{ marginTop: 16 }}>
             <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Crear macrorruta"}</Button>
@@ -229,7 +242,7 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
             <Field label="Código" value={draft.code} onChange={set("code")} error={errors.code} required />
             <Field label="Nombre" value={draft.name} onChange={set("name")} error={errors.name} required />
           </div>
-          {geomField}
+          {routeSketch}
           {formAlert}
           <div className="actions" style={{ marginTop: 16 }}>
             <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Crear microrruta"}</Button>
@@ -268,17 +281,83 @@ export default function RoutePanel({ canManage = true }: { canManage?: boolean }
 }
 
 /** `GET /microrutas/{id}/barrios`: barrios ordenados por `orderVisit`. */
-function MicrorouteNeighborhoods({ microrouteId }: { microrouteId: string }) {
+function MicrorouteNeighborhoods({ microrouteId, neighborhoods, canManage, onSaved }: { microrouteId: string; neighborhoods: Neighborhood[]; canManage: boolean; onSaved: () => void }) {
   const query = useApiQuery(() => routesApi.listMicrorouteNeighborhoods(microrouteId), microrouteId)
+  const [orderedIds, setOrderedIds] = useState<string[]>([])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+  useEffect(() => {
+    if (query.data) setOrderedIds([...query.data].sort((a, b) => a.orderVisit - b.orderVisit).map((item) => item.neighborhoodId))
+  }, [query.data])
+
+  function toggle(id: string, checked: boolean) {
+    setOrderedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id))
+  }
+  function move(id: string, delta: -1 | 1) {
+    setOrderedIds((current) => {
+      const index = current.indexOf(id)
+      const nextIndex = index + delta
+      if (index < 0 || nextIndex < 0 || nextIndex >= current.length) return current
+      const next = [...current]
+      ;[next[index], next[nextIndex]] = [next[nextIndex], next[index]]
+      return next
+    })
+  }
+  async function saveOrder() {
+    setSaving(true)
+    setError("")
+    try {
+      await routesApi.replaceMicrorouteNeighborhoods(microrouteId, {
+        items: orderedIds.map((neighborhoodId, index) => ({ neighborhoodId, orderVisit: index + 1 })),
+      })
+      query.reload()
+      onSaved()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudieron guardar los barrios.")
+    } finally {
+      setSaving(false)
+    }
+  }
   return (
-    <QueryView query={query} what="los barrios">
+    <PendingQueryView query={query} what="los barrios" title="La consulta de barrios por microrruta no está disponible" operations={["GET /microrutas/{id}/barrios"]}>
       {(items) => items.length
-        ? <ol className="ordered-list">
-            {[...items].sort((a, b) => a.orderVisit - b.orderVisit).map((item) => (
+        ? <>
+            {canManage && <fieldset style={{ border: 0, margin: "12px 0", padding: 0 }}>
+              <legend style={{ fontWeight: 600, marginBottom: 8 }}>Barrios y orden de visita</legend>
+              <div style={{ display: "grid", gap: 8 }}>
+                {neighborhoods.filter((n) => n.isActive).map((neighborhood) => {
+                  const index = orderedIds.indexOf(neighborhood.id)
+                  return <div className="panel" key={neighborhood.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: 10 }}>
+                    <input aria-label={`Incluir ${neighborhood.name}`} checked={index >= 0} onChange={(e) => toggle(neighborhood.id, e.target.checked)} type="checkbox" />
+                    <span style={{ flex: 1 }}>{neighborhood.name}{neighborhood.commune && <span className="muted"> · {neighborhood.commune}</span>}</span>
+                    {index >= 0 && <><Badge tone="info">{index + 1}</Badge><Button quiet disabled={index === 0} onClick={() => move(neighborhood.id, -1)}>Subir</Button><Button quiet disabled={index === orderedIds.length - 1} onClick={() => move(neighborhood.id, 1)}>Bajar</Button></>}
+                  </div>
+                })}
+              </div>
+              {error && <p className="form-alert" role="alert">{error}</p>}
+              <div className="actions" style={{ marginTop: 12 }}><Button primary disabled={saving} onClick={() => void saveOrder()}>{saving ? "Guardando…" : "Guardar barrios y orden"}</Button></div>
+            </fieldset>}
+            <ol className="ordered-list">{[...items].sort((a, b) => a.orderVisit - b.orderVisit).map((item) => (
               <li key={item.id}><strong>{item.neighborhood.name}</strong>{item.neighborhood.commune && <span className="muted"> · {item.neighborhood.commune}</span>}</li>
-            ))}
-          </ol>
-        : <EmptyState title="Sin barrios asociados"><p>Esta microrruta todavía no tiene barrios asignados.</p></EmptyState>}
-    </QueryView>
+            ))}</ol>
+          </>
+        : <>
+            {canManage && <fieldset style={{ border: 0, margin: "12px 0", padding: 0 }}>
+              <legend style={{ fontWeight: 600, marginBottom: 8 }}>Asocia barrios a esta microrruta</legend>
+              <div style={{ display: "grid", gap: 8 }}>{neighborhoods.filter((n) => n.isActive).map((neighborhood) => {
+                const index = orderedIds.indexOf(neighborhood.id)
+                return <div className="panel" key={neighborhood.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: 10 }}>
+                  <input aria-label={`Incluir ${neighborhood.name}`} checked={index >= 0} onChange={(e) => toggle(neighborhood.id, e.target.checked)} type="checkbox" />
+                  <span style={{ flex: 1 }}>{neighborhood.name}</span>
+                  {index >= 0 && <><Badge tone="info">{index + 1}</Badge><Button quiet disabled={index === 0} onClick={() => move(neighborhood.id, -1)}>Subir</Button><Button quiet disabled={index === orderedIds.length - 1} onClick={() => move(neighborhood.id, 1)}>Bajar</Button></>}
+                </div>
+              })}</div>
+              {error && <p className="form-alert" role="alert">{error}</p>}
+              <div className="actions" style={{ marginTop: 12 }}><Button primary disabled={saving} onClick={() => void saveOrder()}>{saving ? "Guardando…" : "Guardar barrios"}</Button></div>
+            </fieldset>}
+            {!orderedIds.length && <EmptyState title="Sin barrios asociados"><p>Esta microrruta todavía no tiene barrios asignados.</p></EmptyState>}
+            {orderedIds.length > 0 && <p className="muted">Orden propuesto: {orderedIds.map((id) => neighborhoods.find((item) => item.id === id)?.name ?? id).join(" → ")}</p>}
+          </>}
+    </PendingQueryView>
   )
 }
