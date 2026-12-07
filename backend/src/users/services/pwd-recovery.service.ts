@@ -104,13 +104,36 @@ export class PwdRecoveryService {
     const tokenHash = this.hashToken(token);
 
     const consumed = await this.pwdResetTokenRepo.manager.transaction(async (manager) => {
-      const rows = await manager.query<ResetTokenRow[]>(
-        `SELECT id::text AS id, user_account_id::text AS user_account_id
+      const candidates = await manager.query<ResetTokenRow[]>(
+        `SELECT user_account_id::text AS user_account_id
          FROM password_reset_token
          WHERE token_hash = $1 AND is_active = true AND used_at IS NULL
            AND expires_at > now()
-         FOR UPDATE`,
+         LIMIT 1`,
         [tokenHash],
+      );
+      const candidate = candidates[0];
+      if (!candidate) return false;
+
+      // Always lock the account before its reset-token row. Administrative
+      // updates use the same order before revoking links, avoiding a race where
+      // an old link is consumed after the account email or status changes.
+      const accounts = await manager.query<Array<{ id: string }>>(
+        `SELECT id::text AS id
+         FROM user_account
+         WHERE id = $1 AND is_active = true AND user_status = 'ACTIVE'
+         FOR UPDATE`,
+        [candidate.user_account_id],
+      );
+      if (!accounts[0]) return false;
+
+      const rows = await manager.query<ResetTokenRow[]>(
+        `SELECT id::text AS id, user_account_id::text AS user_account_id
+         FROM password_reset_token
+         WHERE token_hash = $1 AND user_account_id = $2
+           AND is_active = true AND used_at IS NULL AND expires_at > now()
+         FOR UPDATE`,
+        [tokenHash, candidate.user_account_id],
       );
       const resetToken = rows[0];
       if (!resetToken) return false;

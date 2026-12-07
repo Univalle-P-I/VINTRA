@@ -422,12 +422,17 @@ export class UserService {
           requestIp,
         );
         const accounts = transaction.getRepository(UserAccount);
-        const account = await accounts.findOneBy({ id });
+        const account = await accounts.findOne({
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
+        });
         if (!account) throw new NotFoundException('La cuenta no existe.');
 
+        const emailChanged =
+          dto.email !== undefined && dto.email !== account.email;
         if (dto.firstName !== undefined) account.firstName = dto.firstName;
         if (dto.lastName !== undefined) account.lastName = dto.lastName;
-        if (dto.email !== undefined && dto.email !== account.email) {
+        if (dto.email !== undefined && emailChanged) {
           account.email = dto.email;
           account.emailVerifiedAt = null;
         }
@@ -444,6 +449,19 @@ export class UserService {
           await transaction.getRepository(Session).update(
             { userAccountId: account.id, isActive: true },
             { isActive: false, revokedAt: now },
+          );
+        }
+
+        if (
+          emailChanged ||
+          account.isActive === false ||
+          account.userStatus === userStatus.INACTIVE
+        ) {
+          await transaction.query(
+            `UPDATE password_reset_token
+             SET is_active = false, used_at = $1
+             WHERE user_account_id = $2 AND is_active = true AND used_at IS NULL`,
+            [new Date(), account.id],
           );
         }
       });

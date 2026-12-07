@@ -144,15 +144,52 @@ describe('UserService read and recovery operations', () => {
 
   it('updates user fields and revokes sessions when deactivating the account', async () => {
     const { service, account } = build();
-    const accountRepo = { findOneBy: jest.fn().mockResolvedValue(account), save: jest.fn().mockResolvedValue(account) };
+    const accountRepo = { findOne: jest.fn().mockResolvedValue(account), save: jest.fn().mockResolvedValue(account) };
     const sessionRepo = { update: jest.fn().mockResolvedValue(undefined) };
-    const transaction = { getRepository: jest.fn((entity) => entity === UserAccount ? accountRepo : sessionRepo) };
+    const transaction = {
+      getRepository: jest.fn((entity) => entity === UserAccount ? accountRepo : sessionRepo),
+      query: jest.fn().mockResolvedValue(undefined),
+    };
     (service as any).userAccountRepo = { manager: { transaction: (work) => work(transaction) }, findOne: jest.fn().mockResolvedValue({ ...account, profiles: [] }) };
     (service as any).auditContext = { setAuditContext: jest.fn().mockResolvedValue(undefined) };
     await service.updateUser('user-1', { email: 'new@example.test', isActive: false } as any, 'admin', '127.0.0.1');
     expect(account.email).toBe('new@example.test');
     expect(account.emailVerifiedAt).toBeNull();
     expect(sessionRepo.update).toHaveBeenCalled();
+    expect(accountRepo.findOne).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      lock: { mode: 'pessimistic_write' },
+    });
+    expect(transaction.query).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE password_reset_token'),
+      [expect.any(Date), 'user-1'],
+    );
+  });
+
+  it('revokes password reset links when only the account email changes', async () => {
+    const { service, account } = build();
+    const accountRepo = {
+      findOne: jest.fn().mockResolvedValue(account),
+      save: jest.fn().mockResolvedValue(account),
+    };
+    const sessionRepo = { update: jest.fn().mockResolvedValue(undefined) };
+    const transaction = {
+      getRepository: jest.fn((entity) => entity === UserAccount ? accountRepo : sessionRepo),
+      query: jest.fn().mockResolvedValue(undefined),
+    };
+    (service as any).userAccountRepo = {
+      manager: { transaction: (work) => work(transaction) },
+      findOne: jest.fn().mockResolvedValue({ ...account, profiles: [] }),
+    };
+    (service as any).auditContext = { setAuditContext: jest.fn().mockResolvedValue(undefined) };
+
+    await service.updateUser('user-1', { email: 'new@example.test' } as any, 'admin', '127.0.0.1');
+
+    expect(transaction.query).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE password_reset_token'),
+      [expect.any(Date), 'user-1'],
+    );
+    expect(sessionRepo.update).not.toHaveBeenCalled();
   });
 
   it('creates a missing profile and rejects profiles for missing users', async () => {

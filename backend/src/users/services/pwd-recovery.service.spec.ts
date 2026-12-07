@@ -66,6 +66,10 @@ describe('PwdRecoveryService', () => {
       query: jest
         .fn()
         .mockResolvedValueOnce([
+          { user_account_id: 'user-1' },
+        ])
+        .mockResolvedValueOnce([{ id: 'user-1' }])
+        .mockResolvedValueOnce([
           { id: 'reset-1', user_account_id: 'user-1' },
         ])
         .mockResolvedValue(undefined),
@@ -80,19 +84,46 @@ describe('PwdRecoveryService', () => {
 
     await service.consume(token, 'NewPassword1!');
     expect(manager.query.mock.calls[0][1][0]).toMatch(/^[a-f0-9]{64}$/);
-    expect(manager.query.mock.calls[1][1]).toEqual([
-      expect.any(Date),
-      'reset-1',
-    ]);
+    expect(manager.query.mock.calls[1][1]).toEqual(['user-1']);
+    expect(manager.query.mock.calls[1][0]).toContain("user_status = 'ACTIVE'");
     expect(manager.query.mock.calls[2][1]).toEqual([
-      'password-hash',
-      expect.any(Date),
+      manager.query.mock.calls[0][1][0],
       'user-1',
     ]);
     expect(manager.query.mock.calls[3][1]).toEqual([
       expect.any(Date),
+      'reset-1',
+    ]);
+    expect(manager.query.mock.calls[4][1]).toEqual([
+      'password-hash',
+      expect.any(Date),
       'user-1',
     ]);
+    expect(manager.query.mock.calls[5][1]).toEqual([
+      expect.any(Date),
+      'user-1',
+    ]);
+  });
+
+  it('rechaza consumir un token si la cuenta está desactivada', async () => {
+    const manager = {
+      query: jest
+        .fn()
+        .mockResolvedValueOnce([{ user_account_id: 'user-1' }])
+        .mockResolvedValueOnce([]),
+      transaction: jest.fn(async (work) => work(manager)),
+    };
+    const passwordHasher = { hash: jest.fn() };
+    const service = new PwdRecoveryService(
+      { manager } as any,
+      passwordHasher as any,
+      defaultConfig as any,
+    );
+
+    await expect(service.consume('disabled-account-token', 'NewPassword1!'))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(manager.query.mock.calls[1][0]).toContain("user_status = 'ACTIVE'");
+    expect(passwordHasher.hash).not.toHaveBeenCalled();
   });
 
   it('rechaza un token vencido, usado o inexistente', async () => {
