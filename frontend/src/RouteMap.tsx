@@ -8,8 +8,9 @@ import type { MapData } from "./mapData"
 
 const PALETTE = ["#075c42", "#0b6b8a", "#8a5300", "#7a3b8f", "#a3262a", "#2f5d9e"]
 type Selection = { kind: string; name: string; extra?: string }
+type MapPoint = [number, number]
 
-export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaventura", draftPoints = [], onMapPoint }: { data?: MapData; label?: string; draftPoints?: [number, number][]; onMapPoint?: (point: [number, number]) => void }) {
+export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaventura", draftPoints = [], draftLines, activeDraftLine = 0, onMapPoint, onMoveMapPoint }: { data?: MapData; label?: string; draftPoints?: MapPoint[]; draftLines?: MapPoint[][]; activeDraftLine?: number; onMapPoint?: (point: MapPoint) => void; onMoveMapPoint?: (lineIndex: number, pointIndex: number, point: MapPoint) => void }) {
   const host = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const layersRef = useRef<Record<string, L.LayerGroup>>({})
@@ -52,9 +53,30 @@ export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaven
     const layer = draftLayerRef.current
     if (!layer) return
     layer.clearLayers()
-    if (draftPoints.length > 1) L.polyline(draftPoints, { color: "#d35e00", weight: 5, dashArray: "7 5" }).addTo(layer)
-    draftPoints.forEach((point, index) => L.circleMarker(point, { radius: index === 0 ? 7 : 5, color: "#fff", weight: 2, fillColor: "#d35e00", fillOpacity: 1 }).addTo(layer))
-  }, [draftPoints])
+    const lines = draftLines ?? (draftPoints.length ? [draftPoints] : [])
+    lines.forEach((points, lineIndex) => {
+      const active = lineIndex === activeDraftLine
+      if (points.length > 1) {
+        L.polyline(points, { color: active ? "#d35e00" : "#6b7a72", weight: active ? 5 : 3, dashArray: "7 5" }).addTo(layer)
+      }
+      points.forEach((point, pointIndex) => {
+        if (onMoveMapPoint) {
+          const marker = L.marker(point, {
+            alt: `Vértice ${pointIndex + 1}, línea ${lineIndex + 1}`,
+            draggable: true,
+            keyboard: true,
+            title: `Mover vértice ${pointIndex + 1} de la línea ${lineIndex + 1}`,
+          }).addTo(layer)
+          marker.on("dragend", () => {
+            const position = marker.getLatLng()
+            onMoveMapPoint(lineIndex, pointIndex, [position.lat, position.lng])
+          })
+        } else {
+          L.circleMarker(point, { radius: pointIndex === 0 ? 7 : 5, color: "#fff", weight: 2, fillColor: active ? "#d35e00" : "#6b7a72", fillOpacity: 1 }).addTo(layer)
+        }
+      })
+    })
+  }, [draftPoints, draftLines, activeDraftLine, onMoveMapPoint])
 
   // Capas con datos.
   useEffect(() => {

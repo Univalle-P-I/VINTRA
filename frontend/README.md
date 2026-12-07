@@ -19,6 +19,7 @@ Abre `http://localhost:5173`. La aplicación también permite navegar por los pa
 - Las credenciales son simuladas; cualquier usuario y contraseña permite entrar. Los roles solo controlan qué muestra la interfaz y no sustituyen la autorización del backend.
 - Los registros creados en los módulos se conservan en memoria mientras dure la sesión de la aplicación.
 - El mapa de la landing muestra rutas ilustrativas sobre calles de OpenStreetMap. El mapa operativo queda sin capas hasta que la API entregue geometrías y posiciones.
+- En Gestión de rutas, las personas con permisos de administración pueden dibujar macrorrutas haciendo clic en el mapa y editar sus vértices; la edición actualiza únicamente la geometría mediante `PATCH /api/v1/macrorutas/{id}`.
 - Los mapas requieren conexión para cargar teselas de OpenStreetMap; la landing consulta Overpass si no encuentra datos de calles en caché o en el archivo estático opcional.
 
 ## Validación

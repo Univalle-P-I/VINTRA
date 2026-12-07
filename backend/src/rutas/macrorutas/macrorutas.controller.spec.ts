@@ -10,6 +10,7 @@ describe('MacrorutasController', () => {
       crear: jest.fn().mockReturnValue('creada'),
       listar: jest.fn().mockReturnValue('listado'),
       obtenerContrato: jest.fn().mockReturnValue('detalle'),
+      actualizarGeometria: jest.fn().mockReturnValue('actualizada'),
     };
     const controller = new MacrorutasController(
       servicio as unknown as MacrorutasService,
@@ -27,6 +28,12 @@ describe('MacrorutasController', () => {
     expect(servicio.listar).toHaveBeenCalledWith(query);
     expect(controller.obtener('macro-id')).toBe('detalle');
     expect(servicio.obtenerContrato).toHaveBeenCalledWith('macro-id');
+    expect(
+      controller.actualizarGeometria('macro-id', { geom: dto.geom }),
+    ).toBe('actualizada');
+    expect(servicio.actualizarGeometria).toHaveBeenCalledWith('macro-id', {
+      geom: dto.geom,
+    });
   });
 
   it('limita las lecturas a ADMIN/OP y la creación a ADMIN', () => {
@@ -42,6 +49,15 @@ describe('MacrorutasController', () => {
         Object.getOwnPropertyDescriptor(
           MacrorutasController.prototype,
           'crear',
+        )?.value,
+      ),
+    ).toEqual([roles.ADMIN]);
+    expect(
+      reflector.get(
+        ROLES_KEY,
+        Object.getOwnPropertyDescriptor(
+          MacrorutasController.prototype,
+          'actualizarGeometria',
         )?.value,
       ),
     ).toEqual([roles.ADMIN]);
