@@ -64,7 +64,12 @@ describe('inicio de la aplicación', () => {
       ],
     });
     expect(mockApp.enableCors).toHaveBeenCalledWith({
-      origin: 'http://localhost:5173',
+      origin: [
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://localhost:5174',
+        'http://127.0.0.1:5174',
+      ],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
       exposedHeaders: ['X-Request-Id'],
     });
@@ -77,11 +82,16 @@ describe('inicio de la aplicación', () => {
   });
 
   it('usa la variable de entorno PORT cuando está definida', async () => {
-    process.env.CORS_ORIGIN = 'http://localhost:5173';
+    process.env.CORS_ORIGIN = 'http://localhost:5173, http://127.0.0.1:5174';
     process.env.PORT = '4000';
 
     await bootstrap();
 
+    expect(mockApp.enableCors).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin: ['http://localhost:5173', 'http://127.0.0.1:5174'],
+      }),
+    );
     expect(mockApp.listen.mock.calls).toEqual([[4000]]);
   });
 

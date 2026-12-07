@@ -133,7 +133,7 @@ En dos terminales, inicia API y frontend:
 ```powershell
 cd backend
 npm ci
-$env:CORS_ORIGIN = 'http://localhost:5173'
+$env:CORS_ORIGIN = 'http://localhost:5173,http://127.0.0.1:5173'
 npm run start:dev
 ```
 
@@ -146,10 +146,10 @@ npm run dev
 Abre `http://localhost:5173`. Para detener PostgreSQL ejecuta
 `docker compose down`; la base de datos conserva sus datos en el volumen.
 
-El ejemplo de `.env` configura el origen de Docker (`http://localhost:5174`).
-En desarrollo local, el comando anterior cambia `CORS_ORIGIN` solo para la
-terminal de la API, de modo que acepte el frontend de Vite en el puerto 5173.
-En Bash, usa `CORS_ORIGIN=http://localhost:5173 npm run start:dev`.
+El ejemplo de `.env` permite los orígenes locales en `localhost` y `127.0.0.1`
+para los puertos 5173 y 5174. CORS compara el origen completo, así que esas
+direcciones se configuran por separado. En Bash, usa
+`CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173 npm run start:dev`.
 
 ## Equipo
 

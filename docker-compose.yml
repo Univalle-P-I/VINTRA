@@ -30,7 +30,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5174}
+      CORS_ORIGIN: "${CORS_ORIGIN:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174}"
       JWT_SECRET: ${JWT_SECRET}
       JWT_ACCESS_TOKEN_TTL: ${JWT_ACCESS_TOKEN_TTL:-15m}
       AUTH_MAX_FAILED_ATTEMPTS: ${AUTH_MAX_FAILED_ATTEMPTS:-5}
@@ -66,6 +66,7 @@ services:
       args:
         VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
         VITE_API_URL: ${VITE_API_URL:?Define VITE_API_URL para el entorno que se va a construir}
+        VITE_STREETS_STATIC_URL: ${VITE_STREETS_STATIC_URL:-}
     ports:
       - "${IP:-127.0.0.1}:${FRONTEND_PORT:-5174}:80"
     depends_on:
