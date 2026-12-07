@@ -58,7 +58,11 @@ export class PasswordResetMailerService {
       );
     }
 
-    const resetUrl = `${frontendOrigin.toString().replace(/\/+$/, '')}/#resetToken=${encodeURIComponent(input.token)}`;
+    let publicFrontendUrl = frontendOrigin.toString();
+    while (publicFrontendUrl.endsWith('/')) {
+      publicFrontendUrl = publicFrontendUrl.slice(0, -1);
+    }
+    const resetUrl = `${publicFrontendUrl}/#resetToken=${encodeURIComponent(input.token)}`;
     const safeName = this.escapeHtml(input.firstName);
     const safeUrl = this.escapeHtml(resetUrl);
     const transporter = nodemailer.createTransport({
