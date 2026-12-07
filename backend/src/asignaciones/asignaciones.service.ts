@@ -13,6 +13,7 @@ import {
   Repository,
 } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { roles } from '../common/enums/roles.enum';
 import { Crew } from '../cuadrillas/entities/crew.entity';
 import { CrewMember } from '../personal/entities/crew-member.entity';
@@ -85,6 +86,7 @@ export class AsignacionesService {
     private readonly dataSource: DataSource,
     private readonly staffAvailabilityService: StaffAvailabilityService,
     private readonly microrutasService: MicrorutasService,
+    private readonly contextoAuditoria: ContextoAuditoriaService,
   ) {}
 
   async listar(query: ListAssignmentsQueryDto = {}) {
@@ -176,7 +178,11 @@ export class AsignacionesService {
 
     try {
       return await this.dataSource.transaction(async (manager) => {
-        await this.setAuditContext(manager, actorId, requestIp);
+        await this.contextoAuditoria.setAuditContext(
+          manager,
+          actorId,
+          requestIp,
+        );
         let resources = await this.loadResources(manager, dto);
         await this.lockResources(manager, dto, {
           scheduleId: resources.microrouteSchedule.schedule.id,
@@ -392,7 +398,11 @@ export class AsignacionesService {
 
     try {
       return await this.dataSource.transaction(async (manager) => {
-        await this.setAuditContext(manager, actorId, requestIp);
+        await this.contextoAuditoria.setAuditContext(
+          manager,
+          actorId,
+          requestIp,
+        );
         const repository = manager.getRepository(Assignment);
         const snapshot = await this.findAssignment(repository, id);
         await this.lockResources(
@@ -930,11 +940,26 @@ export class AsignacionesService {
     return this.findAssignment(manager.getRepository(Assignment), id);
   }
 
+
   private async findAssignment(
     repository: Repository<Assignment>,
     id: string,
     lock = false,
   ): Promise<Assignment & AssignmentRelations> {
+    // Bloquear únicamente la fila principal.
+    if (lock) {
+      const lockedAssignment = await repository
+        .createQueryBuilder('assignment')
+        .setLock('pessimistic_write')
+        .where('assignment.id = :id', { id })
+        .getOne();
+
+      if (!lockedAssignment) {
+        throw new NotFoundException('La asignación no existe.');
+      }
+    }
+
+    // Cargar las relaciones sin aplicarles bloqueo.
     const assignment = await repository.findOne({
       where: { id },
       relations: {
@@ -945,14 +970,24 @@ export class AsignacionesService {
         },
         vehicle: true,
       },
-      ...(lock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      ...(lock
+        ? {
+            lock: {
+              mode: 'pessimistic_write' as const,
+              tables: ['assignment'],
+            },
+          }
+        : {}),
     });
 
     if (!assignment) {
       throw new NotFoundException('La asignación no existe.');
     }
+
     return assignment as Assignment & AssignmentRelations;
   }
+
+
 
   private assertDriverOwnsAssignment(
     assignment: Assignment & AssignmentRelations,
@@ -985,19 +1020,6 @@ export class AsignacionesService {
         ],
       });
     }
-  }
-
-  private async setAuditContext(
-    manager: EntityManager,
-    actorId: string,
-    requestIp: string,
-  ): Promise<void> {
-    await manager.query(`SELECT set_config('app.current_user_id', $1, true)`, [
-      actorId,
-    ]);
-    await manager.query(`SELECT set_config('app.request_ip', $1, true)`, [
-      requestIp ?? '',
-    ]);
   }
 
   private toIsoString(value: Date | string): string {

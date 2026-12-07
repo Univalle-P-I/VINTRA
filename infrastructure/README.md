@@ -5,6 +5,8 @@ Aquí se ubican los archivos que permiten ejecutar y desplegar los componentes d
 ## Archivos actuales
 
 - [`../docker-compose.yml`](../docker-compose.yml): inicia PostgreSQL, la API y el frontend en conjunto desde la raíz.
+- [`../Jenkinsfile`](../Jenkinsfile): pipeline de CI/CD de Jenkins; ver [JENKINS.md](../docs/infraestructura/JENKINS.md#pipeline-de-ci).
+- [`jenkins/vintra-desplegar.sh`](jenkins/vintra-desplegar.sh): script de despliegue que se instala en la VPS como comando forzado de la clave de Jenkins; ver [Despliegue](../docs/infraestructura/JENKINS.md#despliegue).
 - Los workflows de GitHub permanecen en [`../.github/workflows/`](../.github/workflows/), que es la ubicación que GitHub Actions requiere.
 - La guía operativa y la documentación del VPS están en [`../docs/infraestructura/`](../docs/infraestructura/README.md).
 

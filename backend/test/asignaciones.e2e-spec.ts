@@ -16,6 +16,7 @@ import { diaIso } from './../src/asignaciones/asignaciones.utils';
  */
 const describeConBd =
   process.env.RUN_DB_E2E === 'true' ? describe : describe.skip;
+const TEST_JWT_SECRET = 'vintra-e2e-test-secret-at-least-32-characters';
 
 // Lunes 2027-03-01, de 06:00 a 10:00 hora local (UTC-5) = 11:00-15:00 UTC.
 const FECHA = '2027-03-01';
@@ -36,6 +37,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
   let app: INestApplication<App>;
   let db: DataSource;
   let token: string;
+  const originalJwtSecret = process.env.JWT_SECRET;
   const sufijo = randomUUID().replace(/-/g, '').slice(0, 8);
   let contador = 0;
 
@@ -167,6 +169,8 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
   }
 
   beforeAll(async () => {
+    process.env.JWT_SECRET ??= TEST_JWT_SECRET;
+
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -188,29 +192,44 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
   }, 30000);
 
   afterAll(async () => {
-    if (db?.isInitialized) {
-      // Las FK con ON DELETE CASCADE eliminan microrutas, programaciones y asignaciones.
-      if (creados.vehiculos.length > 0) {
-        await db.query('DELETE FROM assignment WHERE vehicle_id = ANY($1)', [
-          creados.vehiculos,
-        ]);
-      }
-      const tablas: [string, string[]][] = [
-        ['driver', creados.conductores],
-        ['crew', creados.cuadrillas],
-        ['vehicle', creados.vehiculos],
-        ['vehicle_type', creados.vehicleTypes],
-        ['macroroute', creados.macrorutas],
-        ['schedule', creados.horarios],
-        ['user_account', creados.usuarios],
-      ];
-      for (const [tabla, ids] of tablas) {
-        if (ids.length > 0) {
-          await db.query(`DELETE FROM ${tabla} WHERE id = ANY($1)`, [ids]);
+    try {
+      if (db?.isInitialized) {
+        if (creados.vehiculos.length > 0) {
+          await db.query(
+            `DELETE FROM assignment_log
+             WHERE entity_id IN (
+               SELECT id FROM assignment WHERE vehicle_id = ANY($1)
+             )`,
+            [creados.vehiculos],
+          );
+          // Las FK con ON DELETE CASCADE eliminan microrutas, programaciones y asignaciones.
+          await db.query('DELETE FROM assignment WHERE vehicle_id = ANY($1)', [
+            creados.vehiculos,
+          ]);
+        }
+        const tablas: [string, string[]][] = [
+          ['driver', creados.conductores],
+          ['crew', creados.cuadrillas],
+          ['vehicle', creados.vehiculos],
+          ['vehicle_type', creados.vehicleTypes],
+          ['macroroute', creados.macrorutas],
+          ['schedule', creados.horarios],
+          ['user_account', creados.usuarios],
+        ];
+        for (const [tabla, ids] of tablas) {
+          if (ids.length > 0) {
+            await db.query(`DELETE FROM ${tabla} WHERE id = ANY($1)`, [ids]);
+          }
         }
       }
+    } finally {
+      await app?.close();
+      if (originalJwtSecret === undefined) {
+        delete process.env.JWT_SECRET;
+      } else {
+        process.env.JWT_SECRET = originalJwtSecret;
+      }
     }
-    await app?.close();
   }, 30000);
 
   it('rechaza con 401 una solicitud sin token', async () => {
@@ -250,6 +269,91 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     expect(filas).toEqual([
       { estado: 'SCHEDULED', inicio: '2027-03-01T11:00' },
     ]);
+  });
+
+  it('registra una sola vez cada cambio y restringe la consulta del historial', async () => {
+    const e = await prepararEscenario();
+    const asignacion = await crear({
+      driverId: e.conductorA,
+      microrouteScheduleId: e.progA,
+      vehicleId: e.vehiculoA,
+      scheduledStartAt: '2027-03-01T06:00:00-05:00',
+      scheduledEndAt: '2027-03-01T10:00:00-05:00',
+    }).expect(201);
+
+    await request(app.getHttpServer())
+      .patch(`/api/v1/assignments/${asignacion.body.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        assignmentStatus: 'IN_PROGRESS',
+        startedAt: '2027-03-01T06:05:00-05:00',
+      })
+      .expect(200);
+
+    const registros = (await db.query(
+      `SELECT action::text AS action, actor_id, "old", "new"
+       FROM assignment_log
+       WHERE entity_id = $1
+       ORDER BY created_at ASC, id ASC`,
+      [asignacion.body.id],
+    )) as {
+      action: string;
+      actor_id: string | null;
+      old: Record<string, unknown> | null;
+      new: Record<string, unknown> | null;
+    }[];
+
+    expect(registros).toHaveLength(2);
+    expect(registros[0]).toMatchObject({
+      action: 'CREATE',
+      actor_id: expect.any(String),
+      old: null,
+    });
+    expect(registros[0].new).toMatchObject({
+      assignment_status: 'SCHEDULED',
+      is_active: true,
+    });
+    expect(registros[1]).toMatchObject({
+      action: 'UPDATE',
+      actor_id: expect.any(String),
+    });
+    expect(registros[1].old).toMatchObject({
+      assignment_status: 'SCHEDULED',
+    });
+    expect(registros[1].new).toMatchObject({
+      assignment_status: 'IN_PROGRESS',
+    });
+
+    const historial = await request(app.getHttpServer())
+      .get(`/api/v1/assignments/${asignacion.body.id}/history`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    expect(historial.body).toHaveLength(2);
+    expect(historial.body.map((registro: { action: string }) => registro.action))
+      .toEqual(['CREATE', 'UPDATE']);
+    expect(historial.body[1]).toMatchObject({
+      entityId: asignacion.body.id,
+      actorId: expect.any(String),
+      action: 'UPDATE',
+    });
+
+    const jwt = app.get(JwtService, { strict: false });
+    const conductorToken = jwt.sign({
+      sub: e.usuarioA,
+      roles: ['DRIVER'],
+    });
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/assignments/${asignacion.body.id}/history`)
+      .set('Authorization', `Bearer ${conductorToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .patch(`/api/v1/assignments/${asignacion.body.id}/history`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ action: 'DELETE' })
+      .expect(404);
   });
 
   it('rechaza cruces de la misma microruta aunque cambien los recursos', async () => {
@@ -481,28 +585,36 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
       .expect(404);
   });
 
-  it('rechaza con 409 y el motivo un vehículo en mantenimiento', async () => {
-    const e = await prepararEscenario();
-    await db.query(
-      `UPDATE vehicle SET vehicle_status = 'MAINTENANCE' WHERE id = $1`,
-      [e.vehiculoA],
-    );
+  it.each([
+    ['en mantenimiento', 'MAINTENANCE', true],
+    ['en uso', 'IN_USE', true],
+    ['inhabilitado', 'OUT_OF_SERVICE', true],
+    ['inactivo', 'AVAILABLE', false],
+  ])(
+    'rechaza con 409 la asignación de un vehículo %s',
+    async (_description, status, isActive) => {
+      const e = await prepararEscenario();
+      await db.query(
+        'UPDATE vehicle SET vehicle_status = $2, is_active = $3 WHERE id = $1',
+        [e.vehiculoA, status, isActive],
+      );
 
-    const respuesta = await crear({
-      driverId: e.conductorA,
-      microrouteScheduleId: e.progA,
-      vehicleId: e.vehiculoA,
-      scheduledStartAt: '2027-03-01T06:00:00-05:00',
-      scheduledEndAt: '2027-03-01T10:00:00-05:00',
-    }).expect(409);
+      const respuesta = await crear({
+        driverId: e.conductorA,
+        microrouteScheduleId: e.progA,
+        vehicleId: e.vehiculoA,
+        scheduledStartAt: '2027-03-01T06:00:00-05:00',
+        scheduledEndAt: '2027-03-01T10:00:00-05:00',
+      }).expect(409);
 
-    expect(respuesta.body.details).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ field: 'vehicleId' }),
-      ]),
-    );
-    expect(await contarPorVehiculo(e.vehiculoA)).toBe(0);
-  });
+      expect(respuesta.body.details).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ field: 'vehicleId' }),
+        ]),
+      );
+      expect(await contarPorVehiculo(e.vehiculoA)).toBe(0);
+    },
+  );
 
   it('permite reutilizar la franja después de cancelar la asignación anterior', async () => {
     const e = await prepararEscenario();

@@ -6,7 +6,7 @@ import { fleetApi } from "./api/resources"
 import type { VehicleStatusRule } from "./api/resources"
 import type { Vehicle, VehicleStatus } from "./api/types"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
-import { QueryView } from "./QueryFeedback"
+import { LoadError, QueryView } from "./QueryFeedback"
 import { normalizePlate } from "./domain"
 import { useToast } from "./useToast"
 
@@ -133,12 +133,15 @@ export default function FleetPanel({ canManage = true, canChangeStatus = canMana
       action={canManage ? <Button icon="plus" primary disabled={!activeTypes.length} onClick={openForm}>Registrar vehículo</Button> : undefined}
     />
 
-    <div className="figures">
+    {vehiclesQuery.data && <div className="figures">
       <Figure lead label="Vehículos registrados" value={vehicles.length} />
       <Figure label="Disponibles" value={count("AVAILABLE")} />
       <Figure label="En servicio" value={count("IN_USE")} />
       <Figure label="Mantenimiento o fuera de servicio" value={count("MAINTENANCE") + count("OUT_OF_SERVICE")} />
-    </div>
+    </div>}
+
+    {typesQuery.error && <LoadError error={typesQuery.error} onRetry={typesQuery.reload} what="los tipos de vehículo" />}
+    {rulesQuery.error && <LoadError error={rulesQuery.error} onRetry={rulesQuery.reload} what="las reglas de estado" />}
 
     <Section title="Inventario">
       <div className="filters">

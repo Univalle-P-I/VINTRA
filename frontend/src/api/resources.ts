@@ -101,18 +101,30 @@ export type AssignmentFilters = {
   limit?: number
 }
 
+/**
+ * GET /assignments y /assignments/me paginan; el máximo es 100.
+ */
+export const ASSIGNMENTS_PAGE_LIMIT = 100
+
 export const operationsApi = {
   listAssignments: (filters: AssignmentFilters = {}) =>
-    apiRequest<Assignment[]>(`/assignments${query({ limit: 100, ...filters })}`),
-  createAssignment: (body: CreateAssignment) => post<Assignment>("/assignments", body),
+    apiRequest<Assignment[]>(
+      `/assignments${query({ ...filters, limit: ASSIGNMENTS_PAGE_LIMIT })}`,
+    ),
+  createAssignment: (body: CreateAssignment) =>
+    post<Assignment>("/assignments", body),
+  myAssignments: (date: string) =>
+    apiRequest<Assignment[]>(
+      `/assignments/me${query({ date, limit: ASSIGNMENTS_PAGE_LIMIT })}`,
+    ),
   getMapData: () => apiRequest<MapData>("/map-data"),
   getDashboardSummary: (date: string) =>
     apiRequest<DashboardSummary>(`/dashboard/summary${query({ date })}`),
 }
 
-// ── Cuentas (contratadas; el panel muestra el estado pendiente ante 404) ──
 export const usersApi = {
-  listUsers: (params: { q?: string; userRole?: User["userRole"]; isActive?: boolean } = {}) =>
-    apiRequest<User[]>(`/users${query(params)}`),
+  listUsers: (
+    params: { q?: string; userRole?: User["userRole"]; isActive?: boolean } = {},
+  ) => apiRequest<User[]>(`/users${query(params)}`),
   createUser: (body: CreateUser) => post<User>("/users", body),
 }

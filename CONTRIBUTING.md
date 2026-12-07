@@ -90,3 +90,5 @@ documentación/configuración, revisa también `git diff --check` y Markdown lin
 ## Automatizaciones disponibles
 
 El workflow `ci.yml` verifica espacios en blanco, lint de Markdown, enlaces del README y llama a los workflows reutilizables de backend y frontend en PR hacia `develop` y `main`. El de frontend ejecuta lint, verificación de tipos, comprobación de que los tipos de la API corresponden al contrato, pruebas y compilación. Verifica el estado de cada job en el PR: que el workflow exista no demuestra por sí solo que el backend se haya compilado o probado.
+
+Jenkins (`https://cintra.qsuene.com`) ejecuta el [`Jenkinsfile`](Jenkinsfile) en cada PR y en cada push a `develop` y `main`: pruebas, compilación e imágenes Docker. Cuando un PR se fusiona en `develop` o `main` y el build de esa rama pasa, Jenkins despliega en staging o producción. Si el build falla, no se despliega nada: revisa la etapa en rojo y corrige con un PR nuevo. Los workflows `staging-deploy.yml` y `production-deploy.yml` solo se ejecutan a mano, como respaldo. Detalles en [JENKINS.md](docs/infraestructura/JENKINS.md#despliegue).

@@ -130,9 +130,12 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
     { header: "Inicio", render: (a) => fmt(a.scheduledStartAt) },
     { header: "Fin", render: (a) => fmt(a.scheduledEndAt) },
     { header: "Estado", render: (a) => <Badge tone={STATUS_TONE[a.assignmentStatus]}>{STATUS_LABEL[a.assignmentStatus]}</Badge> },
-    { header: "Revisión", render: (a) => a.conflicts?.length
-      ? <div className="actions">{a.conflicts.map((conflict) => <Badge key={conflict} tone="warn">{CONFLICT_LABEL[conflict] ?? conflict}</Badge>)}</div>
-      : <Badge tone="ok">Sin conflictos</Badge> },
+    {
+      header: "Revisión",
+      render: (a) => a.conflicts?.length
+        ? <div className="actions">{a.conflicts.map((c) => <Badge key={c} tone="warn">{CONFLICT_LABEL[c] ?? c}</Badge>)}</div>
+        : <Badge tone="ok">Sin conflictos</Badge>,
+    },
   ]
 
   return <>

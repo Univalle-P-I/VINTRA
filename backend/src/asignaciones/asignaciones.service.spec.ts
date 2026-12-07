@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { roles } from '../common/enums/roles.enum';
 import { Crew } from '../cuadrillas/entities/crew.entity';
 import { MicrorouteSchedule } from '../horarios/entities/microroute-schedule.entity';
@@ -35,6 +36,8 @@ function createAssignmentFixture() {
     name: 'Cuadrilla Norte',
     isActive: true,
     members: [],
+    createdAt: new Date('2026-12-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-12-01T00:00:00.000Z'),
   } as Crew;
   const driver = {
     id: DRIVER_ID,
@@ -112,12 +115,16 @@ function createQueryBuilder(rows: Assignment[] = []) {
     skip: jest.fn().mockReturnThis(),
     take: jest.fn().mockReturnThis(),
     getMany: jest.fn().mockResolvedValue(rows),
+    setLock: jest.fn().mockReturnThis(),
+    getOne: jest.fn().mockResolvedValue(rows[0] ?? null),
   };
 }
 
 function createHarness() {
   const fixture = createAssignmentFixture();
   const conflictsBuilder = createQueryBuilder();
+  conflictsBuilder.getOne = jest.fn().mockResolvedValue(fixture.assignment);
+
   const listingBuilder = createQueryBuilder([fixture.assignment]);
   const assignmentRepository = {
     createQueryBuilder: jest.fn().mockReturnValue(listingBuilder),
@@ -206,6 +213,7 @@ function createHarness() {
     dataSource as never,
     staffAvailabilityService as unknown as StaffAvailabilityService,
     microrutasService as never,
+    new ContextoAuditoriaService(),
   );
 
   return {
@@ -634,6 +642,29 @@ describe('AsignacionesService', () => {
     await expect(
       harness.service.obtenerOrdenTrabajo(ASSIGNMENT_ID, admin),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('reports a missing assignment when the update lock cannot be acquired', async () => {
+    const harness = createHarness();
+    harness.conflictsBuilder.getOne.mockResolvedValueOnce(null);
+
+    await expect(
+      harness.service.actualizar(
+        ASSIGNMENT_ID,
+        { assignmentStatus: AssignmentStatus.CANCELLED },
+        ACTOR_ID,
+        '',
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(harness.conflictsBuilder.setLock).toHaveBeenCalledWith(
+      'pessimistic_write',
+    );
+    expect(harness.conflictsBuilder.where).toHaveBeenCalledWith(
+      'assignment.id = :id',
+      { id: ASSIGNMENT_ID },
+    );
+    expect(harness.managerAssignmentRepository.save).not.toHaveBeenCalled();
   });
 
   it('updates non-reserving assignments and rejects empty or inconsistent updates', async () => {

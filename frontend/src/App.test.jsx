@@ -28,7 +28,7 @@ async function signIn(user, account = 'Administrador') {
   const [enter] = await screen.findAllByRole('button', { name: /iniciar sesión/i })
   await user.click(enter)
   await user.type(await screen.findByLabelText(/correo electrónico/i), 'demo@vintra.test')
-  await user.type(screen.getByLabelText(/contraseña/i), 'clave')
+  await user.type(screen.getByLabelText('Contraseña'), 'clave')
   await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
   // La pantalla actual sale con una animación breve antes de mostrar la siguiente.
   await screen.findByRole('navigation', { name: 'Navegación de módulos' })
@@ -118,7 +118,7 @@ describe('App connection smoke test', () => {
     expect(await screen.findByLabelText(/correo electrónico/i)).toBeInTheDocument()
 
     await user.click(
-      screen.getByRole('button', { name: /volver|inicio|regresar/i })
+      screen.getByRole('button', { name: 'Volver al inicio' })
     )
 
     expect(

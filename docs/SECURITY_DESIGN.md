@@ -27,7 +27,10 @@ HTTP alternativos. Los handlers y guards aún deben implementarse y verificarse.
 
 - Usar DTOs con validación de esquema, límite de tamaño configurado y rechazo de campos inesperados en comandos.
 - Normalizar identificadores antes de búsquedas/unicidad. Usar parámetros del driver/ORM, nunca SQL construido por concatenación.
-- Aplicar transacciones y control de concurrencia en asignaciones; las reglas críticas tienen respaldo en restricciones DB (#93).
+- Aplicar transacciones y bloqueos de recursos compartidos en asignaciones para serializar las comprobaciones de conflictos (#93).
+  El DDL exige `scheduled_end_at >= scheduled_start_at` y limita la unicidad de una misma programación/hora inicial
+  a asignaciones activas `SCHEDULED`/`IN_PROGRESS` (migraciones 017 y 040). El servicio exige que el fin sea
+  posterior al inicio y valida los demás solapamientos; PostgreSQL no declara una exclusión temporal para ellos.
 - Configurar CORS desde variable validada por entorno con lista explícita de orígenes; no usar `*` junto con credenciales ni mantener URLs fijas en el código.
 - TLS en tránsito en entornos expuestos. Requerir HTTPS para cookies/credenciales; confirmar terminación TLS en infraestructura antes de desplegar.
 - Limitar abuso por endpoint/auth y aplicar rate limiting cuando el perfil de exposición lo defina; parámetros configurables, no umbrales inventados.
