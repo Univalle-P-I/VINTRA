@@ -86,7 +86,7 @@ describe("OperationsPanel según el contrato", () => {
     expect(await screen.findByText(/Se muestran hasta 100 asignaciones/)).toBeInTheDocument()
   })
 
-  it("bloquea guardar si el horario no entrega el id de su día", async () => {
+  it("crea una asignación usando el id de la asociación del día seleccionado", async () => {
     vi.mocked(operationsApi.listAssignments).mockResolvedValue([])
     vi.mocked(peopleApi.listDrivers).mockResolvedValue([{
       id: "d-1", userAccountId: "00000003-aaaa-4000-8000-000000000003", crewId: "c-1",
@@ -98,8 +98,11 @@ describe("OperationsPanel según el contrato", () => {
     }])
     vi.mocked(schedulesApi.listSchedules).mockResolvedValue([{
       id: "s-1", name: "Horario diario", microrouteId: "mi-1", startTime: "06:00:00", endTime: "10:00:00",
-      daysOfWeek: [1, 2, 3, 4, 5, 6, 7], isActive: true,
+      daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
+      days: [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, microrouteScheduleId: `ms-${dayOfWeek}` })),
+      isActive: true,
     }])
+    vi.mocked(operationsApi.createAssignment).mockResolvedValue(assignment())
     const user = userEvent.setup()
     render(<OperationsPanel />)
 
@@ -112,10 +115,16 @@ describe("OperationsPanel según el contrato", () => {
     await user.selectOptions(within(dialog).getByLabelText("Conductor"), "d-1")
     await user.selectOptions(within(dialog).getByLabelText("Vehículo"), "v-1")
     await user.selectOptions(within(dialog).getByLabelText("Horario de microrruta"), "s-1")
+    const save = within(dialog).getByRole("button", { name: "Guardar asignación" })
+    expect(save).toBeEnabled()
+    await user.click(save)
 
-    expect(within(dialog).getByText(/GET \/schedules debe incluir el/)).toBeInTheDocument()
-    expect(within(dialog).getByRole("button", { name: "Guardar asignación" })).toBeDisabled()
-    expect(operationsApi.createAssignment).not.toHaveBeenCalled()
+    expect(operationsApi.createAssignment).toHaveBeenCalledWith(expect.objectContaining({
+      driverId: "d-1",
+      vehicleId: "v-1",
+      microrouteScheduleId: expect.stringMatching(/^ms-[1-7]$/),
+      assignmentStatus: "SCHEDULED",
+    }))
   })
 
   it("no muestra cifras en 0 cuando las asignaciones no se pudieron cargar", async () => {

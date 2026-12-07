@@ -3,7 +3,7 @@ import { Badge, Button, DataTable, EmptyState, Field, Modal, PageHeading, Sectio
 import type { Column } from "./ui"
 import { ApiError } from "./api/client"
 import { fleetApi, operationsApi, peopleApi, routesApi, schedulesApi } from "./api/resources"
-import type { Assignment, CreateAssignment, Schedule } from "./api/types"
+import type { Assignment, CreateAssignment } from "./api/types"
 import { useApiQuery } from "./api/useApiQuery"
 import { LoadError, PendingQueryView } from "./QueryFeedback"
 import { useRouteMapData } from "./useRouteMapData"
@@ -33,9 +33,6 @@ function Metric({ label, value, note, lead = false }: { label: string; value: nu
 }
 
 const queryNote = (error: ApiError | null) => error ? (error.status === 404 ? "Servicio pendiente" : "No se pudo cargar") : undefined
-
-/** El backend debe incluir una asociación por día; el esquema actual solo da daysOfWeek. */
-type ScheduleWithDayIds = Schedule & { days?: { dayOfWeek: number; microrouteScheduleId: string }[] }
 
 function dayRange(date: string): { from: string; to: string } {
   const [year, month, day] = date.split("-").map(Number)
@@ -76,7 +73,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
   const schedules = schedulesQuery.data ?? []
   const activeVehicles = vehicles.filter((vehicle) => vehicle.isAssignable)
   const selectedDay = dayOfWeek(draft.date)
-  const eligibleSchedules = (schedules as ScheduleWithDayIds[]).filter((schedule) => schedule.isActive && schedule.daysOfWeek.includes(selectedDay))
+  const eligibleSchedules = schedules.filter((schedule) => schedule.isActive && schedule.daysOfWeek.includes(selectedDay))
   const selectedSchedule = eligibleSchedules.find((schedule) => schedule.id === draft.scheduleId)
   const microrouteScheduleId = selectedSchedule?.days?.find((day) => day.dayOfWeek === selectedDay)?.microrouteScheduleId
   const setFilter = (key: keyof typeof filters) => (value: string) => setFilters((current) => ({ ...current, [key]: value }))
@@ -95,7 +92,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
       return
     }
     if (!microrouteScheduleId) {
-      setFormError("El horario todavía no entrega el identificador de su asociación con este día. Sebas debe publicar microrouteScheduleId en GET /schedules antes de habilitar el envío.")
+      setFormError("El horario seleccionado no tiene una asociación activa para el día elegido. Actualiza los horarios e intenta de nuevo.")
       return
     }
     const startTime = selectedSchedule.startTime.slice(0, 8)
@@ -192,7 +189,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
         {driversQuery.error && <LoadError what="los conductores" error={driversQuery.error} onRetry={driversQuery.reload} />}
         {vehiclesQuery.error && <LoadError what="los vehículos" error={vehiclesQuery.error} onRetry={vehiclesQuery.reload} />}
         {schedulesQuery.error && <LoadError what="los horarios" error={schedulesQuery.error} onRetry={schedulesQuery.reload} />}
-        {selectedSchedule && !microrouteScheduleId && <p className="attention"><strong>Falta un dato del contrato</strong>GET /schedules debe incluir el <code>microrouteScheduleId</code> de cada día. No se enviará <code>schedule.id</code> como sustituto.</p>}
+        {selectedSchedule && !microrouteScheduleId && <p className="attention">El horario no tiene una asociación activa para el día seleccionado.</p>}
         {formError && <p className="form-alert" role="alert">{formError}</p>}
         <div className="actions" style={{ marginTop: 16 }}>
           <Button primary type="submit" disabled={saving || !microrouteScheduleId || !draft.driverId || !draft.vehicleId || !selectedSchedule}>{saving ? "Guardando…" : "Guardar asignación"}</Button>
