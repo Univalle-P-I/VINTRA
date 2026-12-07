@@ -1372,6 +1372,7 @@ export interface components {
             startTime: string;
             endTime: string;
             daysOfWeek: number[];
+            /** @description Active microroute_schedule associations; use microrouteScheduleId when creating an assignment. */
             days: {
                 dayOfWeek: number;
                 /** Format: uuid */
