@@ -1407,8 +1407,10 @@ export interface components {
                 /** Format: uuid */
                 microrouteScheduleId: string;
             }[];
-            /** @description Per-day microroute_schedule links; use the ID for assignment creation. */
-            /** @deprecated Backward-compatible alias for days. */
+            /**
+             * @deprecated
+             * @description Backward-compatible alias for days. Use days for assignment creation.
+             */
             dayAssociations: {
                 dayOfWeek: number;
                 /** Format: uuid */
