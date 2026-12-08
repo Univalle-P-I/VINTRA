@@ -1,7 +1,8 @@
-import { FormEvent, useState } from "react"
+import { FormEvent, useEffect, useState } from "react"
 
 import BrandMark from "./BrandMark"
 import { ApiError } from "./api/client"
+import PasswordRecoveryPage from "./PasswordRecoveryPage"
 import { login, uiRoleFor } from "./auth/auth-api"
 import type { AuthUser } from "./auth/auth-api"
 import { clearTokens } from "./auth/session-store"
@@ -44,6 +45,11 @@ function EyeIcon({ crossed }: { crossed: boolean }) {
 
 export type SignedInUser = { role: Role; user: AuthUser }
 
+function resetTokenFromHash(): string | null {
+  const fragment = new URLSearchParams(window.location.hash.slice(1))
+  return fragment.has("resetToken") ? fragment.get("resetToken") ?? "" : null
+}
+
 /** Texto para el usuario según cómo falló el inicio de sesión. */
 function loginErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -70,6 +76,26 @@ export default function LoginPage({
   const [message, setMessage] = useState("")
   const [missingFields, setMissingFields] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [resetToken, setResetToken] = useState(resetTokenFromHash)
+  const [showRecovery, setShowRecovery] = useState(false)
+
+  useEffect(() => {
+    if (resetToken !== null && window.location.hash) {
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`)
+    }
+  }, [resetToken])
+
+  if (resetToken !== null || showRecovery) {
+    return (
+      <PasswordRecoveryPage
+        token={resetToken}
+        onBack={() => {
+          setResetToken(null)
+          setShowRecovery(false)
+        }}
+      />
+    )
+  }
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -198,7 +224,9 @@ export default function LoginPage({
                   <EyeIcon crossed={showPassword} />
                 </button>
               </div>
-              <p className="login-forgot">¿Olvidaste tu contraseña? Pide a la administración que la restablezca.</p>
+              <button className="login-forgot" onClick={() => setShowRecovery(true)} type="button">
+                ¿Olvidaste tu contraseña? Restablécela aquí.
+              </button>
             </div>
 
             {notice && !message && (

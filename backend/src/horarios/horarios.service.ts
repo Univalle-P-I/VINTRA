@@ -23,7 +23,12 @@ interface ScheduleListRow {
   microrouteId: string;
   microrouteName: string;
   daysOfWeek: number[] | string;
-  days: { dayOfWeek: number; microrouteScheduleId: string }[] | string;
+  dayAssociations: ScheduleDayAssociation[] | string;
+}
+
+export interface ScheduleDayAssociation {
+  dayOfWeek: number;
+  microrouteScheduleId: string;
 }
 
 interface ScheduleResponse {
@@ -68,7 +73,7 @@ export class HorariosService {
           'dayOfWeek', link.dayOfWeek,
           'microrouteScheduleId', link.id
         ) ORDER BY link.dayOfWeek)`,
-        'days',
+        'dayAssociations',
       )
       .where('link.isActive = true')
       .groupBy('schedule.id')
@@ -103,17 +108,21 @@ export class HorariosService {
       .addOrderBy('schedule.id', 'ASC')
       .getRawMany<ScheduleListRow>();
 
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      microrouteId: row.microrouteId,
-      microrouteName: row.microrouteName,
-      startTime: row.startTime,
-      endTime: row.endTime,
-      daysOfWeek: this.parseDays(row.daysOfWeek),
-      days: this.parseScheduleDays(row.days),
-      isActive: row.isActive,
-    }));
+    return rows.map((row) => {
+      const dayAssociations = this.parseDayAssociations(row.dayAssociations);
+      return {
+        id: row.id,
+        name: row.name,
+        microrouteId: row.microrouteId,
+        microrouteName: row.microrouteName,
+        startTime: row.startTime,
+        endTime: row.endTime,
+        daysOfWeek: this.parseDays(row.daysOfWeek),
+        days: dayAssociations,
+        dayAssociations,
+        isActive: row.isActive,
+      };
+    });
   }
 
   async crear(dto: CreateScheduleDto, actorId: string, requestIp: string) {
@@ -182,6 +191,12 @@ export class HorariosService {
             }),
           ),
         );
+        const days = savedLinks
+          .map((link) => ({
+            dayOfWeek: link.dayOfWeek,
+            microrouteScheduleId: link.id,
+          }))
+          .sort((a, b) => a.dayOfWeek - b.dayOfWeek);
 
         return {
           id: schedule.id,
@@ -191,12 +206,8 @@ export class HorariosService {
           startTime: schedule.startTime,
           endTime: schedule.endTime,
           daysOfWeek: [...dto.daysOfWeek].sort((a, b) => a - b),
-          days: savedLinks
-            .map((link) => ({
-              dayOfWeek: link.dayOfWeek,
-              microrouteScheduleId: link.id,
-            }))
-            .sort((a, b) => a.dayOfWeek - b.dayOfWeek),
+          days,
+          dayAssociations: days,
           isActive: schedule.isActive,
         };
       });
@@ -395,19 +406,20 @@ export class HorariosService {
     return days.map(Number).sort((a, b) => a - b);
   }
 
-  private parseScheduleDays(
-    value: { dayOfWeek: number; microrouteScheduleId: string }[] | string,
-  ): { dayOfWeek: number; microrouteScheduleId: string }[] {
-    const days: { dayOfWeek: number; microrouteScheduleId: string }[] =
-      typeof value === 'string' ? JSON.parse(value) : value;
-    return days
-      .map((day) => ({
-        dayOfWeek: Number(day.dayOfWeek),
-        microrouteScheduleId: day.microrouteScheduleId,
+  private parseDayAssociations(
+    value: ScheduleDayAssociation[] | string,
+  ): ScheduleDayAssociation[] {
+    const associations: ScheduleDayAssociation[] =
+      typeof value === 'string'
+        ? (JSON.parse(value) as ScheduleDayAssociation[])
+        : value;
+    return associations
+      .map((association) => ({
+        dayOfWeek: Number(association.dayOfWeek),
+        microrouteScheduleId: String(association.microrouteScheduleId),
       }))
       .sort((a, b) => a.dayOfWeek - b.dayOfWeek);
   }
-
   private mapDatabaseError(error: unknown): void {
     if (!(error instanceof QueryFailedError)) return;
     const driverError = error.driverError as {

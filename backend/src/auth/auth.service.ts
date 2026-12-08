@@ -1,15 +1,20 @@
-import { Injectable, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  OnModuleInit,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'crypto';
 import { Repository } from 'typeorm';
 import { LoginDto } from './dto/login.dto';
-import { ForgotPwdDto } from './dto/forgot-pwd';
 import { ResetPwdDto } from './dto/reset-pwd.dto';
+import { ChangePwdDto } from '../users/dto/change-pwd.dto';
 import { UserService } from '../users/users.service';
 import { PasswordHasherService } from '../common/security/password-hasher.service';
 import { Session } from '../users/entities/session.entity';
+import { UserAccount } from '../users/entities/user-account.entity';
 import { userStatus } from '../common/enums/user-status.enum';
 import type { JwtPayload } from './interfaces/jwt-payload.interface';
 
@@ -114,7 +119,7 @@ export class AuthService implements OnModuleInit {
 
     const payload: JwtPayload = {
       sub: account.id,
-      email: account.email,
+      ...(account.email ? { email: account.email } : {}),
       roles,
       sid: session.id,
     };
@@ -132,11 +137,131 @@ export class AuthService implements OnModuleInit {
     };
   }
 
-  // Revoca el RefreshToken al momento de cerrar sesion
-  async revokeCurrentSession(SessionId: string) {}
+  async getCurrentUser(userId: string) {
+    return this.userService.getCurrentUser(userId);
+  }
 
-  // Envia un correo con un email template y token unico para restablecer la contraseña
-  async forgotPassword(ForgotDto: ForgotPwdDto) {}
+  async refresh(refreshToken: string, requestIp?: string) {
+    const tokenHash = createHash('sha256').update(refreshToken).digest('hex');
+    const rotated = await this.sessionRepo.manager.transaction(async (manager) => {
+      const rows = await manager.query<
+        Array<{ id: string; user_account_id: string }>
+      >(
+        `SELECT id::text AS id, user_account_id::text AS user_account_id
+         FROM session
+         WHERE token_hash = $1 AND is_active = true AND expires_at > now()
+         FOR UPDATE`,
+        [tokenHash],
+      );
+      const currentSession = rows[0];
+      if (!currentSession) return null;
 
-  async resetPassword(resetPwdDto: ResetPwdDto) {}
+      const account = await manager.getRepository(UserAccount).findOne({
+        where: { id: currentSession.user_account_id },
+        relations: { profiles: true },
+      });
+      if (
+        !account ||
+        !account.isActive ||
+        account.userStatus !== userStatus.ACTIVE
+      ) {
+        await manager.getRepository(Session).update(
+          { id: currentSession.id },
+          { isActive: false, revokedAt: new Date() },
+        );
+        return null;
+      }
+
+      const accountRoles = [...new Set(
+        (account.profiles ?? [])
+          .filter((profile) => profile.isActive)
+          .map((profile) => profile.userRole),
+      )];
+      if (accountRoles.length === 0) {
+        await manager.getRepository(Session).update(
+          { id: currentSession.id },
+          { isActive: false, revokedAt: new Date() },
+        );
+        return null;
+      }
+
+      const now = new Date();
+      await manager.getRepository(Session).update(
+        { id: currentSession.id, isActive: true },
+        { isActive: false, revokedAt: now, lastUsedAt: now },
+      );
+
+      const nextRefreshToken = randomBytes(32).toString('base64url');
+      const nextSession = await manager.getRepository(Session).save(
+        manager.getRepository(Session).create({
+          userAccountId: account.id,
+          tokenHash: createHash('sha256')
+            .update(nextRefreshToken)
+            .digest('hex'),
+          requestIp: requestIp ?? '0.0.0.0',
+          expiresAt: new Date(
+            now.getTime() + this.refreshTokenTtlDays * 24 * 60 * 60 * 1000,
+          ),
+        }),
+      );
+      const accessToken = await this.signAccessToken(
+        account.id,
+        account.email,
+        accountRoles,
+        nextSession.id,
+      );
+      return { accessToken, refreshToken: nextRefreshToken };
+    });
+
+    if (!rotated) {
+      throw new UnauthorizedException('El refresh token no es válido o venció.');
+    }
+    return rotated;
+  }
+
+  async revokeCurrentSession(sessionId: string): Promise<void> {
+    const now = new Date();
+    await this.sessionRepo.update(
+      { id: sessionId, isActive: true },
+      { isActive: false, revokedAt: now, lastUsedAt: now },
+    );
+  }
+
+  async forgotPassword(email: string, requestIp?: string): Promise<void> {
+    await this.userService.requestPasswordReset(email, requestIp);
+  }
+
+  async resetPassword(resetPwdDto: ResetPwdDto): Promise<void> {
+    await this.userService.resetPassword(
+      resetPwdDto.token,
+      resetPwdDto.newPassword,
+    );
+  }
+
+  async changePassword(
+    userId: string,
+    sessionId: string,
+    dto: ChangePwdDto,
+  ): Promise<void> {
+    await this.userService.changePassword(
+      userId,
+      sessionId,
+      dto.currentPassword,
+      dto.newPassword,
+    );
+  }
+
+  private signAccessToken(
+    userId: string,
+    email: string | null,
+    accountRoles: JwtPayload['roles'],
+    sessionId: string,
+  ): Promise<string> {
+    return this.jwtService.signAsync({
+      sub: userId,
+      ...(email ? { email } : {}),
+      roles: accountRoles,
+      sid: sessionId,
+    } satisfies JwtPayload);
+  }
 }

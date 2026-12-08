@@ -1,5 +1,4 @@
 import { INestApplication } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { App } from 'supertest/types';
 import request from 'supertest';
@@ -7,6 +6,7 @@ import { DataSource } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { roles } from '../src/common/enums/roles.enum';
 import { AppModule } from '../src/app.module';
+import { issueE2eToken } from './e2e-auth';
 
 const TEST_JWT_SECRET = 'vintra-e2e-test-secret-at-least-32-characters';
 const SEEDED_ADMIN_ID = '00000000-0000-4000-8000-000000000001';
@@ -38,11 +38,11 @@ describe('Rutas (e2e, PostgreSQL/PostGIS)', () => {
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api/v1');
     await app.init();
-
     const token = app.get(JwtService).sign({
       sub: SEEDED_ADMIN_ID,
       roles: [roles.ADMIN],
     });
+    const token = await issueE2eToken(app, randomUUID(), roles.ADMIN);
     authorization = `Bearer ${token}`;
   });
 

@@ -20,6 +20,7 @@ import { SeguimientoModule } from './seguimiento/seguimiento.module';
 import { HorariosModule } from './horarios/horarios.module';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 import { createApiValidationPipe } from './common/pipes/api-validation.pipe';
+import { DashboardModule } from './dashboard/dashboard.module';
 
 export function createDatabaseOptions(
   config: ConfigService,
@@ -59,6 +60,7 @@ export function createDatabaseOptions(
     VehiculosModule,
     SeguimientoModule,
     HorariosModule,
+    DashboardModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

@@ -1,5 +1,4 @@
 import { INestApplication } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
@@ -7,6 +6,7 @@ import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { AppModule } from './../src/app.module';
 import { diaIso } from './../src/asignaciones/asignaciones.utils';
+import { issueE2eToken } from './e2e-auth';
 
 /**
  * Prueba de integración de la API de asignaciones contra PostgreSQL real
@@ -186,9 +186,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
       [`E2EADMIN${sufijo}`],
     );
     creados.usuarios.push(usuarioAdmin);
-    token = app
-      .get(JwtService, { strict: false })
-      .sign({ sub: usuarioAdmin, roles: ['ADMIN'] });
+    token = await issueE2eToken(app, usuarioAdmin, 'ADMIN');
   }, 30000);
 
   afterAll(async () => {
@@ -338,11 +336,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
       action: 'UPDATE',
     });
 
-    const jwt = app.get(JwtService, { strict: false });
-    const conductorToken = jwt.sign({
-      sub: e.usuarioA,
-      roles: ['DRIVER'],
-    });
+    const conductorToken = await issueE2eToken(app, e.usuarioA, 'DRIVER');
 
     await request(app.getHttpServer())
       .get(`/api/v1/assignments/${asignacion.body.id}/history`)
@@ -518,9 +512,7 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
 
   it('restringe las ventanas de disponibilidad a ADMIN y OP', async () => {
     const e = await prepararEscenario();
-    const driverToken = app
-      .get(JwtService, { strict: false })
-      .sign({ sub: randomUUID(), roles: ['DRIVER'] });
+    const driverToken = await issueE2eToken(app, randomUUID(), 'DRIVER');
 
     await request(app.getHttpServer())
       .get(`/api/v1/drivers/${e.conductorA}/availability`)
@@ -565,15 +557,8 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
       scheduledStartAt: '2027-03-01T06:00:00-05:00',
       scheduledEndAt: '2027-03-01T10:00:00-05:00',
     }).expect(201);
-    const jwt = app.get(JwtService, { strict: false });
-    const tokenPropio = jwt.sign({
-      sub: e.usuarioA,
-      roles: ['DRIVER'],
-    });
-    const tokenAjeno = jwt.sign({
-      sub: e.usuarioB,
-      roles: ['DRIVER'],
-    });
+    const tokenPropio = await issueE2eToken(app, e.usuarioA, 'DRIVER');
+    const tokenAjeno = await issueE2eToken(app, e.usuarioB, 'DRIVER');
 
     await request(app.getHttpServer())
       .get(`/api/v1/assignments/${asignacion.body.id}`)

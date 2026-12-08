@@ -22,6 +22,7 @@ describe('DTOs de autenticación', () => {
 
   it('valida el token de restablecimiento y la nueva contraseña segura', () => {
     expect(validateSync(plainToInstance(ResetPwdDto, { token: 'token', newPassword: 'Strong1!' }))).toHaveLength(0);
+    expect(validateSync(plainToInstance(ResetPwdDto, { token: 'token', newPassword: 'Contraseña1' })).length).toBeGreaterThan(0);
     expect(validateSync(plainToInstance(ResetPwdDto, { token: '', newPassword: 'weak' })).length).toBeGreaterThan(0);
   });
 
