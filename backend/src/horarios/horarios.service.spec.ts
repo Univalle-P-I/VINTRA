@@ -269,6 +269,82 @@ describe('HorariosService', () => {
       .rejects.toBeInstanceOf(ConflictException);
   });
 
+  it.each([
+    {
+      label: 'creates a new association',
+      links: [
+        {
+          id: 'link-current',
+          dayOfWeek: 1,
+          isActive: true,
+          schedule: { id: 'schedule-1' },
+          microroute: { id: ROUTE_ID },
+        },
+      ],
+    },
+    {
+      label: 'reactivates an existing association',
+      links: [
+        {
+          id: 'link-current',
+          dayOfWeek: 1,
+          isActive: true,
+          schedule: { id: 'schedule-1' },
+          microroute: { id: ROUTE_ID },
+        },
+        {
+          id: 'link-reactivate',
+          dayOfWeek: 2,
+          isActive: false,
+          schedule: { id: 'schedule-1' },
+          microroute: { id: ROUTE_ID },
+        },
+      ],
+    },
+  ])('rejects when editing days $label for an inactive microroute', async ({ links }) => {
+    const inactiveRoute = {
+      id: ROUTE_ID,
+      nombre: 'Ruta Centro',
+      activo: false,
+    } as Microruta;
+    const harness = createHarness(inactiveRoute);
+    harness.linkStore.find.mockResolvedValueOnce(links);
+
+    await expect(
+      harness.service.actualizar('schedule-1', { daysOfWeek: [1, 2] }, ACTOR_ID, REQUEST_IP),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(harness.scheduleStore.save).not.toHaveBeenCalled();
+    expect(harness.linkStore.save).not.toHaveBeenCalled();
+  });
+
+  it('allows editing schedule details when its days stay unchanged on an inactive microroute', async () => {
+    const inactiveRoute = {
+      id: ROUTE_ID,
+      nombre: 'Ruta Centro',
+      activo: false,
+    } as Microruta;
+    const harness = createHarness(inactiveRoute);
+
+    await expect(
+      harness.service.actualizar(
+        'schedule-1',
+        { name: 'Turno actualizado', startTime: '07:00', endTime: '11:00', daysOfWeek: [1] },
+        ACTOR_ID,
+        REQUEST_IP,
+      ),
+    ).resolves.toMatchObject({ id: 'schedule-1' });
+
+    expect(harness.scheduleStore.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Turno actualizado',
+        startTime: '07:00:00',
+        endTime: '11:00:00',
+      }),
+    );
+    expect(harness.linkStore.save).not.toHaveBeenCalled();
+  });
+
   it('moves active links to the selected microroute and days while preserving existing link IDs', async () => {
     const harness = createHarness();
     const links = [

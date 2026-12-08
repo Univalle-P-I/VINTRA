@@ -270,9 +270,24 @@ export class HorariosService {
           });
         }
 
+        await manager.query(
+          'SELECT id FROM microroute WHERE id = $1 FOR UPDATE',
+          [targetMicrorouteId],
+        );
         const route = await manager.getRepository(Microruta).findOneBy({ id: targetMicrorouteId });
         if (!route) throw new NotFoundException('La microruta no existe.');
-        if ((dto.microrouteId || dto.isActive === true) && !route.activo) {
+        const associationNeedsActivation = selectedDays.some((dayOfWeek) => {
+          const existing = links.find(
+            (link) =>
+              link.microroute.id === targetMicrorouteId &&
+              link.dayOfWeek === dayOfWeek,
+          );
+          return !existing?.isActive;
+        });
+        if (
+          (dto.microrouteId || dto.isActive === true || associationNeedsActivation) &&
+          !route.activo
+        ) {
           throw new ConflictException({
             details: [{ field: 'microrouteId', reason: 'No se puede programar una microruta inactiva.' }],
           });
@@ -290,8 +305,13 @@ export class HorariosService {
         if (dto.daysOfWeek !== undefined || dto.microrouteId !== undefined) {
           const selected = new Set(selectedDays);
           for (const link of links) {
-            link.isActive = link.microroute.id === targetMicrorouteId && selected.has(link.dayOfWeek);
-            await linksRepository.save(link);
+            const shouldBeActive =
+              link.microroute.id === targetMicrorouteId &&
+              selected.has(link.dayOfWeek);
+            if (link.isActive !== shouldBeActive) {
+              link.isActive = shouldBeActive;
+              await linksRepository.save(link);
+            }
           }
           for (const dayOfWeek of selectedDays) {
             const existing = links.find(
