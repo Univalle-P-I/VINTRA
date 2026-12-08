@@ -79,10 +79,9 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
   }), [macroroutes, microroutes, barriosQuery.data])
 
   const set = (key: keyof typeof draft) => (value: string) => setDraft((d) => ({ ...d, [key]: value }))
-  const close = () => { setModal(null); setScheduleTarget(null); setDraft({ code: "", name: "", parent: "" }); setRoutePoints([]); setMicro(""); setDays([]); setErrors({}) }
   const close = (force = false) => {
     if (saving && !force) return
-    setModal(null); setDraft({ code: "", name: "", parent: "" }); setRoutePoints([]); setDrawingFinished(false); setEditingMacro(null); setEditLines([]); setEditLineIndex(0); setMicro(""); setDays([]); setErrors({})
+    setModal(null); setScheduleTarget(null); setDraft({ code: "", name: "", parent: "" }); setRoutePoints([]); setDrawingFinished(false); setEditingMacro(null); setEditLines([]); setEditLineIndex(0); setMicro(""); setDays([]); setErrors({})
   }
   // UI handlers receive a click event. Never pass it as `force` to close().
   const requestClose = () => close()
@@ -126,7 +125,12 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
       await work()
       done()
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) setErrors(conflict)
+      if (error instanceof ApiError && error.status === 409) {
+        const specific = Object.fromEntries(
+          error.details.map(({ field, reason }) => [field.split(".")[0], reason]),
+        )
+        setErrors(Object.keys(specific).length ? specific : conflict)
+      }
       else setErrors({ ...fieldErrors(error, FIELD_MESSAGES), form: error instanceof Error ? error.message : "" })
     } finally {
       setSaving(false)
@@ -198,12 +202,24 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
     if (!days.length) next.daysOfWeek = FIELD_MESSAGES.daysOfWeek
     setErrors(next)
     if (Object.keys(next).length) return
-    const body = { name, microrouteId: micro, startTime: start, endTime: end, daysOfWeek: [...days].sort((a, b) => a - b) }
+    const unchangedInactiveMicroroute =
+      scheduleTarget?.microrouteId === micro &&
+      microroutes.find((route) => route.id === micro)?.isActive === false
+    const scheduleFields = {
+      name,
+      startTime: start,
+      endTime: end,
+      daysOfWeek: [...days].sort((a, b) => a - b),
+    }
+    const updateBody = {
+      ...scheduleFields,
+      ...(!unchangedInactiveMicroroute ? { microrouteId: micro } : {}),
+    }
     void submit(
-      () => scheduleTarget ? schedulesApi.updateSchedule(scheduleTarget.id, body) : schedulesApi.createSchedule(body),
-      () => { close(); show(`Horario ${name} ${scheduleTarget ? "actualizado" : "guardado"}.`); schedulesQuery.reload() },
-      () => schedulesApi.createSchedule({ name, microrouteId: micro, startTime: start, endTime: end, daysOfWeek: [...days].sort((a, b) => a - b) }),
-      () => { close(true); show(`Horario ${name} guardado.`); schedulesQuery.reload() },
+      () => scheduleTarget
+        ? schedulesApi.updateSchedule(scheduleTarget.id, updateBody)
+        : schedulesApi.createSchedule({ ...scheduleFields, microrouteId: micro }),
+      () => { close(true); show(`Horario ${name} ${scheduleTarget ? "actualizado" : "guardado"}.`); schedulesQuery.reload() },
       { form: "Ese horario se cruza con otro de la misma microrruta." },
     )
   }
@@ -399,8 +415,7 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
         </form>
       </Modal>)}
     {modal === "schedule" && (
-      <Modal title={scheduleTarget ? "Editar horario" : "Programar horario"} onClose={close}>
-      <Modal title="Programar horario" onClose={requestClose}>
+      <Modal title={scheduleTarget ? "Editar horario" : "Programar horario"} onClose={requestClose}>
         <form noValidate onSubmit={saveSchedule}>
           <div className="form-grid">
             <Field label="Nombre del horario" value={draft.name} onChange={set("name")} error={errors.name} placeholder="Ej.: Turno mañana" hint={`Máximo ${SCHEDULE_NAME_MAX} caracteres.`} required />
@@ -421,8 +436,6 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
           {formAlert}
           <div className="actions" style={{ marginTop: 16 }}>
             <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : scheduleTarget ? "Guardar cambios" : "Guardar horario"}</Button>
-            <Button onClick={close}>Cancelar</Button>
-            <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar horario"}</Button>
             <Button onClick={requestClose}>Cancelar</Button>
           </div>
         </form>

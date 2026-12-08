@@ -679,7 +679,13 @@ export interface paths {
          */
         get: operations["listSchedules"];
         put?: never;
-        post?: never;
+        /**
+         * Create a microroute schedule (contracted)
+         * @description In one transaction, create a schedule row and one microroute_schedule
+         *     association for each dayOfWeek. This models the current form without
+         *     treating route schedules as workforce shifts.
+         */
+        post: operations["createSchedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -697,13 +703,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Create a microroute schedule (contracted)
-         * @description In one transaction, create a schedule row and one microroute_schedule
-         *     association for each dayOfWeek. This models the current form without
-         *     treating route schedules as workforce shifts.
-         */
-        post: operations["createSchedule"];
+        post?: never;
         /**
          * Deactivate a route schedule
          * @description Soft deactivation retains the schedule and microroute association rows referenced by historical assignments.
@@ -3301,9 +3301,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {

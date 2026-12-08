@@ -22,6 +22,16 @@ const FIELD_MESSAGES: Record<string, string> = {
   userRole: "Selecciona un rol válido.",
 }
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("es-CO", { dateStyle: "medium" })
+const bogotaDateInput = (iso: string | null) => {
+  if (!iso) return ""
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date(iso))
+  const value = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  return `${value.year}-${value.month}-${value.day}`
+}
+const bogotaDayStart = (date: string) => new Date(`${date}T00:00:00-05:00`).toISOString()
+const bogotaDayEnd = (date: string) => new Date(`${date}T23:59:59-05:00`).toISOString()
 const ROLE_LABEL: Record<UserRole, string> = { ADMIN: "Administrador", OP: "Jefe de operaciones", DRIVER: "Conductor" }
 const BLANK_USER: CreateUser = { documentType: "CC", documentId: "", firstName: "", lastName: "", email: "", phone: "", userRole: "OP", userStatus: "ACTIVE", isActive: true }
 /** El contrato solo entrega el id de la cuenta; el nombre llegará con `GET /users`. */
@@ -29,7 +39,7 @@ const shortId = (id: string) => id.slice(-8)
 
 export default function PeoplePanel({ canManage = true, canManageAvailability = canManage }: { canManage?: boolean; canManageAvailability?: boolean }) {
   const [staffActive, setStaffActive] = useState(true)
-  const crewsQuery = useApiQuery(() => peopleApi.listCrews(staffActive), String(staffActive))
+  const crewsQuery = useApiQuery(() => peopleApi.listCrews(), "all")
   const membersQuery = useApiQuery(() => peopleApi.listCrewMembers(staffActive), String(staffActive))
   const driversQuery = useApiQuery(() => peopleApi.listDrivers(staffActive), String(staffActive))
   const [userSearch, setUserSearch] = useState("")
@@ -39,6 +49,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
     ? usersApi.listUsers({ q: userSearch.trim() || undefined, userRole: userRole || undefined })
     : Promise.reject(new ApiError(404, "NOT_FOUND")), userQueryKey)
   const crews = useMemo(() => crewsQuery.data ?? [], [crewsQuery.data])
+  const visibleCrews = crews.filter((crew) => crew.isActive === staffActive)
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data])
   const drivers = useMemo(() => driversQuery.data ?? [], [driversQuery.data])
 
@@ -127,8 +138,8 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
 
   const crewColumns: Column<Crew>[] = [
     { header: "Cuadrilla", render: (c) => <strong>{c.name}</strong> },
-    { header: "Integrantes", numeric: true, render: (c) => members.filter((m) => m.crewId === c.id && m.isActive).length },
-    { header: "Conductores", numeric: true, render: (c) => drivers.filter((d) => d.crewId === c.id && d.isActive).length },
+    { header: "Integrantes", numeric: true, render: (c) => members.filter((m) => m.crewId === c.id && m.isActive === staffActive).length },
+    { header: "Conductores", numeric: true, render: (c) => drivers.filter((d) => d.crewId === c.id && d.isActive === staffActive).length },
     { header: "Estado", render: (c) => <Badge tone={c.isActive ? "ok" : "neutral"}>{c.isActive ? "Activa" : "Inactiva"}</Badge> },
     ...(canManage ? [{ header: "Acciones", render: (c: Crew) => <div className="actions"><Button quiet onClick={() => setCrewTarget(c)}>Editar</Button><Button quiet onClick={() => void toggleCrew(c)}>{c.isActive ? "Desactivar" : "Activar"}</Button></div> }] : []),
   ]
@@ -191,7 +202,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
 
     <Section title="Cuadrillas" subtitle="En una asignación la cuadrilla se deduce del conductor; por eso cada conductor debe pertenecer a una.">
       <QueryView query={crewsQuery} what="las cuadrillas">
-        {() => <DataTable caption="Cuadrillas" columns={crewColumns} rows={crews} empty={
+        {() => <DataTable caption="Cuadrillas" columns={crewColumns} rows={visibleCrews} empty={
           <EmptyState title="Todavía no hay cuadrillas" action={canManage ? <Button primary onClick={() => setModal("crew")}>Crear la primera cuadrilla</Button> : undefined}>
             <p>Una cuadrilla agrupa a los integrantes que trabajan con un conductor.</p>
           </EmptyState>} />}
@@ -301,8 +312,10 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
 /** `PATCH /personal/drivers/{id}` con `crewId`: une o separa al conductor de una cuadrilla. */
 function DriverCrewModal({ driver, crews, onClose, onSaved }: { driver: Driver; crews: Crew[]; onClose: () => void; onSaved: () => void }) {
   const [crewId, setCrewId] = useState(driver.crewId ?? NO_CREW)
-  const [startedAt, setStartedAt] = useState(driver.startedAt.slice(0, 10))
-  const [endedAt, setEndedAt] = useState(driver.endedAt?.slice(0, 10) ?? "")
+  const initialStartedAt = bogotaDateInput(driver.startedAt)
+  const initialEndedAt = bogotaDateInput(driver.endedAt)
+  const [startedAt, setStartedAt] = useState(initialStartedAt)
+  const [endedAt, setEndedAt] = useState(initialEndedAt)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
 
@@ -310,7 +323,13 @@ function DriverCrewModal({ driver, crews, onClose, onSaved }: { driver: Driver; 
     event.preventDefault()
     setSaving(true)
     try {
-      await peopleApi.updateDriver(driver.id, { crewId: crewId || null, startedAt: new Date(`${startedAt}T00:00:00-05:00`).toISOString(), endedAt: endedAt ? new Date(`${endedAt}T23:59:59-05:00`).toISOString() : null })
+      await peopleApi.updateDriver(driver.id, {
+        crewId: crewId || null,
+        startedAt: startedAt !== initialStartedAt ? bogotaDayStart(startedAt) : driver.startedAt,
+        endedAt: endedAt !== initialEndedAt
+          ? endedAt ? bogotaDayEnd(endedAt) : null
+          : driver.endedAt,
+      })
       onSaved()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo guardar.")

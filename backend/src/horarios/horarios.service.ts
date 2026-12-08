@@ -26,6 +26,18 @@ interface ScheduleListRow {
   days: { dayOfWeek: number; microrouteScheduleId: string }[] | string;
 }
 
+interface ScheduleResponse {
+  id: string;
+  name: string | null;
+  microrouteId: string;
+  microrouteName: string;
+  startTime: string;
+  endTime: string;
+  daysOfWeek: number[];
+  days: { dayOfWeek: number; microrouteScheduleId: string }[];
+  isActive: boolean;
+}
+
 @Injectable()
 export class HorariosService {
   constructor(
@@ -213,6 +225,7 @@ export class HorariosService {
     }
     const nextStart = startTime ?? existingSchedule.startTime;
     const nextEnd = endTime ?? existingSchedule.endTime;
+    let updatedFallback: ScheduleResponse | null = null;
     if (this.timeToMilliseconds(nextEnd) <= this.timeToMilliseconds(nextStart)) {
       throw new BadRequestException({
         details: [{ field: 'endTime', reason: 'Debe ser posterior a startTime.' }],
@@ -274,7 +287,7 @@ export class HorariosService {
         // Deactivar el horario no toca sus asociaciones activas: así conserva
         // IDs históricos y el listado puede reconstruir su microrruta/días.
         // Las asignaciones nuevas ya verifican también schedule.isActive.
-        if (schedule.isActive) {
+        if (dto.daysOfWeek !== undefined || dto.microrouteId !== undefined) {
           const selected = new Set(selectedDays);
           for (const link of links) {
             link.isActive = link.microroute.id === targetMicrorouteId && selected.has(link.dayOfWeek);
@@ -290,15 +303,39 @@ export class HorariosService {
                 await linksRepository.save(existing);
               }
             } else {
-              await linksRepository.save(linksRepository.create({
+              const createdLink = await linksRepository.save(linksRepository.create({
                 schedule: { id },
                 microroute: { id: targetMicrorouteId },
                 dayOfWeek,
                 isActive: true,
               }));
+              links.push(createdLink);
             }
           }
         }
+
+        const responseLinks = links.filter(
+          (link) =>
+            link.isActive && link.microroute.id === targetMicrorouteId,
+        );
+        updatedFallback = {
+          id: schedule.id,
+          name: schedule.name,
+          microrouteId: targetMicrorouteId,
+          microrouteName: route.nombre,
+          startTime: schedule.startTime,
+          endTime: schedule.endTime,
+          daysOfWeek: responseLinks
+            .map((link) => link.dayOfWeek)
+            .sort((a, b) => a - b),
+          days: responseLinks
+            .map((link) => ({
+              dayOfWeek: link.dayOfWeek,
+              microrouteScheduleId: link.id,
+            }))
+            .sort((a, b) => a.dayOfWeek - b.dayOfWeek),
+          isActive: schedule.isActive,
+        };
       });
     } catch (error) {
       this.mapDatabaseError(error);
@@ -308,10 +345,10 @@ export class HorariosService {
     const result = await this.listar({});
     const updated = result.find((item) => item.id === id);
     if (updated) return updated;
-    return Object.assign({}, existingSchedule, dto, {
-      startTime: nextStart,
-      endTime: nextEnd,
-    });
+    if (!updatedFallback) {
+      throw new ConflictException('El horario no tiene microrruta asociada.');
+    }
+    return updatedFallback;
   }
 
   private normalizeTime(value: string): string {
