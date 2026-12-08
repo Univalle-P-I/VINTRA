@@ -74,12 +74,6 @@ function createHarness(
       });
       return Array.isArray(value) ? value.map(saveOne) : saveOne(value);
     }),
-    save: jest.fn(async (values: Partial<MicrorouteSchedule>[]) =>
-      values.map((value) => ({
-        ...value,
-        id: `link-${value.dayOfWeek}`,
-      })),
-    ),
   };
   const routeStore = {
     findOneBy: jest.fn().mockResolvedValue(route),

@@ -260,7 +260,7 @@ describe("RoutePanel conectado a la API", () => {
   })
 
   it("edita los campos y los días de un horario existente", async () => {
-    const schedule = { id: "s-1", name: "Turno mañana", microrouteId: "mi-1", startTime: "06:00:00", endTime: "10:00:00", daysOfWeek: [1], days: [{ dayOfWeek: 1, microrouteScheduleId: "link-1" }], isActive: true }
+    const schedule = { id: "s-1", name: "Turno mañana", microrouteId: "mi-1", startTime: "06:00:00", endTime: "10:00:00", daysOfWeek: [1], days: [{ dayOfWeek: 1, microrouteScheduleId: "link-1" }], dayAssociations: [{ dayOfWeek: 1, microrouteScheduleId: "link-1" }], isActive: true }
     vi.mocked(schedulesApi.listSchedules).mockResolvedValue([schedule])
     vi.mocked(schedulesApi.updateSchedule).mockResolvedValue(schedule)
     const user = userEvent.setup()
