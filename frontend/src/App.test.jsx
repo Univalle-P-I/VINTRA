@@ -45,6 +45,7 @@ describe('App connection smoke test', () => {
 
   afterEach(() => {
     cleanup()
+    window.history.replaceState(null, '', '/')
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
   })
@@ -126,6 +127,16 @@ describe('App connection smoke test', () => {
     ).toBeInTheDocument()
   })
 
+  it('opens password setup directly from the emailed reset token', async () => {
+    axios.get.mockReturnValue(new Promise(() => {}))
+    window.history.replaceState(null, '', '/#resetToken=first-use-token')
+
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Establece tu contraseña' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: /Buenaventura/ })).not.toBeInTheDocument()
+  })
+
   it('opens fleet from the module navigation after login', async () => {
     axios.get.mockReturnValue(new Promise(() => {}))
 
@@ -192,5 +203,17 @@ describe('App connection smoke test', () => {
 
     expect(await screen.findByLabelText(/correo electrónico/i)).toBeInTheDocument()
     expect(logout).toHaveBeenCalledOnce()
+  })
+
+  it('returns to login and reports local sign-out when server revocation fails', async () => {
+    axios.get.mockReturnValue(new Promise(() => {}))
+    logout.mockRejectedValueOnce(new Error('network unavailable'))
+    const user = userEvent.setup()
+    render(<App />)
+
+    await signIn(user)
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/Se cerró la sesión en este dispositivo/i)
   })
 })

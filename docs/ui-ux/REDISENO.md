@@ -55,10 +55,10 @@ La landing tiene dos animaciones **distintas e independientes**, ambas automáti
 Cómo obtiene las calles (`loadStreets.ts`), en este orden:
 
 1. Caché local (`localStorage`, 7 días).
-2. Archivo estático opcional `frontend/public/data/buenaventura-streets.json`, con la misma forma que la respuesta de Overpass.
+2. Archivo estático solo si se configura `VITE_STREETS_STATIC_URL`; por ejemplo, `/data/buenaventura-streets.json` para `frontend/public/data/buenaventura-streets.json`. La ruta debe incluir el prefijo base si la aplicación se publica bajo un subdirectorio.
 3. Consulta a Overpass (`overpass-api.de`) de las vías transitables del casco urbano (`STREETS_BBOX` en `streets.ts`).
 
-> Para producción conviene guardar la respuesta de Overpass en el archivo estático (opción 2) y no depender de una instancia pública. Si no hay calles disponibles, el mapa muestra su base y un aviso con "Reintentar".
+> Para producción conviene guardar la respuesta de Overpass en el archivo estático y definir `VITE_STREETS_STATIC_URL` como argumento de construcción del frontend. Sin esa variable, el archivo no se carga y la aplicación consulta Overpass. Si no hay calles disponibles, el mapa muestra su base y un aviso con "Reintentar".
 
 El mapa solo se descarga cuando la sección entra en pantalla. El scroll de la rueda no hace zoom (para no atrapar el desplazamiento de la página).
 

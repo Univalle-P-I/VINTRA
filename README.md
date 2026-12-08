@@ -92,6 +92,32 @@ docker compose down
 ## Documentación del proyecto
 
 | Guía | Contenido |
+En dos terminales, inicia API y frontend:
+
+```powershell
+cd backend
+npm ci
+$env:CORS_ORIGIN = 'http://localhost:5173,http://127.0.0.1:5173'
+npm run start:dev
+```
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Abre `http://localhost:5173`. Para detener PostgreSQL ejecuta
+`docker compose down`; la base de datos conserva sus datos en el volumen.
+
+El ejemplo de `.env` permite los orígenes locales en `localhost` y `127.0.0.1`
+para los puertos 5173 y 5174. CORS compara el origen completo, así que esas
+direcciones se configuran por separado. En Bash, usa
+`CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173 npm run start:dev`.
+
+## Equipo
+
+| Célula | Responsabilidad |
 | --- | --- |
 | [Índice de documentación](docs/README.md) | Guías organizadas por área del proyecto. |
 | [Arquitectura](docs/arquitectura/README.md) | Componentes y relaciones del sistema. |

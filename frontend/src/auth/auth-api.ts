@@ -32,6 +32,24 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   return session.user
 }
 
+/** Solicita por correo un enlace de restablecimiento, sin exponer si la cuenta existe. */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await apiRequest<void>("/auth/password-reset-requests", {
+    method: "POST",
+    body: { email: email.trim().toLowerCase() },
+    auth: false,
+  })
+}
+
+/** Establece una contraseña con el token de un solo uso recibido por correo. */
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  await apiRequest<void>("/auth/password-resets", {
+    method: "POST",
+    body: { token, newPassword },
+    auth: false,
+  })
+}
+
 /** Recupera la cuenta de una sesión guardada (por ejemplo, al recargar la página). */
 export async function fetchCurrentUser(): Promise<AuthUser | null> {
   if (!readTokens()) return null
@@ -45,7 +63,11 @@ export async function fetchCurrentUser(): Promise<AuthUser | null> {
   return currentUserRequest
 }
 
-/** Cierra la sesión local. El contrato marca POST /auth/logout como pendiente. */
+/** Revoca la sesión en el servidor y siempre limpia los tokens locales. */
 export async function logout(): Promise<void> {
-  clearTokens()
+  try {
+    await apiRequest<void>("/auth/logout", { method: "POST" })
+  } finally {
+    clearTokens()
+  }
 }

@@ -59,7 +59,7 @@ El archivo contiene las siguientes variables de referencia:
 | `DB_HOST` | `localhost` | Dirección de PostgreSQL para ejecución local |
 | `DB_PORT` | `5433` | Puerto de conexión local |
 | `PORT` | `3002` | Puerto del backend |
-| `CORS_ORIGIN` | `http://localhost:5173` | Origen permitido para solicitudes del frontend |
+| `CORS_ORIGIN` | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174` | Lista de orígenes permitidos para solicitudes del frontend, separados por comas |
 | `VITE_API_URL` | `http://localhost:3002` | Dirección de la API para el frontend |
 
 Los valores del archivo `.env.example` son valores de referencia para desarrollo. En otros entornos deben utilizarse las credenciales y configuraciones correspondientes.
