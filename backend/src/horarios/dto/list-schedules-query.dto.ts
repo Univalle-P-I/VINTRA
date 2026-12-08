@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
   IsInt,
+  IsBoolean,
   IsOptional,
   IsString,
   IsUUID,
@@ -10,6 +11,10 @@ import {
 } from 'class-validator';
 
 export class ListSchedulesQueryDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => value === 'true' ? true : value === 'false' ? false : value)
+  @IsBoolean()
+  isActive?: boolean;
   @IsOptional()
   @IsUUID()
   microrouteId?: string;

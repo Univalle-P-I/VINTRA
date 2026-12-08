@@ -40,6 +40,8 @@ export type Crew = Schemas["Crew"]
 export type CreateCrew = Schemas["CreateCrew"]
 export type UpdateCrew = Schemas["UpdateCrew"]
 export type Availability = Schemas["Availability"]
+export type AvailabilityWindow = Schemas["AvailabilityWindow"]
+export type MemberAvailability = Schemas["CrewMemberAvailability"]
 
 // Rutas
 export type Macroroute = Schemas["Macroroute"]
@@ -49,6 +51,7 @@ export type CreateMicroroute = Schemas["CreateMicroroute"]
 export type Neighborhood = Schemas["Neighborhood"]
 export type Schedule = Schemas["Schedule"]
 export type CreateSchedule = Schemas["CreateSchedule"]
+export type UpdateSchedule = Schemas["UpdateSchedule"]
 
 // Operación
 export type Assignment = Schemas["Assignment"]

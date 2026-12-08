@@ -15,7 +15,7 @@ vi.mock("./api/resources", () => ({
     listNeighborhoods: vi.fn(),
     listMicrorouteNeighborhoods: vi.fn(),
   },
-  schedulesApi: { listSchedules: vi.fn(), createSchedule: vi.fn() },
+  schedulesApi: { listSchedules: vi.fn(), createSchedule: vi.fn(), updateSchedule: vi.fn(), deactivateSchedule: vi.fn() },
 }))
 // El mapa (Leaflet) tiene sus propias pruebas; aquí solo importa qué datos recibe.
 vi.mock("./MapView", () => ({
@@ -151,6 +151,23 @@ describe("RoutePanel conectado a la API", () => {
 
     expect(schedulesApi.createSchedule).toHaveBeenCalledWith({ name: "Turno mañana", microrouteId: "mi-1", startTime: "06:00", endTime: "10:00", daysOfWeek: [1, 3] })
     expect(await screen.findByRole("status")).toHaveTextContent("Horario Turno mañana guardado.")
+  })
+
+  it("edita los campos y los días de un horario existente", async () => {
+    const schedule = { id: "s-1", name: "Turno mañana", microrouteId: "mi-1", startTime: "06:00:00", endTime: "10:00:00", daysOfWeek: [1], days: [{ dayOfWeek: 1, microrouteScheduleId: "link-1" }], isActive: true }
+    vi.mocked(schedulesApi.listSchedules).mockResolvedValue([schedule])
+    vi.mocked(schedulesApi.updateSchedule).mockResolvedValue(schedule)
+    const user = userEvent.setup()
+    renderPanel()
+    await user.click(await screen.findByRole("button", { name: "Editar" }))
+    const dialog = screen.getByRole("dialog")
+    const name = within(dialog).getByLabelText("Nombre del horario")
+    await user.clear(name)
+    await user.type(name, "Turno norte")
+    await user.click(within(dialog).getByLabelText("Jue"))
+    await user.click(within(dialog).getByRole("button", { name: "Guardar cambios" }))
+
+    expect(schedulesApi.updateSchedule).toHaveBeenCalledWith("s-1", { name: "Turno norte", microrouteId: "mi-1", startTime: "06:00", endTime: "10:00", daysOfWeek: [1, 4] })
   })
 
   it("valida el nombre corto del horario (máximo 20 caracteres)", async () => {

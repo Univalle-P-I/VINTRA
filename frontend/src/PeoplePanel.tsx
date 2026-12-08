@@ -2,7 +2,7 @@ import { FormEvent, useMemo, useState } from "react"
 import { Badge, Button, DataTable, EmptyState, Field, Modal, PageHeading, Section, SelectField, Figure } from "./ui"
 import type { Column } from "./ui"
 import { peopleApi, usersApi } from "./api/resources"
-import type { Crew, CrewMember, Driver, CreateUser, User, UserRole } from "./api/types"
+import type { Crew, CrewMember, Driver, CreateUser, User, UserRole, AvailabilityWindow } from "./api/types"
 import { ApiError } from "./api/client"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
 import { PendingQueryView, QueryView } from "./QueryFeedback"
@@ -27,10 +27,11 @@ const BLANK_USER: CreateUser = { documentType: "CC", documentId: "", firstName: 
 /** El contrato solo entrega el id de la cuenta; el nombre llegará con `GET /users`. */
 const shortId = (id: string) => id.slice(-8)
 
-export default function PeoplePanel({ canManage = true }: { canManage?: boolean }) {
-  const crewsQuery = useApiQuery(peopleApi.listCrews)
-  const membersQuery = useApiQuery(peopleApi.listCrewMembers)
-  const driversQuery = useApiQuery(peopleApi.listDrivers)
+export default function PeoplePanel({ canManage = true, canManageAvailability = canManage }: { canManage?: boolean; canManageAvailability?: boolean }) {
+  const [staffActive, setStaffActive] = useState(true)
+  const crewsQuery = useApiQuery(() => peopleApi.listCrews(staffActive), String(staffActive))
+  const membersQuery = useApiQuery(() => peopleApi.listCrewMembers(staffActive), String(staffActive))
+  const driversQuery = useApiQuery(() => peopleApi.listDrivers(staffActive), String(staffActive))
   const [userSearch, setUserSearch] = useState("")
   const [userRole, setUserRole] = useState<UserRole | "">("")
   const userQueryKey = `${canManage}|${userSearch.trim()}|${userRole}`
@@ -47,6 +48,9 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
   const [crewName, setCrewName] = useState("")
   const [memberDraft, setMemberDraft] = useState({ fullName: "", crewId: NO_CREW })
   const [driverTarget, setDriverTarget] = useState<Driver | null>(null)
+  const [crewTarget, setCrewTarget] = useState<Crew | null>(null)
+  const [memberTarget, setMemberTarget] = useState<CrewMember | null>(null)
+  const [availabilityTarget, setAvailabilityTarget] = useState<{ kind: "driver" | "member"; id: string; label: string } | null>(null)
   const [userDraft, setUserDraft] = useState<CreateUser>(BLANK_USER)
   const [userErrors, setUserErrors] = useState<Record<string, string>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -126,11 +130,13 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
     { header: "Integrantes", numeric: true, render: (c) => members.filter((m) => m.crewId === c.id && m.isActive).length },
     { header: "Conductores", numeric: true, render: (c) => drivers.filter((d) => d.crewId === c.id && d.isActive).length },
     { header: "Estado", render: (c) => <Badge tone={c.isActive ? "ok" : "neutral"}>{c.isActive ? "Activa" : "Inactiva"}</Badge> },
+    ...(canManage ? [{ header: "Acciones", render: (c: Crew) => <div className="actions"><Button quiet onClick={() => setCrewTarget(c)}>Editar</Button><Button quiet onClick={() => void toggleCrew(c)}>{c.isActive ? "Desactivar" : "Activar"}</Button></div> }] : []),
   ]
   const memberColumns: Column<CrewMember>[] = [
     { header: "Nombre", render: (m) => <strong>{m.fullName}</strong> },
     { header: "Cuadrilla", render: (m) => crewLabel(m.crewId) },
     { header: "Estado", render: (m) => <Badge tone={m.isActive ? "ok" : "neutral"}>{m.isActive ? "Activo" : "Inactivo"}</Badge> },
+    ...((canManage || canManageAvailability) ? [{ header: "Acciones", render: (m: CrewMember) => <div className="actions">{canManage && <><Button quiet onClick={() => setMemberTarget(m)}>Editar</Button><Button quiet onClick={() => void toggleMember(m)}>{m.isActive ? "Desactivar" : "Activar"}</Button></>}{canManageAvailability && <Button quiet onClick={() => setAvailabilityTarget({ kind: "member", id: m.id, label: m.fullName })}>Disponibilidad</Button>}</div> }] : []),
   ]
   const driverColumns: Column<Driver>[] = [
     { header: "Conductor", render: (d) => {
@@ -140,7 +146,7 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
     { header: "Cuadrilla", render: (d) => crewLabel(d.crewId) },
     { header: "Desde", render: (d) => fmtDate(d.startedAt) },
     { header: "Estado", render: (d) => <Badge tone={d.isActive ? "ok" : "neutral"}>{d.isActive ? "Activo" : "Inactivo"}</Badge> },
-    ...(canManage ? [{ header: "Acciones", render: (d: Driver) => <Button quiet onClick={() => setDriverTarget(d)}>Cambiar cuadrilla</Button> }] : []),
+    ...((canManage || canManageAvailability) ? [{ header: "Acciones", render: (d: Driver) => <div className="actions">{canManage && <><Button quiet onClick={() => setDriverTarget(d)}>Cambiar cuadrilla</Button><Button quiet onClick={() => void toggleDriver(d)}>{d.isActive ? "Desactivar" : "Activar"}</Button></>}{canManageAvailability && <Button quiet onClick={() => setAvailabilityTarget({ kind: "driver", id: d.id, label: `Conductor ${shortId(d.userAccountId)}` })}>Disponibilidad</Button>}</div> }] : []),
   ]
   const userColumns: Column<User>[] = [
     { header: "Nombre", render: (u) => <strong>{u.firstName} {u.lastName}</strong> },
@@ -149,6 +155,22 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
     { header: "Rol", render: (u) => ROLE_LABEL[u.userRole] },
     { header: "Estado", render: (u) => <Badge tone={u.isActive && u.userStatus === "ACTIVE" ? "ok" : "neutral"}>{u.isActive && u.userStatus === "ACTIVE" ? "Activa" : "Inactiva"}</Badge> },
   ]
+
+  async function toggleCrew(crew: Crew) {
+    if (crew.isActive && !window.confirm(`¿Desactivar la cuadrilla ${crew.name}? Se conservarán los registros históricos.`)) return
+    try { await peopleApi.updateCrew(crew.id, { isActive: !crew.isActive }); show(`Cuadrilla ${crew.isActive ? "desactivada" : "activada"}.`); crewsQuery.reload() }
+    catch (error) { show(error instanceof Error ? error.message : "No se pudo actualizar la cuadrilla.") }
+  }
+  async function toggleMember(member: CrewMember) {
+    if (member.isActive && !window.confirm(`¿Desactivar a ${member.fullName}? Se conservará su historial.`)) return
+    try { if (member.isActive) await peopleApi.deactivateCrewMember(member.id); else await peopleApi.updateCrewMember(member.id, { isActive: true }); show(`Integrante ${member.isActive ? "desactivado" : "activado"}.`); membersQuery.reload() }
+    catch (error) { show(error instanceof Error ? error.message : "No se pudo actualizar el integrante.") }
+  }
+  async function toggleDriver(driver: Driver) {
+    if (driver.isActive && !window.confirm(`¿Desactivar al conductor ${shortId(driver.userAccountId)}? Se conservará su historial.`)) return
+    try { if (driver.isActive) await peopleApi.deactivateDriver(driver.id); else await peopleApi.updateDriver(driver.id, { isActive: true }); show(`Conductor ${driver.isActive ? "desactivado" : "activado"}.`); driversQuery.reload() }
+    catch (error) { show(error instanceof Error ? error.message : "No se pudo actualizar el conductor.") }
+  }
 
   return <>
     <PageHeading
@@ -159,11 +181,13 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
         <Button onClick={() => { setMemberDraft({ fullName: "", crewId: activeCrews[0]?.id ?? NO_CREW }); setModal("member") }}>Registrar integrante</Button>
       </div> : undefined}
     />
-    {crewsQuery.data && membersQuery.data && driversQuery.data && <div className="figures">
+    {staffActive && crewsQuery.data && membersQuery.data && driversQuery.data && <div className="figures">
       <Figure lead label="Cuadrillas activas" value={activeCrews.length} />
       <Figure label="Integrantes activos" value={members.filter((m) => m.isActive).length} />
       <Figure label="Conductores activos" value={drivers.filter((d) => d.isActive).length} />
     </div>}
+
+    <div className="filters"><SelectField label="Estado del personal" value={staffActive ? "active" : "inactive"} onChange={(value) => setStaffActive(value === "active")}><option value="active">Activos</option><option value="inactive">Inactivos</option></SelectField></div>
 
     <Section title="Cuadrillas" subtitle="En una asignación la cuadrilla se deduce del conductor; por eso cada conductor debe pertenecer a una.">
       <QueryView query={crewsQuery} what="las cuadrillas">
@@ -267,6 +291,9 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
         onSaved={() => { setDriverTarget(null); show("Cuadrilla del conductor actualizada."); driversQuery.reload() }}
       />
     )}
+    {crewTarget && <CrewEditModal crew={crewTarget} onClose={() => setCrewTarget(null)} onSaved={() => { setCrewTarget(null); show("Cuadrilla actualizada."); crewsQuery.reload() }} />}
+    {memberTarget && <MemberEditModal member={memberTarget} crews={crews} onClose={() => setMemberTarget(null)} onSaved={() => { setMemberTarget(null); show("Integrante actualizado."); membersQuery.reload() }} />}
+    {availabilityTarget && <AvailabilityModal target={availabilityTarget} onClose={() => setAvailabilityTarget(null)} onSaved={() => { setAvailabilityTarget(null); show("Disponibilidad guardada.") }} />}
     {toast}
   </>
 }
@@ -274,6 +301,8 @@ export default function PeoplePanel({ canManage = true }: { canManage?: boolean 
 /** `PATCH /personal/drivers/{id}` con `crewId`: une o separa al conductor de una cuadrilla. */
 function DriverCrewModal({ driver, crews, onClose, onSaved }: { driver: Driver; crews: Crew[]; onClose: () => void; onSaved: () => void }) {
   const [crewId, setCrewId] = useState(driver.crewId ?? NO_CREW)
+  const [startedAt, setStartedAt] = useState(driver.startedAt.slice(0, 10))
+  const [endedAt, setEndedAt] = useState(driver.endedAt?.slice(0, 10) ?? "")
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
 
@@ -281,7 +310,7 @@ function DriverCrewModal({ driver, crews, onClose, onSaved }: { driver: Driver; 
     event.preventDefault()
     setSaving(true)
     try {
-      await peopleApi.updateDriver(driver.id, { crewId: crewId || null })
+      await peopleApi.updateDriver(driver.id, { crewId: crewId || null, startedAt: new Date(`${startedAt}T00:00:00-05:00`).toISOString(), endedAt: endedAt ? new Date(`${endedAt}T23:59:59-05:00`).toISOString() : null })
       onSaved()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo guardar.")
@@ -291,18 +320,78 @@ function DriverCrewModal({ driver, crews, onClose, onSaved }: { driver: Driver; 
   }
 
   return (
-    <Modal title={`Cuadrilla del conductor ${shortId(driver.userAccountId)}`} onClose={onClose}>
+    <Modal title={`Editar conductor ${shortId(driver.userAccountId)}`} onClose={onClose}>
       <form noValidate onSubmit={submit}>
+        <Field label="Fecha de inicio" type="date" value={startedAt} onChange={setStartedAt} required />
+        <Field label="Fecha de fin (opcional)" type="date" value={endedAt} onChange={setEndedAt} />
         <SelectField label="Cuadrilla" value={crewId} onChange={setCrewId}>
           <option value={NO_CREW}>Sin cuadrilla</option>
           {crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </SelectField>
         {error && <p className="form-alert" role="alert">{error}</p>}
         <div className="actions" style={{ marginTop: 16 }}>
-          <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar"}</Button>
+          <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar cambios"}</Button>
           <Button onClick={onClose}>Cancelar</Button>
         </div>
       </form>
     </Modal>
   )
+}
+
+function CrewEditModal({ crew, onClose, onSaved }: { crew: Crew; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(crew.name)
+  const [error, setError] = useState("")
+  const [saving, setSaving] = useState(false)
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setSaving(true); setError("")
+    try { await peopleApi.updateCrew(crew.id, { name: name.trim() }); onSaved() }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudo guardar.") }
+    finally { setSaving(false) }
+  }
+  return <Modal title="Editar cuadrilla" onClose={onClose}><form onSubmit={submit}><Field label="Nombre" value={name} onChange={setName} required />{error && <p className="form-alert" role="alert">{error}</p>}<div className="actions"><Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar cambios"}</Button><Button onClick={onClose}>Cancelar</Button></div></form></Modal>
+}
+
+function MemberEditModal({ member, crews, onClose, onSaved }: { member: CrewMember; crews: Crew[]; onClose: () => void; onSaved: () => void }) {
+  const [fullName, setFullName] = useState(member.fullName)
+  const [crewId, setCrewId] = useState(member.crewId ?? NO_CREW)
+  const [error, setError] = useState("")
+  const [saving, setSaving] = useState(false)
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setSaving(true); setError("")
+    try { await peopleApi.updateCrewMember(member.id, { fullName: fullName.trim(), crewId: crewId || null }); onSaved() }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudo guardar.") }
+    finally { setSaving(false) }
+  }
+  return <Modal title="Editar integrante" onClose={onClose}><form onSubmit={submit}><Field label="Nombre completo" value={fullName} onChange={setFullName} required /><SelectField label="Cuadrilla" value={crewId} onChange={setCrewId}><option value={NO_CREW}>Sin cuadrilla</option>{crews.filter((c) => c.isActive).map((c) => <option value={c.id} key={c.id}>{c.name}</option>)}</SelectField>{error && <p className="form-alert" role="alert">{error}</p>}<div className="actions"><Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar cambios"}</Button><Button onClick={onClose}>Cancelar</Button></div></form></Modal>
+}
+
+function AvailabilityModal({ target, onClose, onSaved }: { target: { kind: "driver" | "member"; id: string; label: string }; onClose: () => void; onSaved: () => void }) {
+  const [nowTimestamp] = useState(() => Date.now())
+  const now = new Date(nowTimestamp)
+  const localInput = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+  const [startAt, setStartAt] = useState(localInput(now))
+  const [endAt, setEndAt] = useState(localInput(new Date(now.getTime() + 8 * 60 * 60 * 1000)))
+  const [isAvailable, setIsAvailable] = useState(true)
+  const [error, setError] = useState("")
+  const [saving, setSaving] = useState(false)
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString()
+  const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 31).toISOString()
+  const availabilityQuery = useApiQuery(() => (target.kind === "driver"
+    ? peopleApi.getDriverAvailability(target.id, from, to)
+    : peopleApi.getMemberAvailability(target.id, from, to)).then((result) => ({ windows: result.windows })), `${target.id}:${from}`)
+  const windows = availabilityQuery.data?.windows ?? []
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setError("")
+    const start = new Date(startAt), end = new Date(endAt)
+    if (end <= start) { setError("La fecha final debe ser posterior a la inicial."); return }
+    setSaving(true)
+    const window: AvailabilityWindow = { startAt: start.toISOString(), endAt: end.toISOString(), isAvailable }
+    try {
+      if (target.kind === "driver") await peopleApi.replaceDriverAvailability(target.id, window.startAt, window.endAt, [window])
+      else await peopleApi.replaceMemberAvailability(target.id, window.startAt, window.endAt, [window])
+      onSaved()
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudo guardar la disponibilidad.") }
+    finally { setSaving(false) }
+  }
+  return <Modal title={`Disponibilidad · ${target.label}`} onClose={onClose}><p className="hint">Los intervalos existentes de los próximos 30 días:</p>{availabilityQuery.loading ? <p>Cargando…</p> : availabilityQuery.error ? <p className="form-alert" role="alert">No se pudo consultar la disponibilidad.</p> : windows.length ? <ul>{windows.map((window, index) => <li key={`${window.startAt}-${index}`}>{fmtDate(window.startAt)} {new Date(window.startAt).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}–{new Date(window.endAt).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}: {window.isAvailable ? "Disponible" : "No disponible"}</li>)}</ul> : <p>No hay periodos registrados.</p>}<form onSubmit={submit}><Field label="Desde" type="datetime-local" value={startAt} onChange={setStartAt} required /><Field label="Hasta" type="datetime-local" value={endAt} onChange={setEndAt} required /><SelectField label="Estado del periodo" value={isAvailable ? "yes" : "no"} onChange={(value) => setIsAvailable(value === "yes")}><option value="yes">Disponible</option><option value="no">No disponible</option></SelectField>{error && <p className="form-alert" role="alert">{error}</p>}<div className="actions"><Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar periodo"}</Button><Button onClick={onClose}>Cerrar</Button></div></form></Modal>
 }

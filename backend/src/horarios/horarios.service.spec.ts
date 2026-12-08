@@ -54,9 +54,11 @@ function createHarness(
   };
   const scheduleRepository = {
     createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
+    findOneBy: jest.fn().mockResolvedValue({ id: 'schedule-1', name: 'Mañana', startTime: '06:00:00', endTime: '10:00:00', isActive: true }),
   };
   const scheduleStore = {
     create: jest.fn((value: Partial<Schedule>) => value),
+    findOne: jest.fn().mockResolvedValue({ id: 'schedule-1', name: 'Mañana', startTime: '06:00:00', endTime: '10:00:00', isActive: true }),
     save: jest.fn(async (value: Partial<Schedule>) => ({
       id: 'schedule-2',
       ...value,
@@ -64,6 +66,7 @@ function createHarness(
   };
   const linkStore = {
     create: jest.fn((value: Partial<MicrorouteSchedule>) => value),
+    find: jest.fn().mockResolvedValue([{ id: 'link-1', dayOfWeek: 1, isActive: true, schedule: { id: 'schedule-1' }, microroute: { id: ROUTE_ID } }]),
     save: jest.fn(async (value: Partial<MicrorouteSchedule>[]) =>
       value.map((link) => ({ ...link, id: `link-${link.dayOfWeek}` })),
     ),
@@ -207,5 +210,15 @@ describe('HorariosService', () => {
     await expect(
       harness.service.crear(createDto, ACTOR_ID, REQUEST_IP),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('soft-deactivates a schedule and preserves its association rows', async () => {
+    const harness = createHarness();
+    await harness.service.actualizar('schedule-1', { isActive: false }, ACTOR_ID, REQUEST_IP);
+
+    expect(harness.scheduleStore.save).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'schedule-1', isActive: false }),
+    );
+    expect(harness.linkStore.save).not.toHaveBeenCalled();
   });
 });
