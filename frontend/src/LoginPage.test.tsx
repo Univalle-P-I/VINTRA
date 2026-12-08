@@ -3,14 +3,18 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import LoginPage from './LoginPage'
 import { ApiError } from './api/client'
-import { login } from './auth/auth-api'
+import { login, requestPasswordReset, resetPassword } from './auth/auth-api'
 
 vi.mock('./auth/auth-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./auth/auth-api')>()),
   login: vi.fn(),
+  requestPasswordReset: vi.fn(),
+  resetPassword: vi.fn(),
 }))
 
 const loginMock = vi.mocked(login)
+const requestPasswordResetMock = vi.mocked(requestPasswordReset)
+const resetPasswordMock = vi.mocked(resetPassword)
 const operador = { id: 'u-1', firstName: 'Wainer', lastName: 'Arroyo', roles: ['OP' as const] }
 
 async function fillAndSubmit(email = 'operador@vintra.test', password = 'Clave-1!') {
@@ -24,6 +28,9 @@ async function fillAndSubmit(email = 'operador@vintra.test', password = 'Clave-1
 describe('LoginPage', () => {
   beforeEach(() => {
     loginMock.mockReset()
+    requestPasswordResetMock.mockReset().mockResolvedValue(undefined)
+    resetPasswordMock.mockReset().mockResolvedValue(undefined)
+    window.history.replaceState(null, '', '/')
   })
 
   it('muestra el formulario de correo y contraseña, sin selector de perfil', () => {
@@ -154,11 +161,73 @@ describe('LoginPage', () => {
     expect(onHome).toHaveBeenCalledOnce()
   })
 
-  it('explica que las cuentas y las contraseñas las gestiona la administración', () => {
+  it('permite solicitar un enlace y mantiene la creación de cuentas en administración', async () => {
+    const user = userEvent.setup()
     render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
 
-    expect(screen.getByText(/Pide a la administración que la restablezca/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Restablécela aquí/i }))
+    expect(screen.getByRole('heading', { name: 'Recupera tu acceso' })).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/correo electrónico/i), 'operador@vintra.test')
+    await user.click(screen.getByRole('button', { name: 'Enviar enlace' }))
+
+    expect(requestPasswordResetMock).toHaveBeenCalledExactlyOnceWith('operador@vintra.test')
+    expect(await screen.findByRole('status')).toHaveTextContent(/Si el correo corresponde a una cuenta/i)
+    await user.click(screen.getAllByRole('button', { name: 'Volver a iniciar sesión' })[0])
     expect(screen.getByText('La crea la administración de VINTRA.')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /crea tu cuenta/i })).not.toBeInTheDocument()
+  })
+
+  it('lee el token inicial del enlace y permite establecer una contraseña', async () => {
+    window.history.replaceState(null, '', '/#resetToken=initial-token')
+    const user = userEvent.setup()
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
+
+    expect(screen.getByRole('heading', { name: 'Establece tu contraseña' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('')
+    await user.type(screen.getByLabelText('Nueva contraseña'), 'StrongPass1!')
+    await user.type(screen.getByLabelText('Confirma la contraseña'), 'StrongPass1!')
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+
+    expect(resetPasswordMock).toHaveBeenCalledExactlyOnceWith('initial-token', 'StrongPass1!')
+    expect(await screen.findByRole('status')).toHaveTextContent(/Ya puedes iniciar sesión/i)
+  })
+
+  it('no cuenta una letra acentuada como símbolo de contraseña', async () => {
+    window.history.replaceState(null, '', '/#resetToken=initial-token')
+    const user = userEvent.setup()
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
+
+    await user.type(screen.getByLabelText('Nueva contraseña'), 'Contraseña1')
+    await user.type(screen.getByLabelText('Confirma la contraseña'), 'Contraseña1')
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/número y símbolo/i)
+    expect(resetPasswordMock).not.toHaveBeenCalled()
+  })
+
+  it('muestra el error 400 del servidor sin decir que el enlace venció', async () => {
+    resetPasswordMock.mockRejectedValueOnce(new ApiError(400, 'VALIDATION_ERROR'))
+    window.history.replaceState(null, '', '/#resetToken=initial-token')
+    const user = userEvent.setup()
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
+
+    await user.type(screen.getByLabelText('Nueva contraseña'), 'StrongPass1!')
+    await user.type(screen.getByLabelText('Confirma la contraseña'), 'StrongPass1!')
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/datos con un formato no válido/i)
+    expect(screen.queryByText(/enlace no es válido o ya venció/i)).not.toBeInTheDocument()
+  })
+
+  it('indica que el enlace venció cuando el backend rechaza el token', async () => {
+    resetPasswordMock.mockRejectedValueOnce(new ApiError(401, 'AUTHENTICATION_REQUIRED'))
+    window.history.replaceState(null, '', '/#resetToken=expired-token')
+    const user = userEvent.setup()
+    render(<LoginPage onHome={vi.fn()} onLogin={vi.fn()} />)
+
+    await user.type(screen.getByLabelText('Nueva contraseña'), 'StrongPass1!')
+    await user.type(screen.getByLabelText('Confirma la contraseña'), 'StrongPass1!')
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/enlace no es válido o ya venció/i)
   })
 })

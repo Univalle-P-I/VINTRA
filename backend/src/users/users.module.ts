@@ -11,19 +11,29 @@ import { PasswordResetToken } from './entities/pwd-reset.entity';
 import { Profile } from '../profiles/entities/profile.entity';
 import { EmailValidationToken } from './entities/email-validation-token.entity';
 import { EmailValidationService } from './services/email-validation.service';
+import { PasswordResetMailerService } from './services/password-reset-mailer.service';
+import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
-  UserAccount,
-  Profile,
-  Session,
-  PasswordResetToken,
-  EmailValidationToken,
-]),
+      UserAccount,
+      Profile,
+      Session,
+      PasswordResetToken,
+      EmailValidationToken,
+    ]),
   ],
   controllers: [UsersController],
-  providers: [UserService, SessionService, PwdRecoveryService, PasswordHasherService, EmailValidationService],
+  providers: [
+    UserService,
+    SessionService,
+    PwdRecoveryService,
+    PasswordHasherService,
+    EmailValidationService,
+    PasswordResetMailerService,
+    ContextoAuditoriaService,
+  ],
   exports: [UserService, SessionService, PwdRecoveryService],
 })
 export class UsersModule {}
