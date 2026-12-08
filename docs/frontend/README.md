@@ -124,7 +124,7 @@ days:
 
 ## Ejecución y validación
 
-Sigue el [README raíz](../../README.md#ejecutar-frontend-y-api-en-modo-desarrollo) para preparar `.env`, PostgreSQL y el origen CORS de desarrollo. Desde `frontend/`:
+Sigue el [modo desarrollo del README raíz](../../README.md#modo-desarrollo-vite-en-5173) para preparar `.env`, PostgreSQL y el origen CORS de desarrollo. Desde `frontend/`:
 
 ```bash
 npm ci
