@@ -5,6 +5,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CreateMacrorouteDto } from './dto/create-macroroute.dto';
+import { UpdateMacrorouteGeometryDto } from './dto/update-macroroute-geometry.dto';
 import { ListMacroroutesQueryDto } from './dto/list-macroroutes-query.dto';
 import { MacrorouteContractResponseDto } from './dto/macroroute-contract-response.dto';
 import { MacrorouteDetailResponseDto } from './dto/macroroute-detail-response.dto';
@@ -96,6 +97,27 @@ export class MacrorutasService {
 
   async obtenerContrato(id: string): Promise<MacrorouteDetailResponseDto> {
     return this.toContractResponse(await this.obtener(id));
+  }
+
+  async actualizarGeometria(
+    id: string,
+    dto: UpdateMacrorouteGeometryDto,
+  ): Promise<MacrorouteContractResponseDto> {
+    const resultado = await this.macrorutasRepository
+      .createQueryBuilder()
+      .update(Macroruta)
+      .set({
+        geom: () => 'ST_SetSRID(ST_GeomFromGeoJSON(:geom), 4326)',
+      })
+      .where('id = :id', { id })
+      .setParameter('geom', JSON.stringify(dto.geom))
+      .execute();
+
+    if (!resultado.affected) {
+      throw new NotFoundException('Macroruta no encontrada.');
+    }
+
+    return this.obtenerContrato(id);
   }
 
   private toContractResponse(

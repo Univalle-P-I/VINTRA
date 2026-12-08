@@ -47,7 +47,7 @@ export function Button({
 }
 
 export function Field({
-  label, value, onChange, placeholder, type = "text", hint, error, required, inputMode, step, autoComplete,
+  label, value, onChange, placeholder, type = "text", hint, error, required, inputMode, step, autoComplete, disabled = false,
 }: {
   label: string
   value: string
@@ -60,6 +60,7 @@ export function Field({
   inputMode?: "numeric" | "decimal" | "text"
   step?: string
   autoComplete?: string
+  disabled?: boolean
 }) {
   const id = useId()
   return (
@@ -69,6 +70,7 @@ export function Field({
         aria-describedby={error ? `${id}-e` : hint ? `${id}-h` : undefined}
         aria-invalid={error ? true : undefined}
         autoComplete={autoComplete}
+        disabled={disabled}
         id={id}
         inputMode={inputMode}
         onChange={(event) => onChange(event.target.value)}

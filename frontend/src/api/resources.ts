@@ -30,6 +30,7 @@ import type {
   Availability,
   AvailabilityWindow,
   MemberAvailability,
+  UpdateMacrorouteGeometry,
   UpdateVehicleStatus,
   UpdateSchedule,
   Vehicle,
@@ -94,6 +95,8 @@ export const peopleApi = {
 export const routesApi = {
   listMacroroutes: () => apiRequest<Macroroute[]>("/macrorutas"),
   createMacroroute: (body: CreateMacroroute) => post<Macroroute>("/macrorutas", body),
+  updateMacrorouteGeometry: (id: string, body: UpdateMacrorouteGeometry) =>
+    patch<Macroroute>(`/macrorutas/${id}`, body),
   listMicroroutes: (macrorouteId?: string) =>
     apiRequest<Microroute[]>(`/microrutas${query({ macrorouteId })}`),
   createMicroroute: (body: CreateMicroroute) => post<Microroute>("/microrutas", body),

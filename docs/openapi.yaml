@@ -1417,6 +1417,38 @@ paths:
         '500':
           $ref: '#/components/responses/ApiError'
   /api/v1/macrorutas/{id}:
+    patch:
+      tags: [Routes]
+      operationId: updateMacrorouteGeometry
+      x-vintra-roles: [ADMIN]
+      summary: Update a macroroute geometry
+      description: Updates only the geometry; the macroroute code, name, and active state are preserved.
+      x-vintra-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMacrorouteGeometry'
+      responses:
+        '200':
+          description: Updated macroroute.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Macroroute'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
     get:
       tags: [Routes]
       operationId: getMacrorouteById
@@ -3266,6 +3298,14 @@ components:
         name:
           type: string
           maxLength: 120
+        geom:
+          $ref: '#/components/schemas/MultiLineString'
+
+    UpdateMacrorouteGeometry:
+      type: object
+      additionalProperties: false
+      required: [geom]
+      properties:
         geom:
           $ref: '#/components/schemas/MultiLineString'
 
