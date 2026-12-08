@@ -83,7 +83,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Cuando los contenedores estén listos, abre [http://localhost:5174](http://localhost:5174). Para detenerlos, ejecuta:
+Cuando los contenedores estén listos, abre `http://localhost:5174`. Para detenerlos, ejecuta:
 
 ```sh
 docker compose down
@@ -126,8 +126,4 @@ La rama **develop** se despliega en staging; **main** corresponde a producción.
 
 ---
 
-<div align="center">
-
-**VINTRA** · Coordinación de rutas de recolección para Buenaventura.
-
-</div>
+VINTRA · Coordinación de rutas de recolección para Buenaventura.
