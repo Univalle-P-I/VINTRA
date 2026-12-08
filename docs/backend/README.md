@@ -201,7 +201,7 @@ Para detener los servicios:
 docker compose down
 ```
 
-Primero copia `.env.example` a `.env` en la raíz y prepara PostgreSQL según el [README raíz](../../README.md#ejecutar-la-prueba-de-conexión). Allí también se muestra el comando CORS equivalente para PowerShell. No se deben subir archivos `.env` con credenciales reales al repositorio.
+Primero copia `.env.example` a `.env` en la raíz y prepara PostgreSQL y CORS para desarrollo siguiendo el [modo desarrollo del README raíz](../../README.md#modo-desarrollo-vite-en-5173). No se deben subir archivos `.env` con credenciales reales al repositorio.
 
 ## 9. Estado documental
 

@@ -36,6 +36,7 @@
 - [Alcance actual](#alcance-actual)
 - [Arquitectura y tecnologías](#arquitectura-y-tecnologías)
 - [Iniciar en local](#iniciar-en-local)
+- [Modo desarrollo (Vite en 5173)](#modo-desarrollo-vite-en-5173)
 - [Documentación del proyecto](#documentación-del-proyecto)
 - [Estructura del repositorio](#estructura-del-repositorio)
 - [Cómo contribuir](#cómo-contribuir)
@@ -89,10 +90,16 @@ Cuando los contenedores estén listos, abre `http://localhost:5174`. Para detene
 docker compose down
 ```
 
-## Documentación del proyecto
+## Modo desarrollo (Vite en 5173)
 
-| Guía | Contenido |
-En dos terminales, inicia API y frontend:
+Para ejecutar la API y el frontend fuera de Docker, prepara PostgreSQL desde la raíz del repositorio:
+
+```sh
+cp .env.example .env
+docker compose up -d database
+```
+
+En una terminal, inicia el backend:
 
 ```powershell
 cd backend
@@ -101,23 +108,26 @@ $env:CORS_ORIGIN = 'http://localhost:5173,http://127.0.0.1:5173'
 npm run start:dev
 ```
 
+En otra terminal, inicia el frontend:
+
 ```powershell
 cd frontend
 npm ci
 npm run dev
 ```
 
-Abre `http://localhost:5173`. Para detener PostgreSQL ejecuta
-`docker compose down`; la base de datos conserva sus datos en el volumen.
+Abre `http://localhost:5173`. En Bash, define el origen CORS al iniciar el backend:
 
-El ejemplo de `.env` permite los orígenes locales en `localhost` y `127.0.0.1`
-para los puertos 5173 y 5174. CORS compara el origen completo, así que esas
-direcciones se configuran por separado. En Bash, usa
-`CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173 npm run start:dev`.
+```sh
+cd backend
+CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173 npm run start:dev
+```
 
-## Equipo
+Para detener PostgreSQL sin borrar los datos, ejecuta `docker compose stop database` desde la raíz.
 
-| Célula | Responsabilidad |
+## Documentación del proyecto
+
+| Guía | Contenido |
 | --- | --- |
 | [Índice de documentación](docs/README.md) | Guías organizadas por área del proyecto. |
 | [Arquitectura](docs/arquitectura/README.md) | Componentes y relaciones del sistema. |

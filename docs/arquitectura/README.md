@@ -205,4 +205,4 @@ La implementación definitiva de cada componente, sus integraciones y los servic
 
 El frontend consulta `GET /health` y `GET /health/db` con un timeout de cinco segundos. La primera respuesta confirma que NestJS está disponible; la segunda ejecuta `SELECT NOW()` mediante TypeORM y confirma la conexión a PostgreSQL. La pantalla de estado muestra cada resultado y permite repetir la comprobación.
 
-Para arrancar el conjunto con Docker Compose y verificar ambos estados, sigue [las instrucciones del README raíz](../../README.md#ejecutar-la-prueba-de-conexión). El puerto HTTP del backend debe configurarse como número TCP; el proceso convierte `PORT` a número y rechaza valores fuera del rango permitido.
+Para arrancar el conjunto con Docker Compose y verificar ambos estados, sigue [las instrucciones del README raíz](../../README.md#iniciar-en-local). El puerto HTTP del backend debe configurarse como número TCP; el proceso convierte `PORT` a número y rechaza valores fuera del rango permitido.
