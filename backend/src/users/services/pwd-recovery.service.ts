@@ -55,11 +55,18 @@ export class PwdRecoveryService {
     userAccountId: string,
     requestIp: string | undefined,
     providedManager?: EntityManager,
+    expectedEmail?: string,
   ): Promise<string | null> {
     const create = async (manager: EntityManager): Promise<string | null> => {
       const [account] = await manager.query<Array<{ id: string }>>(
-        'SELECT id::text AS id FROM user_account WHERE id = $1 FOR UPDATE',
-        [userAccountId],
+        `SELECT id::text AS id
+         FROM user_account
+         WHERE id = $1
+           AND is_active = true
+           AND user_status = 'ACTIVE'
+           AND ($2::text IS NULL OR LOWER(email) = LOWER($2))
+         FOR UPDATE`,
+        [userAccountId, expectedEmail ?? null],
       );
       if (!account) return null;
 

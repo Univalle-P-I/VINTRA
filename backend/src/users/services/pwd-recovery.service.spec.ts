@@ -60,6 +60,34 @@ describe('PwdRecoveryService', () => {
     expect(manager.getRepository).not.toHaveBeenCalled();
   });
 
+  it('no crea un token si el correo o el estado ya no coinciden al bloquear la cuenta', async () => {
+    const manager = {
+      query: jest.fn().mockResolvedValue([]),
+      getRepository: jest.fn(),
+    };
+    const service = new PwdRecoveryService(
+      {} as any,
+      {} as PasswordHasherService,
+      defaultConfig as any,
+    );
+
+    await expect(
+      service.createToken(
+        'user-1',
+        '10.0.0.1',
+        manager as any,
+        'old@example.test',
+      ),
+    ).resolves.toBeNull();
+
+    expect(manager.query).toHaveBeenCalledTimes(1);
+    expect(manager.query.mock.calls[0][0]).toContain('LOWER(email) = LOWER($2)');
+    expect(manager.query.mock.calls[0][0]).toContain("user_status = 'ACTIVE'");
+    expect(manager.query.mock.calls[0][0]).toContain('FOR UPDATE');
+    expect(manager.query.mock.calls[0][1]).toEqual(['user-1', 'old@example.test']);
+    expect(manager.getRepository).not.toHaveBeenCalled();
+  });
+
   it('consume cambia la contraseña y revoca las sesiones con hash del token', async () => {
     const token = 'one-time-reset-token';
     const manager = {

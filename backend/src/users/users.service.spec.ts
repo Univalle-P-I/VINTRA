@@ -86,7 +86,7 @@ describe('UserService read and recovery operations', () => {
 
     await service.requestPasswordReset('ana@example.test', '127.0.0.1');
     await new Promise((resolve) => setImmediate(resolve));
-    expect(createToken).toHaveBeenCalledWith('user-1', '127.0.0.1');
+    expect(createToken).toHaveBeenCalledWith('user-1', '127.0.0.1', undefined, 'ana@example.test');
     expect(sendResetLink).toHaveBeenCalledWith({ email: 'ana@example.test', firstName: 'Ana', token: 'one-time-token', purpose: 'recovery' });
     await service.resetPassword('one-time-token', 'NewPassword1!');
     expect(consume).toHaveBeenCalledWith('one-time-token', 'NewPassword1!');
@@ -99,6 +99,27 @@ describe('UserService read and recovery operations', () => {
     jest.spyOn(service, 'findPasswordResetAccount').mockResolvedValue(null);
     await service.requestPasswordReset('unknown@example.test');
     expect(createToken).not.toHaveBeenCalled();
+  });
+
+  it('does not email a reset link when the email changed before token creation', async () => {
+    const { service } = build();
+    const createToken = jest.fn().mockResolvedValue(null);
+    const sendResetLink = jest.fn();
+    (service as any).passwordRecovery = { createToken };
+    (service as any).passwordResetMailer = { sendResetLink };
+    jest.spyOn(service, 'findPasswordResetAccount').mockResolvedValue({
+      id: 'user-1', email: 'old@example.test', firstName: 'Ana',
+    } as any);
+
+    await service.requestPasswordReset('old@example.test', '127.0.0.1');
+
+    expect(createToken).toHaveBeenCalledWith(
+      'user-1',
+      '127.0.0.1',
+      undefined,
+      'old@example.test',
+    );
+    expect(sendResetLink).not.toHaveBeenCalled();
   });
 
   it('creates a user, its role profile, and an initial password link', async () => {

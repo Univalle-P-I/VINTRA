@@ -217,7 +217,12 @@ export class UserService {
     const account = await this.findPasswordResetAccount(email);
     if (!account?.email) return;
 
-    const token = await this.passwordRecovery.createToken(account.id, requestIp);
+    const token = await this.passwordRecovery.createToken(
+      account.id,
+      requestIp,
+      undefined,
+      account.email,
+    );
     if (!token) return;
     void this.passwordResetMailer
       .sendResetLink({
