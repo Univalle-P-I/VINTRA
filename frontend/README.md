@@ -20,6 +20,8 @@ Abre `http://localhost:5173`. El inicio de sesión requiere una cuenta creada en
 - Los registros creados en los módulos se conservan en memoria mientras dure la sesión de la aplicación.
 - El mapa de la landing muestra rutas ilustrativas sobre calles de OpenStreetMap. El mapa operativo queda sin capas hasta que la API entregue geometrías y posiciones.
 - Para evitar la consulta a Overpass, coloca un archivo con formato de respuesta JSON de Overpass (`elements`, con `nodes` y `geometry` en sus vías) en `frontend/public/data/buenaventura-streets.json` y configura `VITE_STREETS_STATIC_URL=/data/buenaventura-streets.json` en el `.env` de la raíz. Reinicia Vite o reconstruye la imagen frontend después de cambiar la variable. Un GeoJSON no es compatible con este cargador. Sin archivo estático, la landing usa Overpass; los mapas también requieren conexión para las teselas de OpenStreetMap.
+- En Gestión de rutas, las personas con permisos de administración pueden dibujar macrorrutas haciendo clic en el mapa y editar sus vértices; la edición actualiza únicamente la geometría mediante `PATCH /api/v1/macrorutas/{id}`.
+- Los mapas requieren conexión para cargar teselas de OpenStreetMap; la landing consulta Overpass si no encuentra datos de calles en caché o en el archivo estático opcional.
 
 ## Validación
 

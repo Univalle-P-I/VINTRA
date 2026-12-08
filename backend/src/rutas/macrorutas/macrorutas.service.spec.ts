@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
 import { createApiValidationPipe } from '../../common/pipes/api-validation.pipe';
 import { CreateMacrorouteDto } from './dto/create-macroroute.dto';
+import { UpdateMacrorouteGeometryDto } from './dto/update-macroroute-geometry.dto';
 import { ListMacroroutesQueryDto } from './dto/list-macroroutes-query.dto';
 import { Macroruta } from './entities/macroruta.entity';
 import { MacrorutasService } from './macrorutas.service';
@@ -11,11 +12,13 @@ import { MacrorutasService } from './macrorutas.service';
 describe('MacrorutasService', () => {
   const queryBuilder = {
     insert: jest.fn().mockReturnThis(),
+    update: jest.fn().mockReturnThis(),
     into: jest.fn().mockReturnThis(),
     values: jest.fn().mockReturnThis(),
     setParameter: jest.fn().mockReturnThis(),
     returning: jest.fn().mockReturnThis(),
     execute: jest.fn(),
+    set: jest.fn().mockReturnThis(),
     addSelect: jest.fn().mockReturnThis(),
     andWhere: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
@@ -98,6 +101,56 @@ describe('MacrorutasService', () => {
     );
     expect(queryBuilder.returning).toHaveBeenCalledWith('id');
     expect(macroruta.geom).toBe(geom);
+  });
+
+  it('actualiza solo la geometría y devuelve la macroruta con sus atributos', async () => {
+    const geom = {
+      type: 'MultiLineString',
+      coordinates: [[[-76.54, 3.42], [-76.51, 3.45]]],
+    };
+    const macroruta = {
+      id: 'macro-id',
+      nombre: 'Centro',
+      codigo: 'M-001',
+      activo: true,
+    } as Macroruta;
+    queryBuilder.execute.mockResolvedValue({ affected: 1 });
+    queryBuilder.getRawAndEntities.mockResolvedValue({
+      entities: [macroruta],
+      raw: [{ geom_json: geom }],
+    });
+
+    await expect(
+      servicio.actualizarGeometria('macro-id', { geom } as UpdateMacrorouteGeometryDto),
+    ).resolves.toEqual({
+      id: 'macro-id',
+      code: 'M-001',
+      name: 'Centro',
+      geom,
+      isActive: true,
+    });
+
+    expect(queryBuilder.update).toHaveBeenCalledWith(Macroruta);
+    expect(queryBuilder.set).toHaveBeenCalledWith({
+      geom: expect.any(Function),
+    });
+    expect(queryBuilder.where).toHaveBeenCalledWith('id = :id', {
+      id: 'macro-id',
+    });
+    expect(queryBuilder.setParameter).toHaveBeenCalledWith(
+      'geom',
+      JSON.stringify(geom),
+    );
+  });
+
+  it('responde 404 al actualizar una macroruta inexistente', async () => {
+    queryBuilder.execute.mockResolvedValue({ affected: 0 });
+
+    await expect(
+      servicio.actualizarGeometria('missing-id', {
+        geom: dto.geom,
+      } as UpdateMacrorouteGeometryDto),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('responde 409 cuando el código ya existe', async () => {
