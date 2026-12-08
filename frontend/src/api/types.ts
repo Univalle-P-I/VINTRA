@@ -44,6 +44,7 @@ export type Availability = Schemas["Availability"]
 // Rutas
 export type Macroroute = Schemas["Macroroute"]
 export type CreateMacroroute = Schemas["CreateMacroroute"]
+export type UpdateMacrorouteGeometry = Schemas["UpdateMacrorouteGeometry"]
 export type Microroute = Schemas["Microroute"]
 export type CreateMicroroute = Schemas["CreateMicroroute"]
 export type Neighborhood = Schemas["Neighborhood"]

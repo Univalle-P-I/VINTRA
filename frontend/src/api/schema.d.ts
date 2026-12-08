@@ -562,7 +562,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update a macroroute geometry
+         * @description Updates only the geometry; the macroroute code, name, and active state are preserved.
+         */
+        patch: operations["updateMacrorouteGeometry"];
         trace?: never;
     };
     "/api/v1/microrutas": {
@@ -1295,6 +1299,9 @@ export interface components {
         CreateMacroroute: {
             code: string;
             name: string;
+            geom: components["schemas"]["MultiLineString"];
+        };
+        UpdateMacrorouteGeometry: {
             geom: components["schemas"]["MultiLineString"];
         };
         Macroroute: {
@@ -2982,6 +2989,37 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Macroroute detail including its geometry and active state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Macroroute"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["ApiError"];
+            403: components["responses"]["ApiError"];
+            404: components["responses"]["ApiError"];
+            500: components["responses"]["ApiError"];
+        };
+    };
+    updateMacrorouteGeometry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["UuidId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMacrorouteGeometry"];
+            };
+        };
+        responses: {
+            /** @description Updated macroroute. */
             200: {
                 headers: {
                     [name: string]: unknown;
