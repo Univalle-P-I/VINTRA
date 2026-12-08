@@ -62,9 +62,14 @@ export class PwdRecoveryService {
         `SELECT id::text AS id
          FROM user_account
          WHERE id = $1
-           AND is_active = true
-           AND user_status = 'ACTIVE'
-           AND ($2::text IS NULL OR LOWER(email) = LOWER($2))
+           AND (
+             $2::text IS NULL
+             OR (
+               is_active = true
+               AND user_status = 'ACTIVE'
+               AND LOWER(email) = LOWER($2)
+             )
+           )
          FOR UPDATE`,
         [userAccountId, expectedEmail ?? null],
       );
@@ -125,10 +130,16 @@ export class PwdRecoveryService {
       // Always lock the account before its reset-token row. Administrative
       // updates use the same order before revoking links, avoiding a race where
       // an old link is consumed after the account email or status changes.
+      // Initial invitation links may be redeemed while an account is inactive;
+      // login remains blocked until an administrator activates the account.
       const accounts = await manager.query<Array<{ id: string }>>(
         `SELECT id::text AS id
          FROM user_account
-         WHERE id = $1 AND is_active = true AND user_status = 'ACTIVE'
+         WHERE id = $1
+           AND (
+             (is_active = true AND user_status = 'ACTIVE')
+             OR password_changed_at IS NULL
+           )
          FOR UPDATE`,
         [candidate.user_account_id],
       );
