@@ -386,6 +386,8 @@ export class UserService {
           account.id,
           requestIp,
           transaction,
+          undefined,
+          { skipCooldown: true },
         );
         if (!resetToken) {
           throw new BadRequestException(
@@ -497,6 +499,8 @@ export class UserService {
             account.id,
             requestIp,
             transaction,
+            undefined,
+            { skipCooldown: true },
           );
           if (!invitationToken) {
             throw new BadRequestException(

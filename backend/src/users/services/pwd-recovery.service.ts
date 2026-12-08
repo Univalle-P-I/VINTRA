@@ -56,6 +56,7 @@ export class PwdRecoveryService {
     requestIp: string | undefined,
     providedManager?: EntityManager,
     expectedEmail?: string,
+    options: { skipCooldown?: boolean } = {},
   ): Promise<string | null> {
     const create = async (manager: EntityManager): Promise<string | null> => {
       const [account] = await manager.query<Array<{ id: string }>>(
@@ -75,19 +76,19 @@ export class PwdRecoveryService {
       );
       if (!account) return null;
 
-      const [rateLimit] = await manager.query<
-        Array<{ rate_limited: boolean }>
-      >(
-        `SELECT EXISTS (
-           SELECT 1 FROM password_reset_token
-           WHERE user_account_id = $1
-             AND is_active = true
-             AND used_at IS NULL
-             AND created_at > now() - ($2::int * INTERVAL '1 second')
-         ) AS rate_limited`,
-        [userAccountId, this.cooldownSeconds],
-      );
-      if (rateLimit?.rate_limited) return null;
+      if (!options.skipCooldown) {
+        const [rateLimit] = await manager.query<
+          Array<{ rate_limited: boolean }>
+        >(
+          `SELECT EXISTS (
+             SELECT 1 FROM password_reset_token
+             WHERE user_account_id = $1
+               AND created_at > now() - ($2::int * INTERVAL '1 second')
+           ) AS rate_limited`,
+          [userAccountId, this.cooldownSeconds],
+        );
+        if (rateLimit?.rate_limited) return null;
+      }
 
       const now = new Date();
       const token = this.generateToken();
