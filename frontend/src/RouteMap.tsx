@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import L from "leaflet"
+import markerIconUrl from "leaflet/dist/images/marker-icon.png"
+import markerIconRetinaUrl from "leaflet/dist/images/marker-icon-2x.png"
+import markerShadowUrl from "leaflet/dist/images/marker-shadow.png"
 import type { FeatureCollection, GeoJsonProperties } from "geojson"
 import "leaflet/dist/leaflet.css"
 import { Button } from "./ui"
@@ -7,6 +10,15 @@ import { BUENAVENTURA_CENTER, DEFAULT_ZOOM, NO_MAP_DATA, OSM_ATTRIBUTION, OSM_UR
 import type { MapData } from "./mapData"
 
 const PALETTE = ["#075c42", "#0b6b8a", "#8a5300", "#7a3b8f", "#a3262a", "#2f5d9e"]
+const VERTEX_ICON = L.icon({
+  iconUrl: markerIconUrl,
+  iconRetinaUrl: markerIconRetinaUrl,
+  shadowUrl: markerShadowUrl,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+})
 type Selection = { kind: string; name: string; extra?: string }
 type MapPoint = [number, number]
 
@@ -19,8 +31,8 @@ export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaven
   const [selected, setSelected] = useState<Selection | null>(null)
 
   const hasData = useMemo(
-    () => Boolean(onMapPoint) || data.macroroutes.features.length + data.microroutes.features.length + data.neighborhoods.features.length + data.positions.length > 0,
-    [data, onMapPoint],
+    () => Boolean(onMapPoint) || draftPoints.length > 0 || Boolean(draftLines?.some((line) => line.length > 0)) || data.macroroutes.features.length + data.microroutes.features.length + data.neighborhoods.features.length + data.positions.length > 0,
+    [data, draftLines, draftPoints.length, onMapPoint],
   )
 
   // Mapa base: se crea una vez.
@@ -62,6 +74,7 @@ export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaven
       points.forEach((point, pointIndex) => {
         if (onMoveMapPoint) {
           const marker = L.marker(point, {
+            icon: VERTEX_ICON,
             alt: `Vértice ${pointIndex + 1}, línea ${lineIndex + 1}`,
             draggable: true,
             keyboard: true,

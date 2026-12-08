@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react"
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react"
 import type { Feature, FeatureCollection } from "geojson"
 import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading, Section, SelectField } from "./ui"
 import type { Column } from "./ui"
@@ -81,6 +81,8 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
     if (saving && !force) return
     setModal(null); setDraft({ code: "", name: "", parent: "" }); setRoutePoints([]); setDrawingFinished(false); setEditingMacro(null); setEditLines([]); setEditLineIndex(0); setMicro(""); setDays([]); setErrors({})
   }
+  // UI handlers receive a click event. Never pass it as `force` to close().
+  const requestClose = () => close()
   const open = (k: ModalKind) => {
     setDraft((d) => ({ ...d, parent: macroroutes[0]?.id ?? "" }))
     setMicro(microroutes[0]?.id ?? "")
@@ -101,7 +103,7 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
     if (!draft.name.trim()) next.name = "Escribe el nombre de la ruta."
     if (kind === "micro" && !draft.parent) next.macrorouteId = "Selecciona una macrorruta."
     if (routePoints.length < 2) next.geom = "Haz clic al menos en dos puntos del mapa para dibujar el trazado."
-    else if (!drawingFinished) next.geom = "Finaliza el trazado antes de guardar la macrorruta."
+    else if (!drawingFinished) next.geom = `Finaliza el trazado antes de guardar la ${kind === "macro" ? "macrorruta" : "microrruta"}.`
     else {
       const parsed = parseRouteGeometry(JSON.stringify({
         type: "MultiLineString",
@@ -157,11 +159,19 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
     )
   }
 
-  function updateEditPoint(lineIndex: number, pointIndex: number, point: MapPoint) {
+  const updateEditPoint = useCallback((lineIndex: number, pointIndex: number, point: MapPoint) => {
     setEditLines((lines) => lines.map((line, index) =>
       index === lineIndex ? line.map((current, position) => position === pointIndex ? point : current) : line,
     ))
-  }
+  }, [])
+
+  const addEditPoint = useCallback((point: MapPoint) => {
+    setEditLines((lines) => lines.map((line, index) => index === editLineIndex ? [...line, point] : line))
+  }, [editLineIndex])
+
+  const addRoutePoint = useCallback((point: MapPoint) => {
+    setRoutePoints((current) => [...current, point])
+  }, [])
 
   function saveMicro(e: FormEvent) {
     e.preventDefault()
@@ -204,7 +214,7 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
     <div className="field">
       <span>Dibuja el trazado en el mapa</span>
       <p className="hint">Haz clic en el mapa para agregar puntos en orden. El trazado se enviará como GeoJSON MultiLineString.</p>
-      <MapView data={NO_MAP_DATA} label="Mapa para dibujar el trazado" draftPoints={routePoints} onMapPoint={saving || drawingFinished ? undefined : (point) => setRoutePoints((current) => [...current, point])} />
+      <MapView data={NO_MAP_DATA} label="Mapa para dibujar el trazado" draftPoints={routePoints} onMapPoint={saving || drawingFinished ? undefined : addRoutePoint} />
       <div className="actions">
         <span role="status">{drawingFinished ? "Modo: trazado finalizado" : "Modo: dibujo activo"}</span>
         {!drawingFinished
@@ -272,7 +282,7 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
     </Section>
 
     {modal === "macro" && (
-      <Modal title="Nueva macrorruta" onClose={close}>
+      <Modal title="Nueva macrorruta" onClose={requestClose}>
         <form noValidate onSubmit={saveMacro}>
           <div className="form-grid">
             <Field label="Código" value={draft.code} onChange={set("code")} error={errors.code} hint="Identificador corto, p. ej. MAC-01." required />
@@ -282,12 +292,12 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
           {formAlert}
           <div className="actions" style={{ marginTop: 16 }}>
             <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Crear macrorruta"}</Button>
-            <Button onClick={close}>Cancelar</Button>
+            <Button onClick={requestClose}>Cancelar</Button>
           </div>
         </form>
       </Modal>)}
     {modal === "editMacro" && editingMacro && (
-      <Modal title={`Editar macrorruta: ${editingMacro.name}`} onClose={close}>
+      <Modal title={`Editar macrorruta: ${editingMacro.name}`} onClose={requestClose}>
         <form noValidate onSubmit={saveMacroEdit}>
           <div className="form-grid">
             <p><strong>Código:</strong> {editingMacro.code}</p>
@@ -306,12 +316,12 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
               draftLines={editLines}
               activeDraftLine={editLineIndex}
               label={`Edición de geometría de ${editingMacro.name}`}
-              onMapPoint={saving ? undefined : (point) => setEditLines((lines) => lines.map((line, index) => index === editLineIndex ? [...line, point] : line))}
+              onMapPoint={saving ? undefined : addEditPoint}
               onMoveMapPoint={saving ? undefined : updateEditPoint}
             />
             <ol className="ordered-list" aria-label="Vértices de la línea seleccionada">
               {(editLines[editLineIndex] ?? []).map(([lat, lng], index) => (
-                <li key={`${index}-${lat}-${lng}`}>
+                <li key={`${editLineIndex}-${index}`}>
                   <span>Vértice {index + 1}: {lat.toFixed(5)}, {lng.toFixed(5)}</span>
                   <div className="form-grid">
                     <Field disabled={saving} label={`Latitud vértice ${index + 1}`} type="number" step="any" value={String(lat)} onChange={(value) => {
@@ -332,12 +342,12 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
           {formAlert}
           <div className="actions" style={{ marginTop: 16 }}>
             <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar cambios"}</Button>
-            <Button disabled={saving} onClick={close}>Cancelar edición</Button>
+            <Button disabled={saving} onClick={requestClose}>Cancelar edición</Button>
           </div>
         </form>
       </Modal>)}
     {modal === "micro" && (
-      <Modal title="Nueva microrruta" onClose={close}>
+      <Modal title="Nueva microrruta" onClose={requestClose}>
         <form noValidate onSubmit={saveMicro}>
           <div className="form-grid">
             <SelectField error={errors.macrorouteId} label="Macrorruta" required value={draft.parent} onChange={set("parent")}>
@@ -350,12 +360,12 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
           {formAlert}
           <div className="actions" style={{ marginTop: 16 }}>
             <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Crear microrruta"}</Button>
-            <Button onClick={close}>Cancelar</Button>
+            <Button onClick={requestClose}>Cancelar</Button>
           </div>
         </form>
       </Modal>)}
     {modal === "schedule" && (
-      <Modal title="Programar horario" onClose={close}>
+      <Modal title="Programar horario" onClose={requestClose}>
         <form noValidate onSubmit={saveSchedule}>
           <div className="form-grid">
             <Field label="Nombre del horario" value={draft.name} onChange={set("name")} error={errors.name} placeholder="Ej.: Turno mañana" hint={`Máximo ${SCHEDULE_NAME_MAX} caracteres.`} required />
@@ -376,7 +386,7 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
           {formAlert}
           <div className="actions" style={{ marginTop: 16 }}>
             <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar horario"}</Button>
-            <Button onClick={close}>Cancelar</Button>
+            <Button onClick={requestClose}>Cancelar</Button>
           </div>
         </form>
       </Modal>)}
