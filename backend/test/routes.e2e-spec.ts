@@ -9,6 +9,7 @@ import { roles } from '../src/common/enums/roles.enum';
 import { AppModule } from '../src/app.module';
 
 const TEST_JWT_SECRET = 'vintra-e2e-test-secret-at-least-32-characters';
+const SEEDED_ADMIN_ID = '00000000-0000-4000-8000-000000000001';
 const SEEDED_NEIGHBORHOOD_ID = '00000000-0000-4000-8000-000000000201';
 const LINE_GEOMETRY = {
   type: 'MultiLineString',
@@ -39,7 +40,7 @@ describe('Rutas (e2e, PostgreSQL/PostGIS)', () => {
     await app.init();
 
     const token = app.get(JwtService).sign({
-      sub: randomUUID(),
+      sub: SEEDED_ADMIN_ID,
       roles: [roles.ADMIN],
     });
     authorization = `Bearer ${token}`;
@@ -160,8 +161,12 @@ describe('Rutas (e2e, PostgreSQL/PostGIS)', () => {
         startTime: '06:00',
         endTime: '10:00',
         daysOfWeek: [1],
-      })
-      .expect(201);
+      });
+    if (createdSchedule.status !== 201) {
+      throw new Error(
+        `No se pudo crear el horario (${createdSchedule.status}): ${JSON.stringify(createdSchedule.body)}`,
+      );
+    }
 
     const scheduleId = createdSchedule.body.id as string;
     const originalAssociationId = createdSchedule.body.days[0]

@@ -308,7 +308,10 @@ export class HorariosService {
     const result = await this.listar({});
     const updated = result.find((item) => item.id === id);
     if (updated) return updated;
-    return { ...existingSchedule, ...dto, startTime: nextStart, endTime: nextEnd };
+    return Object.assign({}, existingSchedule, dto, {
+      startTime: nextStart,
+      endTime: nextEnd,
+    });
   }
 
   private normalizeTime(value: string): string {

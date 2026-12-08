@@ -67,9 +67,13 @@ function createHarness(
   const linkStore = {
     create: jest.fn((value: Partial<MicrorouteSchedule>) => value),
     find: jest.fn().mockResolvedValue([{ id: 'link-1', dayOfWeek: 1, isActive: true, schedule: { id: 'schedule-1' }, microroute: { id: ROUTE_ID } }]),
-    save: jest.fn(async (value: Partial<MicrorouteSchedule>[]) =>
-      value.map((link) => ({ ...link, id: `link-${link.dayOfWeek}` })),
-    ),
+    save: jest.fn(async (value: Partial<MicrorouteSchedule> | Partial<MicrorouteSchedule>[]) => {
+      const saveOne = (link: Partial<MicrorouteSchedule>) => ({
+        ...link,
+        id: link.id ?? `link-${link.dayOfWeek}`,
+      });
+      return Array.isArray(value) ? value.map(saveOne) : saveOne(value);
+    }),
   };
   const routeStore = {
     findOneBy: jest.fn().mockResolvedValue(route),
@@ -97,6 +101,7 @@ function createHarness(
   return {
     service,
     queryBuilder,
+    scheduleRepository,
     scheduleStore,
     linkStore,
     routeStore,
@@ -220,5 +225,98 @@ describe('HorariosService', () => {
       expect.objectContaining({ id: 'schedule-1', isActive: false }),
     );
     expect(harness.linkStore.save).not.toHaveBeenCalled();
+  });
+
+  it('validates update payload, schedule existence, time range and locked schedule', async () => {
+    const harness = createHarness();
+    await expect(harness.service.actualizar('schedule-1', {}, ACTOR_ID, REQUEST_IP))
+      .rejects.toBeInstanceOf(BadRequestException);
+
+    harness.scheduleRepository.findOneBy.mockResolvedValueOnce(null);
+    await expect(harness.service.actualizar('missing', { name: 'Nuevo' }, ACTOR_ID, REQUEST_IP))
+      .rejects.toBeInstanceOf(NotFoundException);
+
+    await expect(harness.service.actualizar('schedule-1', { endTime: '05:00' }, ACTOR_ID, REQUEST_IP))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(harness.transaction).not.toHaveBeenCalled();
+
+    harness.scheduleStore.findOne.mockResolvedValueOnce(null);
+    await expect(harness.service.actualizar('schedule-1', { name: 'Nuevo' }, ACTOR_ID, REQUEST_IP))
+      .rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('rejects schedules without links, empty days, missing routes and inactive target routes', async () => {
+    const harness = createHarness();
+    harness.linkStore.find.mockResolvedValueOnce([]);
+    await expect(harness.service.actualizar('schedule-1', { name: 'Nuevo' }, ACTOR_ID, REQUEST_IP))
+      .rejects.toBeInstanceOf(ConflictException);
+
+    await expect(harness.service.actualizar('schedule-1', { daysOfWeek: [] }, ACTOR_ID, REQUEST_IP))
+      .rejects.toBeInstanceOf(BadRequestException);
+
+    harness.linkStore.find.mockResolvedValueOnce([
+      { id: 'link-old', dayOfWeek: 1, isActive: false, schedule: { id: 'schedule-1' }, microroute: { id: ROUTE_ID } },
+    ]);
+    await expect(harness.service.actualizar('schedule-1', { isActive: true }, ACTOR_ID, REQUEST_IP))
+      .rejects.toBeInstanceOf(BadRequestException);
+
+    harness.routeStore.findOneBy.mockResolvedValueOnce(null);
+    await expect(harness.service.actualizar('schedule-1', { name: 'Nuevo' }, ACTOR_ID, REQUEST_IP))
+      .rejects.toBeInstanceOf(NotFoundException);
+
+    harness.routeStore.findOneBy.mockResolvedValueOnce({ id: ROUTE_ID, nombre: 'Ruta Centro', activo: false });
+    await expect(harness.service.actualizar('schedule-1', { microrouteId: ROUTE_ID }, ACTOR_ID, REQUEST_IP))
+      .rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('moves active links to the selected microroute and days while preserving existing link IDs', async () => {
+    const harness = createHarness();
+    const links = [
+      { id: 'link-current', dayOfWeek: 1, isActive: true, schedule: { id: 'schedule-1' }, microroute: { id: ROUTE_ID } },
+      { id: 'link-reactivate', dayOfWeek: 3, isActive: false, schedule: { id: 'schedule-1' }, microroute: { id: 'route-2' } },
+      { id: 'link-disable', dayOfWeek: 5, isActive: true, schedule: { id: 'schedule-1' }, microroute: { id: ROUTE_ID } },
+    ];
+    harness.linkStore.find.mockResolvedValueOnce(links);
+    harness.routeStore.findOneBy.mockResolvedValueOnce({ id: 'route-2', nombre: 'Ruta Sur', activo: true });
+
+    await harness.service.actualizar('schedule-1', {
+      name: 'Turno modificado',
+      startTime: '07:00',
+      endTime: '11:00',
+      microrouteId: 'route-2',
+      daysOfWeek: [3, 7],
+    }, ACTOR_ID, REQUEST_IP);
+
+    expect(harness.scheduleStore.save).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Turno modificado', startTime: '07:00:00', endTime: '11:00:00', isActive: true,
+    }));
+    expect(harness.linkStore.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'link-current', isActive: false }));
+    expect(harness.linkStore.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'link-reactivate', isActive: true }));
+    expect(harness.linkStore.save).toHaveBeenCalledWith(expect.objectContaining({
+      schedule: { id: 'schedule-1' }, microroute: { id: 'route-2' }, dayOfWeek: 7, isActive: true,
+    }));
+  });
+
+  it('returns the updated schedule fallback when it is absent from the list query', async () => {
+    const harness = createHarness();
+    harness.queryBuilder.getRawMany.mockResolvedValueOnce([]);
+    const result = await harness.service.actualizar('schedule-1', { name: 'Editado' }, ACTOR_ID, REQUEST_IP);
+    expect(result).toMatchObject({ id: 'schedule-1', name: 'Editado', startTime: '06:00:00', endTime: '10:00:00' });
+  });
+
+  it('maps update foreign-key and time constraint errors', async () => {
+    const foreignKeyHarness = createHarness();
+    jest.spyOn(foreignKeyHarness.dataSource, 'transaction').mockRejectedValueOnce(
+      new QueryFailedError('update', [], { code: '23503' }),
+    );
+    await expect(foreignKeyHarness.service.actualizar('schedule-1', { name: 'Editado' }, ACTOR_ID, REQUEST_IP))
+      .rejects.toBeInstanceOf(NotFoundException);
+
+    const timeHarness = createHarness();
+    jest.spyOn(timeHarness.dataSource, 'transaction').mockRejectedValueOnce(
+      new QueryFailedError('update', [], { code: '23514', constraint: 'ck_schedule_time_range' }),
+    );
+    await expect(timeHarness.service.actualizar('schedule-1', { name: 'Editado' }, ACTOR_ID, REQUEST_IP))
+      .rejects.toBeInstanceOf(BadRequestException);
   });
 });
