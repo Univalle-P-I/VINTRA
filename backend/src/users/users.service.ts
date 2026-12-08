@@ -433,6 +433,8 @@ export class UserService {
         });
         if (!account) throw new NotFoundException('La cuenta no existe.');
 
+        const wasEnabled =
+          account.isActive && account.userStatus === userStatus.ACTIVE;
         const emailChanged =
           dto.email !== undefined && dto.email !== account.email;
         if (dto.firstName !== undefined) account.firstName = dto.firstName;
@@ -446,10 +448,12 @@ export class UserService {
         if (dto.isActive !== undefined) account.isActive = dto.isActive;
         await accounts.save(account);
 
-        if (
-          account.isActive === false ||
-          account.userStatus === userStatus.INACTIVE
-        ) {
+        const isEnabled =
+          account.isActive && account.userStatus === userStatus.ACTIVE;
+        const becameInactive = wasEnabled && !isEnabled;
+        const becameActive = !wasEnabled && isEnabled;
+
+        if (becameInactive) {
           const now = new Date();
           await transaction.getRepository(Session).update(
             { userAccountId: account.id, isActive: true },
@@ -457,17 +461,54 @@ export class UserService {
           );
         }
 
-        if (
-          emailChanged ||
-          account.isActive === false ||
-          account.userStatus === userStatus.INACTIVE
-        ) {
+        if (emailChanged || becameInactive) {
           await transaction.query(
             `UPDATE password_reset_token
              SET is_active = false, used_at = $1
              WHERE user_account_id = $2 AND is_active = true AND used_at IS NULL`,
             [new Date(), account.id],
           );
+        }
+
+        let hasActiveInitialLink = false;
+        if (becameActive && !emailChanged && account.passwordChangedAt === null) {
+          const [invitation] = await transaction.query<
+            Array<{ has_active_link: boolean }>
+          >(
+            `SELECT EXISTS (
+               SELECT 1 FROM password_reset_token
+               WHERE user_account_id = $1
+                 AND is_active = true
+                 AND used_at IS NULL
+                 AND expires_at > now()
+             ) AS has_active_link`,
+            [account.id],
+          );
+          hasActiveInitialLink = invitation?.has_active_link ?? false;
+        }
+
+        if (
+          account.passwordChangedAt === null &&
+          account.email &&
+          (emailChanged || becameActive) &&
+          !hasActiveInitialLink
+        ) {
+          const invitationToken = await this.passwordRecovery.createToken(
+            account.id,
+            requestIp,
+            transaction,
+          );
+          if (!invitationToken) {
+            throw new BadRequestException(
+              'No fue posible preparar el enlace inicial de acceso.',
+            );
+          }
+          await this.passwordResetMailer.sendResetLink({
+            email: account.email,
+            firstName: account.firstName,
+            token: invitationToken,
+            purpose: 'invitation',
+          });
         }
       });
     } catch (error) {

@@ -81,6 +81,8 @@ export class PwdRecoveryService {
         `SELECT EXISTS (
            SELECT 1 FROM password_reset_token
            WHERE user_account_id = $1
+             AND is_active = true
+             AND used_at IS NULL
              AND created_at > now() - ($2::int * INTERVAL '1 second')
          ) AS rate_limited`,
         [userAccountId, this.cooldownSeconds],
