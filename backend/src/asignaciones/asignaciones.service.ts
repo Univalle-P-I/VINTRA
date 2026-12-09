@@ -235,7 +235,7 @@ export class AsignacionesService {
           }),
         );
         const saved = await this.loadAssignment(manager, assignment.id);
-        return this.toResponse(saved, []);
+        return this.toResponse(saved, [], manager);
       });
     } catch (error) {
       this.mapDatabaseError(error);
@@ -480,7 +480,7 @@ export class AsignacionesService {
 
         const saved = await repository.save(assignment);
         const updated = await this.loadAssignment(manager, saved.id);
-        return this.toResponse(updated, responseConflicts);
+        return this.toResponse(updated, responseConflicts, manager);
       });
     } catch (error) {
       this.mapDatabaseError(error);
@@ -737,10 +737,13 @@ export class AsignacionesService {
    */
   private async driverNames(
     userAccountIds: string[],
+    manager?: EntityManager,
   ): Promise<Map<string, string>> {
     const ids = [...new Set(userAccountIds)];
     if (ids.length === 0) return new Map();
-    const accounts = await this.userAccountRepository.find({
+    const repository =
+      manager?.getRepository(UserAccount) ?? this.userAccountRepository;
+    const accounts = await repository.find({
       where: { id: In(ids) },
       select: { id: true, firstName: true, lastName: true },
     });
@@ -755,11 +758,13 @@ export class AsignacionesService {
   private async toResponse(
     assignment: Assignment,
     knownConflicts?: AssignmentConflict[],
+    manager?: EntityManager,
     knownNames?: Map<string, string>,
   ) {
     const relations = assignment as Assignment & AssignmentRelations;
     const names =
-      knownNames ?? (await this.driverNames([relations.driver.userAccountId]));
+      knownNames ??
+      (await this.driverNames([relations.driver.userAccountId], manager));
     const conflicts =
       knownConflicts ??
       (isResourceReserving(assignment.assignmentStatus, assignment.isActive)
@@ -973,6 +978,7 @@ export class AsignacionesService {
         this.toResponse(
           assignment,
           conflictsByAssignment.get(assignment.id) ?? [],
+          undefined,
           names,
         ),
       ),

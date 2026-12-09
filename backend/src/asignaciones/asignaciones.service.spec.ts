@@ -11,6 +11,7 @@ import { MicrorouteSchedule } from '../horarios/entities/microroute-schedule.ent
 import { Schedule } from '../horarios/entities/schedule.entity';
 import { CrewMember } from '../personal/entities/crew-member.entity';
 import { Driver } from '../personal/entities/driver.entity';
+import { UserAccount } from '../users/entities/user-account.entity';
 import { StaffAvailabilityService } from '../personal/staff-availability.service';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
 import {
@@ -190,6 +191,7 @@ function createHarness() {
       if (entity === MicrorouteSchedule) return microrouteScheduleRepository;
       if (entity === Vehiculo) return vehicleRepository;
       if (entity === Schedule) return { findOne: jest.fn() };
+      if (entity === UserAccount) return userAccountRepository;
       if (entity === Microruta) return { findOneBy: jest.fn() };
       if (entity === Crew) return { findOne: jest.fn() };
       throw new Error('Repositorio inesperado.');
