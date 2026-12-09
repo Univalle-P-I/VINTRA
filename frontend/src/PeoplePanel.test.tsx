@@ -359,7 +359,9 @@ describe("PeoplePanel conectado a la API", () => {
 
       expect(users.addUserProfile).toHaveBeenCalledWith("u-ana", "DRIVER")
       expect(api.createDriver).toHaveBeenCalledWith({ userAccountId: "u-ana", crewId: "c-1" })
-      expect(await screen.findByRole("status")).toHaveTextContent("Ana Ríos ahora es conductor.")
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "Ana Ríos quedó registrada como conductor. Configura su disponibilidad antes de asignarle recorridos.",
+      )
     })
 
     it("explica cuando la cuenta ya tiene el rol (409)", async () => {
