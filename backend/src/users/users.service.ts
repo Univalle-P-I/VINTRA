@@ -682,8 +682,15 @@ export class UserService {
     >(
       `SELECT
          EXISTS (
-           SELECT 1 FROM profile
-           WHERE user_account_id = $1 AND user_role = 'ADMIN' AND is_active = true
+           SELECT 1
+           FROM profile AS admin_profile
+           JOIN user_account AS account
+             ON account.id = admin_profile.user_account_id
+           WHERE admin_profile.user_account_id = $1
+             AND admin_profile.user_role = 'ADMIN'
+             AND admin_profile.is_active = true
+             AND account.is_active = true
+             AND account.user_status = 'ACTIVE'
          ) AS is_admin,
          (
            SELECT COUNT(DISTINCT account.id)::int

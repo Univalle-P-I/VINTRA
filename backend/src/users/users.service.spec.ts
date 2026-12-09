@@ -357,9 +357,14 @@ describe('UserService: acceso de administración y roles', () => {
     await expect(service.getUser('u')).resolves.toMatchObject({ userRole: 'OP', roles: ['OP', 'DRIVER'] });
   });
 
-  function removeFixture(active: Array<{ userRole: string }>, driverRows: unknown[] = [], adminRow = [{ is_admin: true, other_admins: 1 }]) {
+  function removeFixture(
+    active: Array<{ userRole: string }>,
+    driverRows: unknown[] = [],
+    adminRow = [{ is_admin: true, other_admins: 1 }],
+    account = { id: 'user-2', isActive: true, userStatus: 'ACTIVE' },
+  ) {
     const { service } = build();
-    const accountRepo = { findOne: jest.fn().mockResolvedValue({ id: 'user-2' }) };
+    const accountRepo = { findOne: jest.fn().mockResolvedValue(account) };
     const profileRows = active.map((p, i) => ({ id: `p-${i}`, userAccountId: 'user-2', isActive: true, ...p }));
     const profileRepo = { find: jest.fn().mockResolvedValue(profileRows), save: jest.fn(async (value) => value) };
     const transaction = {
@@ -396,6 +401,24 @@ describe('UserService: acceso de administración y roles', () => {
     await expect(fixture.service.removeUserProfile('user-2', 'ADMIN' as any, 'admin', '127.0.0.1'))
       .rejects.toBeInstanceOf(ConflictException);
     expect(fixture.profileRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('permite quitar ADMIN de una cuenta desactivada sin otros administradores habilitados', async () => {
+    const fixture = removeFixture(
+      [{ userRole: 'ADMIN' }, { userRole: 'OP' }],
+      [],
+      [{ is_admin: false, other_admins: 0 }],
+      { id: 'user-2', isActive: false, userStatus: 'INACTIVE' },
+    );
+
+    await expect(fixture.service.removeUserProfile('user-2', 'ADMIN' as any, 'admin', '127.0.0.1'))
+      .resolves.toEqual({ id: 'p-0', userAccountId: 'user-2', userRole: 'ADMIN', isActive: false });
+    expect(fixture.profileRepo.save).toHaveBeenCalledWith(expect.objectContaining({ userRole: 'ADMIN', isActive: false }));
+    const adminCheckQuery = fixture.transaction.query.mock.calls.find(([query]) => query.includes('AS is_admin'))?.[0] ?? '';
+    const targetAdminExists = adminCheckQuery.split('AS is_admin')[0];
+    expect(targetAdminExists).toContain('JOIN user_account AS account');
+    expect(targetAdminExists).toContain('AND account.is_active = true');
+    expect(targetAdminExists).toContain("AND account.user_status = 'ACTIVE'");
   });
 
   it('no quita el rol de conductor mientras haya un conductor activo', async () => {
