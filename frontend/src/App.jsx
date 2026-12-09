@@ -114,7 +114,7 @@ function App() {
         {allowed === 'fleet' && <FleetPanel canManage={can('fleet')} canChangeStatus={can('fleetStatus')} />}
         {allowed === 'people' && <PeoplePanel canManage={can('people')} canManageAvailability={role === 'admin' || role === 'ops'} />}
         {allowed === 'routes' && <RoutePanel canManage={can('routes')} canManageSchedules={role === 'admin' || role === 'ops'} />}
-        {allowed === 'operations' && <OperationsPanel canManage={can('operations')} />}
+        {allowed === 'operations' && <OperationsPanel canManage={can('operations')} canReadAccounts={role === 'admin'} />}
         {allowed === 'map' && <MapPage />}
         {allowed === 'myroute' && <DriverPanel />}
       </AppShell>
