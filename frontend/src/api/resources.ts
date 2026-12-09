@@ -15,6 +15,7 @@ import type {
   CreateVehicle,
   CreateVehicleType,
   Assignment,
+  AssignmentStatus,
   Crew,
   CrewMember,
   Driver,
@@ -127,6 +128,8 @@ export type AssignmentFilters = {
   from?: string
   to?: string
   crewId?: string
+  driverId?: string
+  assignmentStatus?: AssignmentStatus
   vehicleId?: string
   microrouteId?: string
   page?: number

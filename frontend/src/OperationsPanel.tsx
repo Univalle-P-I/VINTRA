@@ -138,7 +138,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
   return <>
     <PageHeading
       title="Gestión de operación"
-      description="Cada asignación une a un conductor (y su cuadrilla), un horario de microrruta y un vehículo."
+      description="Cada asignación requiere conductor, horario de microrruta y vehículo. La cuadrilla del conductor es opcional."
       action={canManage ? <Button icon="plus" primary onClick={() => setOpen(true)}>Nueva asignación</Button> : undefined}
     />
 
