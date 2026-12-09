@@ -1,7 +1,7 @@
 import { FormEvent, useState } from "react"
 import { Badge, Button, Field, Modal, SelectField } from "./ui"
 import { ApiError } from "./api/client"
-import { fleetApi, operationsApi } from "./api/resources"
+import { ASSIGNMENTS_PAGE_LIMIT, fleetApi, operationsApi } from "./api/resources"
 import type { Assignment, UpdateVehicle, Vehicle, VehicleStatus, VehicleType } from "./api/types"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
 import { STATUS_LABEL, STATUS_TONE as ASSIGNMENT_TONE } from "./assignments"
@@ -15,14 +15,20 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /** Asignaciones del vehículo en una ventana alrededor de hoy (GET /assignments?vehicleId=…). */
 function useVehicleAssignments(vehicleId: string, daysBack: number, daysAhead: number, enabled = true) {
-  return useApiQuery<Assignment[]>(() => {
-    if (!enabled) return Promise.resolve([])
+  return useApiQuery<Assignment[]>(async () => {
+    if (!enabled) return []
     const now = Date.now()
-    return operationsApi.listAssignments({
+    const filters = {
       vehicleId,
       from: new Date(now - daysBack * DAY).toISOString(),
       to: new Date(now + daysAhead * DAY).toISOString(),
-    })
+    }
+    const assignments: Assignment[] = []
+    for (let page = 1; ; page += 1) {
+      const currentPage = await operationsApi.listAssignments({ ...filters, page })
+      assignments.push(...currentPage)
+      if (currentPage.length < ASSIGNMENTS_PAGE_LIMIT) return assignments
+    }
   }, `${vehicleId}:${daysBack}:${daysAhead}:${enabled}`)
 }
 
@@ -108,6 +114,8 @@ export function VehicleEditModal({ vehicle, vehicles, types, onClose, onSaved }:
   const [saving, setSaving] = useState(false)
   const deactivating = vehicle.isActive && draft.active === "No"
   const pendingQuery = useVehicleAssignments(vehicle.id, 0, 60, deactivating)
+  const pendingCheckIncomplete = deactivating
+    && (pendingQuery.loading || pendingQuery.error !== null || pendingQuery.data === undefined)
   const pending = deactivating
     ? (pendingQuery.data ?? []).filter((a) => a.isActive && (a.assignmentStatus === "SCHEDULED" || a.assignmentStatus === "IN_PROGRESS"))
     : []
@@ -115,6 +123,7 @@ export function VehicleEditModal({ vehicle, vehicles, types, onClose, onSaved }:
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (pendingCheckIncomplete) return
     const plate = normalizePlate(draft.plate)
     const kg = toCapacity(draft.kg), yd3 = toCapacity(draft.yd3)
     const next: Record<string, string> = {}
@@ -166,7 +175,12 @@ export function VehicleEditModal({ vehicle, vehicles, types, onClose, onSaved }:
         {deactivating && (
           <div className="attention">
             <p>Un vehículo inactivo sale del inventario y no se puede asignar a nuevas rutas.</p>
-            {pending.length > 0 && <>
+            {pendingQuery.loading && <p className="muted" role="status">Consultando asignaciones antes de permitir la baja…</p>}
+            {pendingQuery.error && <>
+              <p className="form-alert" role="alert">No se pudieron consultar las asignaciones. Reintenta la consulta antes de dar de baja el vehículo.</p>
+              <Button onClick={pendingQuery.reload}>Reintentar consulta</Button>
+            </>}
+            {!pendingQuery.loading && !pendingQuery.error && pending.length > 0 && <>
               <p>Tiene {plural(pending.length, "asignación pendiente", "asignaciones pendientes")} en los próximos 60 días; revísalas en Operación:</p>
               <AssignmentList items={pending} />
             </>}
@@ -174,7 +188,7 @@ export function VehicleEditModal({ vehicle, vehicles, types, onClose, onSaved }:
         )}
         {errors.form && <p className="form-alert" role="alert">{errors.form}</p>}
         <div className="actions" style={{ marginTop: 16 }}>
-          <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar cambios"}</Button>
+          <Button primary type="submit" disabled={saving || pendingCheckIncomplete}>{saving ? "Guardando…" : "Guardar cambios"}</Button>
           <Button onClick={onClose}>Cancelar</Button>
         </div>
       </form>

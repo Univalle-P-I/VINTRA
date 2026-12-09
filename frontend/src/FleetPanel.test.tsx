@@ -7,6 +7,7 @@ import { fleetApi, operationsApi } from "./api/resources"
 import type { Assignment, Vehicle } from "./api/types"
 
 vi.mock("./api/resources", () => ({
+  ASSIGNMENTS_PAGE_LIMIT: 100,
   fleetApi: {
     listVehicles: vi.fn(),
     createVehicle: vi.fn(),
