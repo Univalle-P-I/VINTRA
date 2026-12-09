@@ -63,6 +63,10 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
     `driver-rows|${canManage}`,
   )
   const driverAccounts = useMemo(() => new Map((driverAccountsQuery.data ?? []).map((account) => [account.id, account])), [driverAccountsQuery.data])
+  const registrableDriverAccounts = useMemo(
+    () => registrableAccounts(driverAccountsQuery.data ?? [], allDriverRowsQuery.data ?? []),
+    [driverAccountsQuery.data, allDriverRowsQuery.data],
+  )
   const crews = useMemo(() => crewsQuery.data ?? [], [crewsQuery.data])
   const visibleCrews = crews.filter((crew) => crew.isActive === staffActive)
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data])
@@ -346,8 +350,13 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
     )}
     {modal === "driver" && (
       <RegisterDriverModal
-        candidates={registrableAccounts(driverAccountsQuery.data ?? [], allDriverRowsQuery.data ?? [])}
+        candidates={registrableDriverAccounts}
         crews={activeCrews}
+        accountsLoading={driverAccountsQuery.loading}
+        accountsError={driverAccountsQuery.error}
+        driversLoading={allDriverRowsQuery.loading}
+        driversError={allDriverRowsQuery.error}
+        onRetry={() => { driverAccountsQuery.reload(); allDriverRowsQuery.reload() }}
         onClose={close}
         onSaved={(name) => { close(); show(`${name} quedó registrado como conductor.`); reloadDrivers() }}
       />

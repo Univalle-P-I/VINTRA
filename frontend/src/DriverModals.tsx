@@ -1,7 +1,8 @@
-import { FormEvent, useState } from "react"
+import { FormEvent, useEffect, useState } from "react"
 import { Badge, Button, EmptyState, Field, Modal, SelectField } from "./ui"
 import { ApiError } from "./api/client"
-import { operationsApi, peopleApi } from "./api/resources"
+import { ASSIGNMENTS_PAGE_LIMIT, operationsApi, peopleApi } from "./api/resources"
+import type { AssignmentFilters } from "./api/resources"
 import type { Assignment, Crew, Driver, User } from "./api/types"
 import { useApiQuery } from "./api/useApiQuery"
 import { STATUS_LABEL, STATUS_TONE } from "./assignments"
@@ -19,9 +20,18 @@ const bogotaDayStart = (date: string) => new Date(`${date}T00:00:00-05:00`).toIS
  * /assignments` no filtra por conductor: se acota por su cuadrilla (si tiene)
  * y se filtra por `driverId` en el cliente.
  */
+async function listAllAssignments(filters: AssignmentFilters): Promise<Assignment[]> {
+  const assignments: Assignment[] = []
+  for (let page = 1; ; page += 1) {
+    const rows = await operationsApi.listAssignments({ ...filters, page, limit: ASSIGNMENTS_PAGE_LIMIT })
+    assignments.push(...rows)
+    if (rows.length < ASSIGNMENTS_PAGE_LIMIT) return assignments
+  }
+}
+
 function useDriverAssignments(driver: Driver, from: string, to: string) {
   return useApiQuery(
-    () => operationsApi.listAssignments({ from, to, crewId: driver.crewId ?? undefined, limit: 100 })
+    () => listAllAssignments({ from, to, crewId: driver.crewId ?? undefined })
       .then((rows) => rows
         .filter((a) => a.driverId === driver.id && a.isActive)
         .sort((a, b) => a.scheduledStartAt.localeCompare(b.scheduledStartAt))),
@@ -45,13 +55,23 @@ function AssignmentList({ rows }: { rows: Assignment[] }) {
 }
 
 /** `POST /personal/drivers`: convierte una cuenta con rol Conductor en conductor de una cuadrilla. */
-export function RegisterDriverModal({ candidates, crews, onClose, onSaved }: {
+export function RegisterDriverModal({ candidates, crews, accountsLoading, accountsError, driversLoading, driversError, onRetry, onClose, onSaved }: {
   candidates: User[]
   crews: Crew[]
+  accountsLoading: boolean
+  accountsError: ApiError | null
+  driversLoading: boolean
+  driversError: ApiError | null
+  onRetry: () => void
   onClose: () => void
   onSaved: (name: string) => void
 }) {
   const [userAccountId, setUserAccountId] = useState(candidates[0]?.id ?? "")
+  useEffect(() => {
+    if (!candidates.some((candidate) => candidate.id === userAccountId)) {
+      setUserAccountId(candidates[0]?.id ?? "")
+    }
+  }, [candidates, userAccountId])
   const [crewId, setCrewId] = useState(crews[0]?.id ?? NO_CREW)
   const [startedAt, setStartedAt] = useState(() => localDateKey())
   const [error, setError] = useState("")
@@ -76,7 +96,21 @@ export function RegisterDriverModal({ candidates, crews, onClose, onSaved }: {
 
   return (
     <Modal title="Registrar conductor" onClose={onClose}>
-      {candidates.length ? (
+      {accountsLoading || driversLoading ? (
+        <div>
+          <p role="status">Cargando cuentas y registros de conductores…</p>
+          <div className="actions"><Button onClick={onClose}>Cancelar</Button></div>
+        </div>
+      ) : accountsError || driversError ? (
+        <div>
+          {accountsError && <p className="form-alert" role="alert">No se pudieron cargar las cuentas de conductor: {accountsError.message}</p>}
+          {driversError && <p className="form-alert" role="alert">No se pudo comprobar qué cuentas ya están registradas: {driversError.message}</p>}
+          <div className="actions">
+            <Button primary onClick={onRetry}>Reintentar</Button>
+            <Button onClick={onClose}>Cancelar</Button>
+          </div>
+        </div>
+      ) : candidates.length ? (
         <form noValidate onSubmit={submit}>
           <p className="muted">Elige una cuenta con rol Conductor. Para asignarle recorridos, debe pertenecer a una cuadrilla.</p>
           <div className="form-grid">
