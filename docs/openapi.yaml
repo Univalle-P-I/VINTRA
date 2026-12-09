@@ -2111,9 +2111,6 @@ paths:
           schema:
             type: string
             format: uuid
-          schema:
-            type: string
-            format: uuid
         - name: assignmentStatus
           in: query
           required: false
@@ -3712,7 +3709,7 @@ components:
 
     Assignment:
       type: object
-      required: [id, driverId, microrouteScheduleId, vehicleId, assignmentStatus, scheduledStartAt, scheduledEndAt, isActive]
+      required: [id, driverId, driver, microrouteScheduleId, vehicleId, assignmentStatus, scheduledStartAt, scheduledEndAt, isActive]
       properties:
         id:
           type: string
@@ -3902,7 +3899,7 @@ components:
 
     DriverSummary:
       type: object
-      description: Driver and the name of their account, so OP can identify the driver without `GET /users`. Always sent in Assignment; optional there only so older clients keep compiling.
+      description: Driver and the name of their account, so OP can identify the driver without `GET /users`.
       required: [id, fullName]
       properties:
         id:

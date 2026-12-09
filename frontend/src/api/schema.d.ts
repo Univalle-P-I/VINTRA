@@ -1537,7 +1537,7 @@ export interface components {
             id: string;
             /** Format: uuid */
             driverId: string;
-            driver?: components["schemas"]["DriverSummary"];
+            driver: components["schemas"]["DriverSummary"];
             /** Format: uuid */
             microrouteScheduleId: string;
             /** Format: uuid */
@@ -1634,7 +1634,7 @@ export interface components {
                 fullName: string;
             }[];
         };
-        /** @description Driver and the name of their account, so OP can identify the driver without `GET /users`. Always sent in Assignment; optional there only so older clients keep compiling. */
+        /** @description Driver and the name of their account, so OP can identify the driver without `GET /users`. */
         DriverSummary: {
             /** Format: uuid */
             id: string;
@@ -3608,7 +3608,6 @@ export interface operations {
                 to?: string;
                 crewId?: string;
                 /** @description Only assignments of this driver (`driver.id`, not the user account id). */
-                driverId?: string;
                 driverId?: string;
                 assignmentStatus?: components["schemas"]["AssignmentStatus"];
                 vehicleId?: string;

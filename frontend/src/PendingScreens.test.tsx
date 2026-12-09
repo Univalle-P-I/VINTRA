@@ -76,7 +76,7 @@ describe("Mi recorrido (conductor)", () => {
 
   it("consulta GET /assignments/me con la fecha de hoy y muestra la asignación", async () => {
     vi.mocked(operationsApi.myAssignments).mockResolvedValue([{
-      id: "a-1", driverId: "d-1", microrouteScheduleId: "ms-1", vehicleId: "v-1", assignmentStatus: "SCHEDULED",
+      id: "a-1", driverId: "d-1", driver: { id: "d-1", fullName: "Ana García" }, microrouteScheduleId: "ms-1", vehicleId: "v-1", assignmentStatus: "SCHEDULED",
       scheduledStartAt: "2026-12-03T11:00:00Z", scheduledEndAt: "2026-12-03T15:00:00Z", isActive: true,
       microroute: { id: "mi-1", name: "Cascajal mañana" }, vehicle: { id: "v-1", plate: "ABC123" }, crew: { id: "c-1", name: "Cuadrilla 1" },
     }])
