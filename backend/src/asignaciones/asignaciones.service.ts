@@ -9,6 +9,7 @@ import {
   Brackets,
   DataSource,
   EntityManager,
+  In,
   QueryFailedError,
   Repository,
 } from 'typeorm';
@@ -120,6 +121,11 @@ export class AsignacionesService {
     }
     if (query.crewId) {
       queryBuilder.andWhere('crew.id = :crewId', { crewId: query.crewId });
+    }
+    if (query.driverId) {
+      queryBuilder.andWhere('driver.id = :driverId', {
+        driverId: query.driverId,
+      });
     }
     if (query.vehicleId) {
       queryBuilder.andWhere('vehicle.id = :vehicleId', {
@@ -720,11 +726,35 @@ export class AsignacionesService {
     });
   }
 
+  /**
+   * Nombres de las cuentas de los conductores, en una sola consulta. Así el
+   * jefe de operaciones ve a quién está asignado cada recorrido sin `GET /users`.
+   */
+  private async driverNames(
+    userAccountIds: string[],
+  ): Promise<Map<string, string>> {
+    const ids = [...new Set(userAccountIds)];
+    if (ids.length === 0) return new Map();
+    const accounts = await this.userAccountRepository.find({
+      where: { id: In(ids) },
+      select: { id: true, firstName: true, lastName: true },
+    });
+    return new Map(
+      accounts.map((account) => [
+        account.id,
+        `${account.firstName} ${account.lastName}`.trim(),
+      ]),
+    );
+  }
+
   private async toResponse(
     assignment: Assignment,
     knownConflicts?: AssignmentConflict[],
+    knownNames?: Map<string, string>,
   ) {
     const relations = assignment as Assignment & AssignmentRelations;
+    const names =
+      knownNames ?? (await this.driverNames([relations.driver.userAccountId]));
     const conflicts =
       knownConflicts ??
       (isResourceReserving(assignment.assignmentStatus, assignment.isActive)
@@ -746,6 +776,10 @@ export class AsignacionesService {
     return {
       id: assignment.id,
       driverId: relations.driver.id,
+      driver: {
+        id: relations.driver.id,
+        fullName: names.get(relations.driver.userAccountId) ?? null,
+      },
       microrouteScheduleId: relations.microrouteSchedule.id,
       vehicleId: relations.vehicle.id,
       assignmentStatus: assignment.assignmentStatus,
@@ -923,11 +957,18 @@ export class AsignacionesService {
       }
     }
 
+    const names = await this.driverNames(
+      assignments.map(
+        (assignment) =>
+          (assignment as Assignment & AssignmentRelations).driver.userAccountId,
+      ),
+    );
     return Promise.all(
       assignments.map((assignment) =>
         this.toResponse(
           assignment,
           conflictsByAssignment.get(assignment.id) ?? [],
+          names,
         ),
       ),
     );

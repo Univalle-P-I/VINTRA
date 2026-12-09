@@ -31,6 +31,10 @@ export class ListAssignmentsQueryDto {
 
   @IsOptional()
   @IsUUID()
+  driverId?: string;
+
+  @IsOptional()
+  @IsUUID()
   vehicleId?: string;
 
   @IsOptional()

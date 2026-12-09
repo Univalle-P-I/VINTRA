@@ -57,8 +57,10 @@ para el conductor y cada integrante activo de su cuadrilla derivada; si falta
 alguna, responde `409`. La verificación ocurre dentro de la misma transacción
 que bloquea los recursos.
 
-`GET /assignments` filtra opcionalmente por `from`, `to`, `crewId`, `vehicleId`
-y `microrouteId`. Las escrituras deben detectar conflictos de recursos de
+`GET /assignments` filtra opcionalmente por `from`, `to`, `crewId`, `driverId`
+(id del conductor, no de su cuenta), `vehicleId` y `microrouteId`. Cada
+asignación incluye `driver: { id, fullName }` con el nombre de la cuenta del
+conductor, para que `OP` lo identifique sin consultar `GET /users`. Las escrituras deben detectar conflictos de recursos de
 forma transaccional y responder `409` cuando corresponda.
 La respuesta puede reportar `CREW_OVERLAP`, `DRIVER_OVERLAP`,
 `MICROROUTE_OVERLAP` y `VEHICLE_OVERLAP`; esos datos se derivan del estado
