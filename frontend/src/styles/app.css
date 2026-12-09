@@ -227,6 +227,9 @@
 .kv { display: grid; gap: var(--space-3); grid-template-columns: max-content 1fr; margin: 0; }
 .kv dt { color: var(--ink-3); font-size: var(--text-sm); }
 .kv dd { margin: 0; }
+.detail-heading { font-size: var(--text-sm); margin: var(--space-4) 0 var(--space-2); }
+.plain-list { display: grid; gap: var(--space-2); list-style: none; margin: 0; padding: 0; font-size: var(--text-sm); }
+.modal form > .attention, .modal form > .muted { margin-top: var(--space-3); }
 
 .muted { color: var(--ink-3); font-size: var(--text-sm); }
 
@@ -420,3 +423,8 @@
 /* Barrios de una microrruta, en orden de visita */
 .ordered-list { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding-left: 1.4rem; }
 .ordered-list li { font-size: var(--text-sm); }
+.section-actions { margin-bottom: var(--space-3); }
+.attention > p { margin: 0; }
+.attention > p + p, .attention > p + .plain-list { margin-top: var(--space-2); }
+.actions-compact { flex-wrap: nowrap; gap: var(--space-1); }
+.cell-note { display: block; margin-top: var(--space-1); }

@@ -13,6 +13,7 @@ import type {
   CreateAssignment,
   CreateUser,
   CreateVehicle,
+  CreateVehicleType,
   Assignment,
   Crew,
   CrewMember,
@@ -31,7 +32,9 @@ import type {
   AvailabilityWindow,
   MemberAvailability,
   UpdateMacrorouteGeometry,
+  UpdateVehicle,
   UpdateVehicleStatus,
+  UpdateVehicleType,
   UpdateSchedule,
   Vehicle,
   VehicleType,
@@ -59,12 +62,17 @@ const put = <T>(path: string, body: unknown) => apiRequest<T>(path, { method: "P
 
 // ── Flota (HU2/HU3) ──────────────────────────────────────────────
 export const fleetApi = {
-  listVehicles: () => apiRequest<Vehicle[]>("/vehicles"),
+  /** Sin `isActive` el backend devuelve solo los activos; `false` lista los inactivos. */
+  listVehicles: (isActive?: boolean) => apiRequest<Vehicle[]>(`/vehicles${query({ isActive })}`),
+  getVehicle: (id: string) => apiRequest<Vehicle>(`/vehicles/${id}`),
   createVehicle: (body: CreateVehicle) => post<Vehicle>("/vehicles", body),
+  updateVehicle: (id: string, body: UpdateVehicle) => patch<Vehicle>(`/vehicles/${id}`, body),
   changeVehicleStatus: (id: string, body: UpdateVehicleStatus) =>
     patch<Vehicle>(`/vehicles/${id}/status`, body),
   listVehicleTypes: (isActive?: boolean) =>
     apiRequest<VehicleType[]>(`/vehicle-types${query({ isActive })}`),
+  createVehicleType: (body: CreateVehicleType) => post<VehicleType>("/vehicle-types", body),
+  updateVehicleType: (id: string, body: UpdateVehicleType) => patch<VehicleType>(`/vehicle-types/${id}`, body),
   listStatusRules: () => apiRequest<VehicleStatusRule[]>("/vehicles/statuses"),
 }
 

@@ -28,6 +28,8 @@ export type UpdateVehicle = Schemas["UpdateVehicle"]
 export type UpdateVehicleStatus = Schemas["UpdateVehicleStatus"]
 export type VehicleStatus = Schemas["VehicleStatus"]
 export type VehicleType = Schemas["VehicleType"]
+export type CreateVehicleType = Schemas["CreateVehicleType"]
+export type UpdateVehicleType = Schemas["UpdateVehicleType"]
 
 // Personal y cuadrillas
 export type Driver = Schemas["Driver"]
