@@ -50,11 +50,21 @@ describe("ChangePasswordModal", () => {
     expect(onSaved).not.toHaveBeenCalled()
   })
 
-  it("aplica las reglas de mayúscula, minúscula, número y símbolo", () => {
+  it("reproduce el criterio IsStrongPassword y MaxLength del backend", () => {
     expect(passwordIsValid("Nueva-2026!")).toBe(true)
-    expect(passwordIsValid("ñandú-2026!Ñ")).toBe(true)
-    expect(passwordIsValid("nueva-2026!")).toBe(false)
-    expect(passwordIsValid("NuevaClave2026")).toBe(false)
+    expect(passwordIsValid("Nueva 2026A")).toBe(true)
+
+    // validator.js solo reconoce A-Z, a-z y 0-9; sus símbolos son una lista cerrada.
+    expect(passwordIsValid("ñandú-2026!Ñ")).toBe(false)
+    expect(passwordIsValid("ABÇDEFG1!")).toBe(false)
+    for (const symbol of ["¿", "¡", "€", "°"]) {
+      expect(passwordIsValid(`Nueva2026${symbol}`)).toBe(false)
+    }
+
+    expect(passwordIsValid(`A${"a".repeat(125)}1!`)).toBe(true)
+    expect(passwordIsValid(`A${"a".repeat(126)}1!`)).toBe(false)
+    // MaxLength cuenta una pareja sustituta como un carácter.
+    expect(passwordIsValid(`A${"a".repeat(124)}1!😀`)).toBe(true)
     expect(passwordIsValid("Ab1!")).toBe(false)
   })
 })
