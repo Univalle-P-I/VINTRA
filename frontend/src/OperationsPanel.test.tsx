@@ -23,7 +23,7 @@ vi.mock("./MapView", () => ({ default: () => null }))
 
 const NOT_FOUND = new ApiError(404, "NOT_FOUND")
 const assignment = (overrides: Partial<Assignment> = {}): Assignment => ({
-  id: "a-1", driverId: "d-1", microrouteScheduleId: "ms-1", vehicleId: "v-1",
+  id: "a-1", driverId: "d-1", driver: { id: "d-1", fullName: "Ana García" }, microrouteScheduleId: "ms-1", vehicleId: "v-1",
   assignmentStatus: "SCHEDULED", scheduledStartAt: "2026-12-03T11:00:00Z", scheduledEndAt: "2026-12-03T15:00:00Z",
   startedAt: null, endedAt: null, isActive: true,
   crew: { id: "c-1", name: "Cuadrilla del Cascajal" }, microroute: { id: "mi-1", name: "Cascajal mañana" }, vehicle: { id: "v-1", plate: "ABC123" },

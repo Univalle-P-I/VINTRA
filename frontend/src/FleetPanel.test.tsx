@@ -34,7 +34,7 @@ const RULES = [
 const OLD_TYPE = { id: "t-0", code: "VOLQ", name: "Volqueta antigua", isActive: false }
 const HOUR = 60 * 60 * 1000
 const assignment = (overrides: Partial<Assignment> = {}): Assignment => ({
-  id: "a-1", driverId: "d-1", microrouteScheduleId: "s-1", vehicleId: "v-1", assignmentStatus: "SCHEDULED",
+  id: "a-1", driverId: "d-1", driver: { id: "d-1", fullName: "Ana García" }, microrouteScheduleId: "s-1", vehicleId: "v-1", assignmentStatus: "SCHEDULED",
   scheduledStartAt: new Date(Date.now() + 24 * HOUR).toISOString(), scheduledEndAt: new Date(Date.now() + 28 * HOUR).toISOString(),
   isActive: true, crew: { id: "c-1", name: "Cuadrilla Norte" }, microroute: { id: "m-1", name: "Microrruta Centro" },
   ...overrides,

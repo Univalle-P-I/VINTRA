@@ -2163,6 +2163,7 @@ paths:
         - name: driverId
           in: query
           required: false
+          description: Only assignments of this driver (`driver.id`, not the user account id).
           schema:
             type: string
             format: uuid
@@ -3773,7 +3774,7 @@ components:
 
     Assignment:
       type: object
-      required: [id, driverId, microrouteScheduleId, vehicleId, assignmentStatus, scheduledStartAt, scheduledEndAt, isActive]
+      required: [id, driverId, driver, microrouteScheduleId, vehicleId, assignmentStatus, scheduledStartAt, scheduledEndAt, isActive]
       properties:
         id:
           type: string
@@ -3781,6 +3782,8 @@ components:
         driverId:
           type: string
           format: uuid
+        driver:
+          $ref: '#/components/schemas/DriverSummary'
         microrouteScheduleId:
           type: string
           format: uuid
@@ -3958,6 +3961,17 @@ components:
                 format: uuid
               fullName:
                 type: string
+
+    DriverSummary:
+      type: object
+      description: Driver and the name of their account, so OP can identify the driver without `GET /users`.
+      required: [id, fullName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: [string, 'null']
 
     CrewSummary:
       type: object

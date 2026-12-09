@@ -225,7 +225,7 @@ describe("PeoplePanel conectado a la API", () => {
     it("avisa de las asignaciones pendientes antes de desactivar a un conductor", async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue([ROSA])
       vi.mocked(operationsApi.listAssignments).mockResolvedValue([{
-        id: "a-1", driverId: "d-1", microrouteScheduleId: "ms-1", vehicleId: "v-1", assignmentStatus: "SCHEDULED",
+        id: "a-1", driverId: "d-1", driver: { id: "d-1", fullName: "Rosa Pérez" }, microrouteScheduleId: "ms-1", vehicleId: "v-1", assignmentStatus: "SCHEDULED",
         scheduledStartAt: "2099-01-05T11:00:00Z", scheduledEndAt: "2099-01-05T15:00:00Z", startedAt: null, endedAt: null,
         isActive: true, crew: null, microroute: { id: "mr-1", name: "Microrruta Cascajal" }, vehicle: { id: "v-1", plate: "ABC123" }, conflicts: [],
       } as never])

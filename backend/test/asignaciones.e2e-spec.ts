@@ -548,6 +548,36 @@ describeConBd('Asignaciones (e2e, PostgreSQL)', () => {
     expect(respuesta.body[0]).not.toHaveProperty('conductorId');
   });
 
+  it('filtra por conductor e incluye su nombre en cada asignación', async () => {
+    const e = await prepararEscenario();
+    const creada = await crear({
+      driverId: e.conductorA,
+      microrouteScheduleId: e.progA,
+      vehicleId: e.vehiculoA,
+      scheduledStartAt: '2027-03-01T06:00:00-05:00',
+      scheduledEndAt: '2027-03-01T10:00:00-05:00',
+    }).expect(201);
+    expect(creada.body.driver).toEqual({ id: e.conductorA, fullName: 'E2E Conductor' });
+
+    const delConductor = await request(app.getHttpServer())
+      .get(`/api/v1/assignments?driverId=${e.conductorA}&from=2027-03-01T00:00:00-05:00&to=2027-03-02T00:00:00-05:00`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(delConductor.body.map((a: { id: string }) => a.id)).toEqual([creada.body.id]);
+    expect(delConductor.body[0].driver).toEqual({ id: e.conductorA, fullName: 'E2E Conductor' });
+
+    const delOtro = await request(app.getHttpServer())
+      .get(`/api/v1/assignments?driverId=${e.conductorB}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(delOtro.body).toEqual([]);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/assignments?driverId=no-es-uuid')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(400);
+  });
+
   it('permite a DRIVER consultar solo asignaciones propias', async () => {
     const e = await prepararEscenario();
     const asignacion = await crear({
