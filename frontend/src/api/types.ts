@@ -17,6 +17,8 @@ export type TokenPair = Schemas["TokenPair"]
 export type UserRole = Schemas["UserRole"]
 export type User = Schemas["User"]
 export type CreateUser = Schemas["CreateUser"]
+export type UpdateUser = Schemas["UpdateUser"]
+export type Profile = Schemas["Profile"]
 
 // Errores
 export type ApiErrorBody = Schemas["ApiError"]
