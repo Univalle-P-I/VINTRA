@@ -16,9 +16,9 @@ No existe un endpoint independiente `/api/v1/profiles` ni operaciones
 contractuales para listar o consultar perfiles por separado. La consulta de
 cuenta devuelve sus perfiles mediante `GET /users/{userId}`.
 
-`userId` debe ser UUID. El body de `POST__ requiere solo
-`userRole` con uno de `ADMIN`, `OP` o
-`DRIVER`. No se aceptan propiedades adicionales. El contrato define
+El parámetro `userId` debe ser UUID. El body de POST requiere solo el campo
+`userRole`, con uno de estos valores: ADMIN, OP o DRIVER. No se aceptan
+propiedades adicionales. El contrato define
 los códigos de error y schemas en [OpenAPI](../../openapi.yaml); el formato de
 error común está en [API_SPECIFICATION.md](../../API_SPECIFICATION.md).
 
