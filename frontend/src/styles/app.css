@@ -428,3 +428,8 @@
 /* Barrios de una microrruta, en orden de visita */
 .ordered-list { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding-left: 1.4rem; }
 .ordered-list li { font-size: var(--text-sm); }
+.section-actions { margin-bottom: var(--space-3); }
+.attention > p { margin: 0; }
+.attention > p + p, .attention > p + .plain-list { margin-top: var(--space-2); }
+.actions-compact { flex-wrap: nowrap; gap: var(--space-1); }
+.cell-note { display: block; margin-top: var(--space-1); }
