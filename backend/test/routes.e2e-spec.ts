@@ -37,7 +37,6 @@ describe('Rutas (e2e, PostgreSQL/PostGIS)', () => {
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api/v1');
     await app.init();
-
     const token = await issueE2eToken(app, randomUUID(), roles.ADMIN);
     authorization = `Bearer ${token}`;
   });
@@ -147,6 +146,66 @@ describe('Rutas (e2e, PostgreSQL/PostGIS)', () => {
       name: 'Barrio Demo Norte',
       isActive: true,
     });
+
+    const createdSchedule = await request(app.getHttpServer())
+      .post('/api/v1/schedules')
+      .set('Authorization', authorization)
+      .send({
+        name: 'Turno E2E',
+        microrouteId: microId,
+        startTime: '06:00',
+        endTime: '10:00',
+        daysOfWeek: [1],
+      });
+    if (createdSchedule.status !== 201) {
+      throw new Error(
+        `No se pudo crear el horario (${createdSchedule.status}): ${JSON.stringify(createdSchedule.body)}`,
+      );
+    }
+
+    const scheduleId = createdSchedule.body.id as string;
+    const originalAssociationId = createdSchedule.body.days[0]
+      .microrouteScheduleId as string;
+    const updatedSchedule = await request(app.getHttpServer())
+      .patch(`/api/v1/schedules/${scheduleId}`)
+      .set('Authorization', authorization)
+      .send({
+        name: 'Turno E2E editado',
+        startTime: '07:00',
+        endTime: '11:00',
+        daysOfWeek: [1, 3],
+      })
+      .expect(200);
+
+    expect(updatedSchedule.body).toMatchObject({
+      id: scheduleId,
+      name: 'Turno E2E editado',
+      microrouteId: microId,
+      startTime: '07:00:00',
+      endTime: '11:00:00',
+      daysOfWeek: [1, 3],
+    });
+    expect(updatedSchedule.body.days[0].microrouteScheduleId).toBe(
+      originalAssociationId,
+    );
+
+    const deactivatedSchedule = await request(app.getHttpServer())
+      .delete(`/api/v1/schedules/${scheduleId}`)
+      .set('Authorization', authorization)
+      .expect(200);
+    expect(deactivatedSchedule.body).toMatchObject({
+      id: scheduleId,
+      isActive: false,
+      days: updatedSchedule.body.days,
+    });
+
+    const inactiveSchedules = await request(app.getHttpServer())
+      .get('/api/v1/schedules?isActive=false')
+      .set('Authorization', authorization)
+      .expect(200);
+    expect(inactiveSchedules.body).toContainEqual(
+      expect.objectContaining({ id: scheduleId, isActive: false }),
+    );
   });
 
   it('rejects a 3D route coordinate before it reaches PostGIS', async () => {

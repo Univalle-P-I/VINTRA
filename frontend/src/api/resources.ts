@@ -25,8 +25,14 @@ import type {
   DashboardSummary,
   MapData,
   UpdateDriver,
+  UpdateCrew,
+  UpdateCrewMember,
+  Availability,
+  AvailabilityWindow,
+  MemberAvailability,
   UpdateMacrorouteGeometry,
   UpdateVehicleStatus,
+  UpdateSchedule,
   Vehicle,
   VehicleType,
 } from "./types"
@@ -64,12 +70,25 @@ export const fleetApi = {
 
 // ── Personal y cuadrillas (HU4) ──────────────────────────────────
 export const peopleApi = {
-  listCrews: () => apiRequest<Crew[]>("/cuadrillas"),
+  listCrews: (isActive?: boolean) => apiRequest<Crew[]>(`/cuadrillas${query({ isActive })}`),
   createCrew: (body: CreateCrew) => post<Crew>("/cuadrillas", body),
-  listCrewMembers: () => apiRequest<CrewMember[]>("/personal/crew-members"),
+  updateCrew: (id: string, body: UpdateCrew) => patch<Crew>(`/cuadrillas/${id}`, body),
+  deactivateCrew: (id: string) => apiRequest<Crew>(`/cuadrillas/${id}`, { method: "DELETE" }),
+  listCrewMembers: (isActive?: boolean) => apiRequest<CrewMember[]>(`/personal/crew-members${query({ isActive })}`),
   createCrewMember: (body: CreateCrewMember) => post<CrewMember>("/personal/crew-members", body),
-  listDrivers: () => apiRequest<Driver[]>("/personal/drivers"),
+  updateCrewMember: (id: string, body: UpdateCrewMember) => patch<CrewMember>(`/personal/crew-members/${id}`, body),
+  deactivateCrewMember: (id: string) => apiRequest<CrewMember>(`/personal/crew-members/${id}`, { method: "DELETE" }),
+  listDrivers: (isActive?: boolean) => apiRequest<Driver[]>(`/personal/drivers${query({ isActive })}`),
   updateDriver: (id: string, body: UpdateDriver) => patch<Driver>(`/personal/drivers/${id}`, body),
+  deactivateDriver: (id: string) => apiRequest<Driver>(`/personal/drivers/${id}`, { method: "DELETE" }),
+  getDriverAvailability: (id: string, from: string, to: string) =>
+    apiRequest<Availability>(`/drivers/${id}/availability${query({ from, to })}`),
+  replaceDriverAvailability: (id: string, from: string, to: string, windows: AvailabilityWindow[]) =>
+    put<Availability>(`/drivers/${id}/availability${query({ from, to })}`, { driverId: id, windows }),
+  getMemberAvailability: (id: string, from: string, to: string) =>
+    apiRequest<MemberAvailability>(`/crew-members/${id}/availability${query({ from, to })}`),
+  replaceMemberAvailability: (id: string, from: string, to: string, windows: AvailabilityWindow[]) =>
+    put<MemberAvailability>(`/crew-members/${id}/availability${query({ from, to })}`, { crewMemberId: id, windows }),
 }
 
 // ── Rutas y barrios (HU7–HU9) ────────────────────────────────────
@@ -90,8 +109,10 @@ export const routesApi = {
 
 // ── Horarios, asignaciones y vistas operativas ───────────────────
 export const schedulesApi = {
-  listSchedules: () => apiRequest<Schedule[]>("/schedules"),
+  listSchedules: (isActive?: boolean) => apiRequest<Schedule[]>(`/schedules${query({ isActive })}`),
   createSchedule: (body: CreateSchedule) => post<Schedule>("/schedules", body),
+  updateSchedule: (id: string, body: UpdateSchedule) => patch<Schedule>(`/schedules/${id}`, body),
+  deactivateSchedule: (id: string) => apiRequest<Schedule>(`/schedules/${id}`, { method: "DELETE" }),
 }
 
 export type AssignmentFilters = {

@@ -112,7 +112,7 @@ function App() {
       <AppShell role={role} screen={allowed} onNavigate={navigate} onLogout={handleLogout} onHome={goToHome}>
         {allowed === 'overview' && <OverviewPanel role={role} onNavigate={navigate} />}
         {allowed === 'fleet' && <FleetPanel canManage={can('fleet')} canChangeStatus={can('fleetStatus')} />}
-        {allowed === 'people' && <PeoplePanel canManage={can('people')} />}
+        {allowed === 'people' && <PeoplePanel canManage={can('people')} canManageAvailability={role === 'admin' || role === 'ops'} />}
         {allowed === 'routes' && <RoutePanel canManage={can('routes')} canManageSchedules={role === 'admin' || role === 'ops'} />}
         {allowed === 'operations' && <OperationsPanel canManage={can('operations')} />}
         {allowed === 'map' && <MapPage />}

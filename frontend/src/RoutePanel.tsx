@@ -4,7 +4,7 @@ import { Badge, Button, DataTable, EmptyState, Field, Figure, Modal, PageHeading
 import type { Column } from "./ui"
 import { ApiError, isPendingService } from "./api/client"
 import { routesApi, schedulesApi } from "./api/resources"
-import type { Macroroute, Neighborhood } from "./api/types"
+import type { Macroroute, Neighborhood, Schedule } from "./api/types"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
 import { PendingQueryView, QueryView } from "./QueryFeedback"
 import { parseRouteGeometry } from "./geometry"
@@ -64,6 +64,8 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
   const [start, setStart] = useState("06:00")
   const [end, setEnd] = useState("10:00")
   const [days, setDays] = useState<number[]>([])
+  const [scheduleTarget, setScheduleTarget] = useState<Schedule | null>(null)
+  const [scheduleState, setScheduleState] = useState<"all" | "active" | "inactive">("all")
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [selectedMicro, setSelectedMicro] = useState("")
@@ -79,7 +81,7 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
   const set = (key: keyof typeof draft) => (value: string) => setDraft((d) => ({ ...d, [key]: value }))
   const close = (force = false) => {
     if (saving && !force) return
-    setModal(null); setDraft({ code: "", name: "", parent: "" }); setRoutePoints([]); setDrawingFinished(false); setEditingMacro(null); setEditLines([]); setEditLineIndex(0); setMicro(""); setDays([]); setErrors({})
+    setModal(null); setScheduleTarget(null); setDraft({ code: "", name: "", parent: "" }); setRoutePoints([]); setDrawingFinished(false); setEditingMacro(null); setEditLines([]); setEditLineIndex(0); setMicro(""); setDays([]); setErrors({})
   }
   // UI handlers receive a click event. Never pass it as `force` to close().
   const requestClose = () => close()
@@ -123,7 +125,12 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
       await work()
       done()
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) setErrors(conflict)
+      if (error instanceof ApiError && error.status === 409) {
+        const specific = Object.fromEntries(
+          error.details.map(({ field, reason }) => [field.split(".")[0], reason]),
+        )
+        setErrors(Object.keys(specific).length ? specific : conflict)
+      }
       else setErrors({ ...fieldErrors(error, FIELD_MESSAGES), form: error instanceof Error ? error.message : "" })
     } finally {
       setSaving(false)
@@ -195,11 +202,51 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
     if (!days.length) next.daysOfWeek = FIELD_MESSAGES.daysOfWeek
     setErrors(next)
     if (Object.keys(next).length) return
+    const unchangedInactiveMicroroute =
+      scheduleTarget?.microrouteId === micro &&
+      microroutes.find((route) => route.id === micro)?.isActive === false
+    const scheduleFields = {
+      name,
+      startTime: start,
+      endTime: end,
+      daysOfWeek: [...days].sort((a, b) => a - b),
+    }
+    const updateBody = {
+      ...scheduleFields,
+      ...(!unchangedInactiveMicroroute ? { microrouteId: micro } : {}),
+    }
     void submit(
-      () => schedulesApi.createSchedule({ name, microrouteId: micro, startTime: start, endTime: end, daysOfWeek: [...days].sort((a, b) => a - b) }),
-      () => { close(true); show(`Horario ${name} guardado.`); schedulesQuery.reload() },
+      () => scheduleTarget
+        ? schedulesApi.updateSchedule(scheduleTarget.id, updateBody)
+        : schedulesApi.createSchedule({ ...scheduleFields, microrouteId: micro }),
+      () => { close(true); show(`Horario ${name} ${scheduleTarget ? "actualizado" : "guardado"}.`); schedulesQuery.reload() },
       { form: "Ese horario se cruza con otro de la misma microrruta." },
     )
+  }
+
+  function editSchedule(schedule: Schedule) {
+    setScheduleTarget(schedule)
+    setDraft((current) => ({ ...current, name: schedule.name ?? "" }))
+    setMicro(schedule.microrouteId)
+    setStart(schedule.startTime.slice(0, 5))
+    setEnd(schedule.endTime.slice(0, 5))
+    setDays(schedule.daysOfWeek)
+    setErrors({})
+    setModal("schedule")
+  }
+
+  async function toggleSchedule(schedule: Schedule) {
+    const activate = !schedule.isActive
+    if (!activate && !window.confirm(`¿Desactivar “${schedule.name ?? "Horario sin nombre"}”? Se conservarán las asignaciones históricas.`)) return
+    try {
+      await (activate
+        ? schedulesApi.updateSchedule(schedule.id, { isActive: true, microrouteId: schedule.microrouteId, daysOfWeek: schedule.daysOfWeek })
+        : schedulesApi.deactivateSchedule(schedule.id))
+      show(`Horario ${activate ? "activado" : "desactivado"}.`)
+      schedulesQuery.reload()
+    } catch (error) {
+      show(error instanceof Error ? error.message : "No se pudo cambiar el estado del horario.")
+    }
   }
 
   const macroColumns: Column<Macroroute>[] = [
@@ -276,8 +323,11 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
     </div>
 
     <Section title="Horarios de recolección" subtitle="Días y horas en que cada microrruta presta el servicio.">
+      <SelectField label="Estado del horario" value={scheduleState} onChange={(value) => setScheduleState(value as typeof scheduleState)}>
+        <option value="all">Todos</option><option value="active">Activos</option><option value="inactive">Inactivos</option>
+      </SelectField>
       <PendingQueryView query={schedulesQuery} what="los horarios" title="Los horarios aún no están disponibles" operations={["GET /schedules", "POST /schedules"]}>
-        {(items) => <ScheduleTable schedules={items} microroutes={microroutes} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />}
+        {(items) => <ScheduleTable schedules={items.filter((item) => scheduleState === "all" || item.isActive === (scheduleState === "active"))} microroutes={microroutes} canManage={canManageSchedules} onEdit={editSchedule} onToggle={(item) => void toggleSchedule(item)} emptyText={microroutes.length ? "Programa un horario para una microrruta." : "Crea una microrruta para poder programar su horario."} />}
       </PendingQueryView>
     </Section>
 
@@ -365,7 +415,7 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
         </form>
       </Modal>)}
     {modal === "schedule" && (
-      <Modal title="Programar horario" onClose={requestClose}>
+      <Modal title={scheduleTarget ? "Editar horario" : "Programar horario"} onClose={requestClose}>
         <form noValidate onSubmit={saveSchedule}>
           <div className="form-grid">
             <Field label="Nombre del horario" value={draft.name} onChange={set("name")} error={errors.name} placeholder="Ej.: Turno mañana" hint={`Máximo ${SCHEDULE_NAME_MAX} caracteres.`} required />
@@ -385,7 +435,7 @@ export default function RoutePanel({ canManage = true, canManageSchedules = canM
           </fieldset>
           {formAlert}
           <div className="actions" style={{ marginTop: 16 }}>
-            <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar horario"}</Button>
+            <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : scheduleTarget ? "Guardar cambios" : "Guardar horario"}</Button>
             <Button onClick={requestClose}>Cancelar</Button>
           </div>
         </form>

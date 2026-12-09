@@ -712,6 +712,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deactivate a route schedule
+         * @description Soft deactivation retains the schedule and microroute association rows referenced by historical assignments.
+         */
+        delete: operations["deactivateSchedule"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a route schedule
+         * @description Updates schedule fields and weekday associations while retaining historical association IDs.
+         */
+        patch: operations["updateSchedule"];
+        trace?: never;
+    };
     "/api/v1/drivers/{driverId}/availability": {
         parameters: {
             query?: never;
@@ -1394,6 +1420,15 @@ export interface components {
             /** @description Must be later than startTime, per ck_schedule_time_range. */
             endTime: string;
             daysOfWeek: number[];
+        };
+        UpdateSchedule: {
+            name?: string;
+            /** Format: uuid */
+            microrouteId?: string;
+            startTime?: string;
+            endTime?: string;
+            daysOfWeek?: number[];
+            isActive?: boolean;
         };
         Schedule: {
             /**
@@ -3297,6 +3332,8 @@ export interface operations {
     listSchedules: {
         parameters: {
             query?: {
+                /** @description Filter active or inactive schedules. */
+                isActive?: boolean;
                 microrouteId?: string;
                 dayOfWeek?: number;
                 /** @description Search schedule or microroute display names. */
@@ -3363,6 +3400,62 @@ export interface operations {
             403: components["responses"]["ApiError"];
             409: components["responses"]["ApiError"];
             500: components["responses"]["ApiError"];
+        };
+    };
+    deactivateSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Schedule deactivated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            401: components["responses"]["ApiError"];
+            403: components["responses"]["ApiError"];
+            404: components["responses"]["ApiError"];
+        };
+    };
+    updateSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSchedule"];
+            };
+        };
+        responses: {
+            /** @description Updated schedule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["ApiError"];
+            403: components["responses"]["ApiError"];
+            404: components["responses"]["ApiError"];
+            409: components["responses"]["ApiError"];
         };
     };
     getDriverAvailability: {

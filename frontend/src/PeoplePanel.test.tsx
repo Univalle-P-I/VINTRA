@@ -11,8 +11,16 @@ vi.mock("./api/resources", () => ({
     createCrew: vi.fn(),
     listCrewMembers: vi.fn(),
     createCrewMember: vi.fn(),
+    updateCrewMember: vi.fn(),
+    deactivateCrewMember: vi.fn(),
     listDrivers: vi.fn(),
     updateDriver: vi.fn(),
+    deactivateDriver: vi.fn(),
+    updateCrew: vi.fn(),
+    getDriverAvailability: vi.fn(),
+    replaceDriverAvailability: vi.fn(),
+    getMemberAvailability: vi.fn(),
+    replaceMemberAvailability: vi.fn(),
   },
   usersApi: { listUsers: vi.fn(), createUser: vi.fn() },
 }))
@@ -85,9 +93,39 @@ describe("PeoplePanel conectado a la API", () => {
     await user.click(await screen.findByRole("button", { name: "Cambiar cuadrilla" }))
     const dialog = screen.getByRole("dialog")
     await user.selectOptions(within(dialog).getByLabelText("Cuadrilla"), "")
-    await user.click(within(dialog).getByRole("button", { name: "Guardar" }))
+    await user.click(within(dialog).getByRole("button", { name: "Guardar cambios" }))
 
-    expect(api.updateDriver).toHaveBeenCalledWith("d-1", { crewId: null })
+    expect(api.updateDriver).toHaveBeenCalledWith("d-1", expect.objectContaining({ crewId: null, startedAt: expect.any(String), endedAt: null }))
+  })
+
+  it("edita el nombre y la cuadrilla de un integrante", async () => {
+    api.updateCrewMember.mockResolvedValue({ ...MEMBER, fullName: "Ana Ríos", crewId: null })
+    const user = userEvent.setup()
+    render(<PeoplePanel />)
+    const row = (await screen.findByText("Julio Garavito")).closest("tr") as HTMLElement
+    await user.click(within(row).getByRole("button", { name: "Editar" }))
+    const dialog = screen.getByRole("dialog")
+    await user.clear(within(dialog).getByLabelText("Nombre completo"))
+    await user.type(within(dialog).getByLabelText("Nombre completo"), "Ana Ríos")
+    await user.selectOptions(within(dialog).getByLabelText("Cuadrilla"), "")
+    await user.click(within(dialog).getByRole("button", { name: "Guardar cambios" }))
+
+    expect(api.updateCrewMember).toHaveBeenCalledWith("m-1", { fullName: "Ana Ríos", crewId: null })
+  })
+
+  it("consulta y guarda un periodo de disponibilidad para un integrante", async () => {
+    api.getMemberAvailability.mockResolvedValue({ crewMemberId: "m-1", windows: [] })
+    api.replaceMemberAvailability.mockResolvedValue({ crewMemberId: "m-1", windows: [] })
+    const user = userEvent.setup()
+    render(<PeoplePanel />)
+    const row = (await screen.findByText("Julio Garavito")).closest("tr") as HTMLElement
+    await user.click(within(row).getByRole("button", { name: "Disponibilidad" }))
+    const dialog = screen.getByRole("dialog")
+    expect(await within(dialog).findByText("No hay periodos registrados.")).toBeInTheDocument()
+    await user.click(within(dialog).getByRole("button", { name: "Guardar periodo" }))
+
+    expect(api.getMemberAvailability).toHaveBeenCalledWith("m-1", expect.any(String), expect.any(String))
+    expect(api.replaceMemberAvailability).toHaveBeenCalledWith("m-1", expect.any(String), expect.any(String), [expect.objectContaining({ isAvailable: true })])
   })
 
   it("filtra integrantes por nombre y cuadrilla", async () => {
