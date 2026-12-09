@@ -232,7 +232,7 @@ describe("PeoplePanel conectado a la API", () => {
       const row = (await within(await screen.findByRole("table", { name: "Conductores" })).findByText("Rosa Pérez")).closest("tr") as HTMLElement
       await user.click(within(row).getByRole("button", { name: "Desactivar" }))
       const dialog = screen.getByRole("dialog", { name: "Desactivar a Rosa Pérez" })
-      expect(await within(dialog).findByText(/Tiene 1 asignación\(es\) programada/)).toBeInTheDocument()
+      expect(await within(dialog).findByText(/Tiene 1 asignación programada/)).toBeInTheDocument()
       expect(within(dialog).getByText(/Microrruta Cascajal/)).toBeInTheDocument()
       expect(api.deactivateDriver).not.toHaveBeenCalled()
 

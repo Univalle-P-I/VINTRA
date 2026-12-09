@@ -36,7 +36,7 @@ function AssignmentList({ rows }: { rows: Assignment[] }) {
     <ul className="plain-list">
       {rows.map((a) => (
         <li key={a.id}>
-          <strong>{fmtDateTime(a.scheduledStartAt)}</strong> · {a.microroute?.name ?? "Microrruta"} · Vehículo {a.vehicle?.plate ?? "—"}{" "}
+          <b>{fmtDateTime(a.scheduledStartAt)}</b> · {a.microroute?.name ?? "Microrruta"} · Vehículo {a.vehicle?.plate ?? "—"}{" "}
           <Badge tone={STATUS_TONE[a.assignmentStatus]}>{STATUS_LABEL[a.assignmentStatus]}</Badge>
         </li>
       ))}
@@ -184,7 +184,9 @@ export function DeactivateDriverModal({ driver, name, onClose, onDone }: {
       {query.error && <p className="attention">No se pudieron revisar sus asignaciones; verifica en Gestión de operación antes de continuar.</p>}
       {pending.length > 0 && (
         <div className="attention" role="alert">
-          <strong>Tiene {pending.length} asignación(es) programada(s) o en curso en los próximos 60 días.</strong>
+          <strong>{pending.length === 1
+            ? "Tiene 1 asignación programada o en curso en los próximos 60 días."
+            : `Tiene ${pending.length} asignaciones programadas o en curso en los próximos 60 días.`}</strong>
           <p>Desactivarlo no las cancela: reasígnalas o cancélalas en Gestión de operación.</p>
           <AssignmentList rows={pending} />
         </div>
