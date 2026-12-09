@@ -2,27 +2,20 @@ import { FormEvent, useMemo, useState } from "react"
 import { Badge, Button, DataTable, EmptyState, Field, Modal, PageHeading, Section, SelectField } from "./ui"
 import type { Column } from "./ui"
 import { ApiError } from "./api/client"
-import { fleetApi, operationsApi, peopleApi, routesApi, schedulesApi } from "./api/resources"
-import type { Assignment, CreateAssignment } from "./api/types"
+import { fleetApi, operationsApi, peopleApi, routesApi, schedulesApi, usersApi } from "./api/resources"
+import type { Assignment, AssignmentStatus, CreateAssignment, Driver, User } from "./api/types"
 import { useApiQuery } from "./api/useApiQuery"
 import { LoadError, PendingQueryView } from "./QueryFeedback"
-import { useRouteMapData } from "./useRouteMapData"
-import MapView from "./MapView"
+import { useOperationalMapData } from "./route-map"
+import { OperationalMapView } from "./RolePanels"
 import { localDateKey } from "./domain"
+import { CONFLICT_LABEL, STATUS_ACTIONS, STATUS_LABEL, STATUS_TONE, availabilityCovers, dayRange } from "./assignments"
+import { AssignmentDetailModal, AssignmentStatusModal } from "./AssignmentModals"
+import { driverName } from "./drivers"
+import { useToast } from "./useToast"
 
 const PAGE_LIMIT = 100
-const STATUS_LABEL: Record<Assignment["assignmentStatus"], string> = {
-  SCHEDULED: "Programada", IN_PROGRESS: "En curso", COMPLETED: "Completada", CANCELLED: "Cancelada",
-}
-const STATUS_TONE: Record<Assignment["assignmentStatus"], "ok" | "info" | "warn" | "neutral"> = {
-  SCHEDULED: "info", IN_PROGRESS: "warn", COMPLETED: "ok", CANCELLED: "neutral",
-}
-const CONFLICT_LABEL: Record<string, string> = {
-  CREW_OVERLAP: "Cuadrilla repetida", VEHICLE_OVERLAP: "Vehículo repetido",
-  DRIVER_OVERLAP: "Conductor repetido", MICROROUTE_OVERLAP: "Microrruta repetida",
-}
 const fmt = (iso: string) => new Date(iso).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })
-const shortId = (id: string) => id.slice(-8)
 
 function Metric({ label, value, note, lead = false }: { label: string; value: number | undefined; note?: string; lead?: boolean }) {
   return <div className={lead ? "figure figure--lead" : "figure"}>
@@ -34,18 +27,17 @@ function Metric({ label, value, note, lead = false }: { label: string; value: nu
 
 const queryNote = (error: ApiError | null) => error ? (error.status === 404 ? "Servicio pendiente" : "No se pudo cargar") : undefined
 
-function dayRange(date: string): { from: string; to: string } {
-  const [year, month, day] = date.split("-").map(Number)
-  return { from: new Date(year, month - 1, day).toISOString(), to: new Date(year, month - 1, day + 1).toISOString() }
-}
-
 function dayOfWeek(date: string): number {
   const [year, month, day] = date.split("-").map(Number)
   const dayNumber = new Date(Date.UTC(year, month - 1, day)).getUTCDay()
   return dayNumber === 0 ? 7 : dayNumber
 }
 
-export default function OperationsPanel({ canManage = true }: { canManage?: boolean }) {
+/**
+ * `canReadAccounts`: solo ADMIN puede consultar `GET /users`, de donde salen
+ * los nombres de los conductores; los demás ven el final del id de la cuenta.
+ */
+export default function OperationsPanel({ canManage = true, canReadAccounts = false }: { canManage?: boolean; canReadAccounts?: boolean }) {
   const [filters, setFilters] = useState({ date: "", crewId: "", vehicleId: "", microrouteId: "" })
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState({ driverId: "", vehicleId: "", date: localDateKey(), scheduleId: "" })
@@ -64,8 +56,21 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
   const driversQuery = useApiQuery(peopleApi.listDrivers)
   const microroutesQuery = useApiQuery(() => routesApi.listMicroroutes())
   const schedulesQuery = useApiQuery(schedulesApi.listSchedules)
-  const routeMap = useRouteMapData()
-  const assignments = assignmentsQuery.data ?? []
+  const map = useOperationalMapData()
+  const accountsQuery = useApiQuery(
+    () => canReadAccounts ? usersApi.listUsers({ userRole: "DRIVER" }) : Promise.resolve([] as User[]),
+    `driver-accounts|${canReadAccounts}`,
+  )
+  const accounts = useMemo(() => new Map((accountsQuery.data ?? []).map((account) => [account.id, account])), [accountsQuery.data])
+  const driversById = useMemo(() => new Map((driversQuery.data ?? []).map((driver) => [driver.id, driver])), [driversQuery.data])
+  /** Nombre del conductor de una asignación, igual que en Gestión de personal. */
+  const driverLabel = (driverId: string) => {
+    const driver = driversById.get(driverId)
+    return driver ? driverName(driver, accounts) : `Conductor ${driverId.slice(-8)}`
+  }
+  const [detail, setDetail] = useState<Assignment | null>(null)
+  const [statusChange, setStatusChange] = useState<{ assignment: Assignment; to: AssignmentStatus } | null>(null)
+  const { show, toast } = useToast()
   const crews = crewsQuery.data ?? []
   const vehicles = vehiclesQuery.data ?? []
   const drivers = (driversQuery.data ?? []).filter((driver) => driver.isActive)
@@ -76,6 +81,19 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
   const eligibleSchedules = schedules.filter((schedule) => schedule.isActive && schedule.daysOfWeek.includes(selectedDay))
   const selectedSchedule = eligibleSchedules.find((schedule) => schedule.id === draft.scheduleId)
   const microrouteScheduleId = selectedSchedule?.days?.find((day) => day.dayOfWeek === selectedDay)?.microrouteScheduleId
+  const draftStart = selectedSchedule ? `${draft.date}T${selectedSchedule.startTime.slice(0, 8)}-05:00` : ""
+  const draftEnd = selectedSchedule ? `${draft.date}T${selectedSchedule.endTime.slice(0, 8)}-05:00` : ""
+  // Disponibilidad del conductor elegido en el horario elegido: el backend rechaza (409)
+  // si ninguna ventana disponible cubre todo el intervalo.
+  const availabilityKey = draft.driverId && draftStart ? `${draft.driverId}|${draftStart}|${draftEnd}` : ""
+  const availabilityQuery = useApiQuery(
+    () => availabilityKey
+      ? peopleApi.getDriverAvailability(draft.driverId, new Date(draftStart).toISOString(), new Date(draftEnd).toISOString())
+      : Promise.resolve(null),
+    availabilityKey,
+  )
+  const driverUnavailable = Boolean(availabilityKey && availabilityQuery.data
+    && !availabilityCovers(availabilityQuery.data.windows, draftStart, draftEnd))
   const setFilter = (key: keyof typeof filters) => (value: string) => setFilters((current) => ({ ...current, [key]: value }))
 
   function closeForm() {
@@ -95,20 +113,20 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
       setFormError("El horario seleccionado no tiene una asociación activa para el día elegido. Actualiza los horarios e intenta de nuevo.")
       return
     }
-    const startTime = selectedSchedule.startTime.slice(0, 8)
-    const endTime = selectedSchedule.endTime.slice(0, 8)
+    // Colombia no tiene horario de verano: el desfase es siempre UTC−5.
     const payload: CreateAssignment = {
       driverId: draft.driverId,
       vehicleId: draft.vehicleId,
       microrouteScheduleId,
-      scheduledStartAt: `${draft.date}T${startTime}-05:00`,
-      scheduledEndAt: `${draft.date}T${endTime}-05:00`,
+      scheduledStartAt: draftStart,
+      scheduledEndAt: draftEnd,
       assignmentStatus: "SCHEDULED",
     }
     setSaving(true)
     try {
       await operationsApi.createAssignment(payload)
       closeForm()
+      show("Asignación creada.")
       assignmentsQuery.reload()
     } catch (error) {
       setFormError(error instanceof ApiError && error.status === 409
@@ -122,7 +140,7 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
   const columns: Column<Assignment>[] = [
     { header: "Microrruta", render: (a) => <strong>{a.microroute?.name ?? "—"}</strong> },
     { header: "Cuadrilla", render: (a) => a.crew?.name ?? "Sin cuadrilla" },
-    { header: "Conductor", render: (a) => shortId(a.driverId) },
+    { header: "Conductor", render: (a) => driverLabel(a.driverId) },
     { header: "Vehículo", render: (a) => a.vehicle?.plate ?? "—" },
     { header: "Inicio", render: (a) => fmt(a.scheduledStartAt) },
     { header: "Fin", render: (a) => fmt(a.scheduledEndAt) },
@@ -132,6 +150,14 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
       render: (a) => a.conflicts?.length
         ? <div className="actions">{a.conflicts.map((c) => <Badge key={c} tone="warn">{CONFLICT_LABEL[c] ?? c}</Badge>)}</div>
         : <Badge tone="ok">Sin conflictos</Badge>,
+    },
+    {
+      header: "Acciones",
+      render: (a) => <div className="actions">
+        <Button quiet onClick={() => setDetail(a)}>Ver</Button>
+        {canManage && a.isActive && STATUS_ACTIONS[a.assignmentStatus].map((action) =>
+          <Button quiet key={action.to} onClick={() => setStatusChange({ assignment: a, to: action.to })}>{action.label}</Button>)}
+      </div>,
     },
   ]
 
@@ -163,17 +189,15 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
       </PendingQueryView>
     </Section>
 
-    <Section title="Seguimiento en el mapa" subtitle="Trazados de rutas. Las posiciones de vehículos llegarán cuando el backend publique el endpoint correspondiente.">
-      {routeMap.error && <LoadError what="rutas y barrios para el mapa" error={routeMap.error} onRetry={routeMap.reload} />}
-      <MapView data={routeMap.data} label="Mapa de seguimiento de Buenaventura" />
-      <p className="muted">Se consultan las rutas existentes. No se llama a <code>GET /map-data</code> mientras siga pendiente.</p>
+    <Section title="Seguimiento en el mapa" subtitle="Rutas, barrios y últimas posiciones registradas (GET /map-data). El envío de posiciones GPS desde los vehículos aún está pendiente en el backend.">
+      <OperationalMapView map={map} label="Mapa de seguimiento de Buenaventura" />
     </Section>
 
     {open && <Modal title="Nueva asignación" onClose={closeForm}>
       <form noValidate onSubmit={saveAssignment}>
         <div className="form-grid">
           <SelectField label="Conductor" required value={draft.driverId} onChange={(driverId) => setDraft((current) => ({ ...current, driverId }))}>
-            <option value="">Seleccionar</option>{drivers.map((driver) => <option key={driver.id} value={driver.id}>Conductor {shortId(driver.userAccountId)}{driver.crewId ? ` · ${crews.find((crew) => crew.id === driver.crewId)?.name ?? "Con cuadrilla"}` : " · Sin cuadrilla"}</option>)}
+            <option value="">Seleccionar</option>{drivers.map((driver: Driver) => <option key={driver.id} value={driver.id}>{driverName(driver, accounts)}{driver.crewId ? ` · ${crews.find((crew) => crew.id === driver.crewId)?.name ?? "Con cuadrilla"}` : " · Sin cuadrilla"}</option>)}
           </SelectField>
           <SelectField label="Vehículo" required value={draft.vehicleId} onChange={(vehicleId) => setDraft((current) => ({ ...current, vehicleId }))}>
             <option value="">Seleccionar</option>{activeVehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.plate}</option>)}
@@ -190,12 +214,24 @@ export default function OperationsPanel({ canManage = true }: { canManage?: bool
         {vehiclesQuery.error && <LoadError what="los vehículos" error={vehiclesQuery.error} onRetry={vehiclesQuery.reload} />}
         {schedulesQuery.error && <LoadError what="los horarios" error={schedulesQuery.error} onRetry={schedulesQuery.reload} />}
         {selectedSchedule && !microrouteScheduleId && <p className="attention">El horario no tiene una asociación activa para el día seleccionado.</p>}
+        {driverUnavailable && <p className="attention" role="alert">El conductor no tiene una ventana de disponibilidad que cubra todo el horario. Regístrala en Gestión de personal → Disponibilidad, o elige otro conductor.</p>}
+        {availabilityQuery.error && <p className="muted">No se pudo comprobar la disponibilidad del conductor; el sistema la verificará al guardar.</p>}
+        {draft.driverId && selectedSchedule && !driverUnavailable && <p className="muted">Al guardar también se verifica la disponibilidad de los integrantes de su cuadrilla y que el vehículo no esté ocupado.</p>}
         {formError && <p className="form-alert" role="alert">{formError}</p>}
         <div className="actions" style={{ marginTop: 16 }}>
-          <Button primary type="submit" disabled={saving || !microrouteScheduleId || !draft.driverId || !draft.vehicleId || !selectedSchedule}>{saving ? "Guardando…" : "Guardar asignación"}</Button>
+          <Button primary type="submit" disabled={saving || driverUnavailable || !microrouteScheduleId || !draft.driverId || !draft.vehicleId || !selectedSchedule}>{saving ? "Guardando…" : "Guardar asignación"}</Button>
           <Button onClick={closeForm}>Cancelar</Button>
         </div>
       </form>
     </Modal>}
+
+    {detail && <AssignmentDetailModal assignment={detail} driverLabel={driverLabel(detail.driverId)} onClose={() => setDetail(null)} />}
+    {statusChange && <AssignmentStatusModal
+      assignment={statusChange.assignment}
+      to={statusChange.to}
+      onClose={() => setStatusChange(null)}
+      onSaved={(message) => { setStatusChange(null); show(message); assignmentsQuery.reload() }}
+    />}
+    {toast}
   </>
 }

@@ -11,6 +11,9 @@ import type {
   CreateMicroroute,
   CreateSchedule,
   CreateAssignment,
+  UpdateAssignment,
+  WorkOrder,
+  AssignmentLog,
   CreateUser,
   CreateVehicle,
   Assignment,
@@ -138,6 +141,11 @@ export const operationsApi = {
     ),
   createAssignment: (body: CreateAssignment) =>
     post<Assignment>("/assignments", body),
+  /** Solo estado y horas reales; ADMIN y OP. Las transiciones las valida el backend. */
+  updateAssignment: (id: string, body: UpdateAssignment) =>
+    patch<Assignment>(`/assignments/${id}`, body),
+  getWorkOrder: (id: string) => apiRequest<WorkOrder>(`/assignments/${id}/work-order`),
+  getAssignmentHistory: (id: string) => apiRequest<AssignmentLog[]>(`/assignments/${id}/history`),
   myAssignments: (date: string) =>
     apiRequest<Assignment[]>(
       `/assignments/me${query({ date, limit: ASSIGNMENTS_PAGE_LIMIT })}`,
