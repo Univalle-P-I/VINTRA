@@ -16,7 +16,7 @@ import type {
   Assignment,
   Crew,
   CrewMember,
-  Driver,
+  CreateDriver, Driver,
   Macroroute,
   Microroute,
   Neighborhood,
@@ -79,6 +79,7 @@ export const peopleApi = {
   updateCrewMember: (id: string, body: UpdateCrewMember) => patch<CrewMember>(`/personal/crew-members/${id}`, body),
   deactivateCrewMember: (id: string) => apiRequest<CrewMember>(`/personal/crew-members/${id}`, { method: "DELETE" }),
   listDrivers: (isActive?: boolean) => apiRequest<Driver[]>(`/personal/drivers${query({ isActive })}`),
+  createDriver: (body: CreateDriver) => post<Driver>("/personal/drivers", body),
   updateDriver: (id: string, body: UpdateDriver) => patch<Driver>(`/personal/drivers/${id}`, body),
   deactivateDriver: (id: string) => apiRequest<Driver>(`/personal/drivers/${id}`, { method: "DELETE" }),
   getDriverAvailability: (id: string, from: string, to: string) =>
