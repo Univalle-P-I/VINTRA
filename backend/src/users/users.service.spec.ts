@@ -320,7 +320,8 @@ describe('UserService: acceso de administración y roles', () => {
     const other = updateFixture();
     await expect(other.service.updateUser('user-2', { isActive: false } as any, 'user-2', '127.0.0.1'))
       .rejects.toMatchObject({ response: { details: [{ field: 'isActive' }] } });
-    expect(sessionRepo.update).not.toHaveBeenCalled();
+    expect(other.accountRepo.save).not.toHaveBeenCalled();
+    expect(other.sessionRepo.update).not.toHaveBeenCalled();
   });
 
   it('permite editar los datos de la propia cuenta sin desactivarla', async () => {
