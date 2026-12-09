@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { IsIsoDateTimeWithZone } from '../../personal/validators/is-iso-date-time-with-zone';
+import { AssignmentStatus } from '../entities/assignment.entity';
 
 export class ListAssignmentsQueryDto {
   @IsOptional()
@@ -32,6 +33,10 @@ export class ListAssignmentsQueryDto {
   @IsOptional()
   @IsUUID()
   driverId?: string;
+
+  @IsOptional()
+  @IsEnum(AssignmentStatus)
+  assignmentStatus?: AssignmentStatus;
 
   @IsOptional()
   @IsUUID()

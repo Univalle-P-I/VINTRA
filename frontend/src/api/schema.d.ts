@@ -815,7 +815,7 @@ export interface paths {
         };
         /**
          * List and filter assignments (contracted)
-         * @description Supports operations filters by date, crew, vehicle, and microroute.
+         * @description Supports operations filters by date, crew, driver, status, vehicle, and microroute.
          *     Results use 1-based pagination with a default page size of 20 and a
          *     maximum limit of 100 items per page.
          *     The contracted response includes derived display data and conflict
@@ -3609,6 +3609,8 @@ export interface operations {
                 crewId?: string;
                 /** @description Only assignments of this driver (`driver.id`, not the user account id). */
                 driverId?: string;
+                driverId?: string;
+                assignmentStatus?: components["schemas"]["AssignmentStatus"];
                 vehicleId?: string;
                 microrouteId?: string;
                 /** @description 1-based page number; defaults to 1. */

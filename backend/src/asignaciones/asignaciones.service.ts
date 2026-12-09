@@ -127,6 +127,11 @@ export class AsignacionesService {
         driverId: query.driverId,
       });
     }
+    if (query.assignmentStatus) {
+      queryBuilder.andWhere('assignment.assignmentStatus = :assignmentStatus', {
+        assignmentStatus: query.assignmentStatus,
+      });
+    }
     if (query.vehicleId) {
       queryBuilder.andWhere('vehicle.id = :vehicleId', {
         vehicleId: query.vehicleId,

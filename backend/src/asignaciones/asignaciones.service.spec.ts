@@ -277,6 +277,24 @@ describe('AsignacionesService', () => {
     expect(harness.conflictsBuilder.getMany).toHaveBeenCalled();
   });
 
+  it('filters assignments by driver and status', async () => {
+    const harness = createHarness();
+
+    await harness.service.listar({
+      driverId: DRIVER_ID,
+      assignmentStatus: AssignmentStatus.IN_PROGRESS,
+    });
+
+    expect(harness.listingBuilder.andWhere).toHaveBeenCalledWith(
+      'driver.id = :driverId',
+      { driverId: DRIVER_ID },
+    );
+    expect(harness.listingBuilder.andWhere).toHaveBeenCalledWith(
+      'assignment.assignmentStatus = :assignmentStatus',
+      { assignmentStatus: AssignmentStatus.IN_PROGRESS },
+    );
+  });
+
   it.each(['list', 'mine'])(
     'batches conflict lookups for multiple %s assignments',
     async (source) => {
