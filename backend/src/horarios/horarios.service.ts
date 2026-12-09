@@ -40,6 +40,7 @@ interface ScheduleResponse {
   endTime: string;
   daysOfWeek: number[];
   days: { dayOfWeek: number; microrouteScheduleId: string }[];
+  dayAssociations: ScheduleDayAssociation[];
   isActive: boolean;
 }
 
@@ -349,6 +350,12 @@ export class HorariosService {
           (link) =>
             link.isActive && link.microroute.id === targetMicrorouteId,
         );
+        const dayAssociations = responseLinks
+          .map((link) => ({
+            dayOfWeek: link.dayOfWeek,
+            microrouteScheduleId: link.id,
+          }))
+          .sort((a, b) => a.dayOfWeek - b.dayOfWeek);
         updatedFallback = {
           id: schedule.id,
           name: schedule.name,
@@ -359,12 +366,8 @@ export class HorariosService {
           daysOfWeek: responseLinks
             .map((link) => link.dayOfWeek)
             .sort((a, b) => a - b),
-          days: responseLinks
-            .map((link) => ({
-              dayOfWeek: link.dayOfWeek,
-              microrouteScheduleId: link.id,
-            }))
-            .sort((a, b) => a.dayOfWeek - b.dayOfWeek),
+          days: dayAssociations,
+          dayAssociations,
           isActive: schedule.isActive,
         };
       });
