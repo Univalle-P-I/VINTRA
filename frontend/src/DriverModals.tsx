@@ -55,9 +55,11 @@ function AssignmentList({ rows }: { rows: Assignment[] }) {
 }
 
 /** `POST /personal/drivers`: convierte una cuenta con rol Conductor en conductor de una cuadrilla. */
-export function RegisterDriverModal({ candidates, crews, accountsLoading, accountsError, driversLoading, driversError, onRetry, onClose, onSaved }: {
+export function RegisterDriverModal({ candidates, crews, crewsLoading, crewsError, accountsLoading, accountsError, driversLoading, driversError, onRetry, onClose, onSaved }: {
   candidates: User[]
   crews: Crew[]
+  crewsLoading: boolean
+  crewsError: ApiError | null
   accountsLoading: boolean
   accountsError: ApiError | null
   driversLoading: boolean
@@ -73,6 +75,10 @@ export function RegisterDriverModal({ candidates, crews, accountsLoading, accoun
     }
   }, [candidates, userAccountId])
   const [crewId, setCrewId] = useState(crews[0]?.id ?? NO_CREW)
+  const [crewTouched, setCrewTouched] = useState(false)
+  useEffect(() => {
+    if (!crewTouched && !crewsLoading) setCrewId(crews[0]?.id ?? NO_CREW)
+  }, [crews, crewsLoading, crewTouched])
   const [startedAt, setStartedAt] = useState(() => localDateKey())
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
@@ -112,21 +118,24 @@ export function RegisterDriverModal({ candidates, crews, accountsLoading, accoun
         </div>
       ) : candidates.length ? (
         <form noValidate onSubmit={submit}>
-          <p className="muted">Elige una cuenta con rol Conductor. Para asignarle recorridos, debe pertenecer a una cuadrilla.</p>
+          <p className="muted">Elige una cuenta con rol Conductor. Puede registrarse sin cuadrilla; antes de asignarle recorridos, configura su disponibilidad.</p>
           <div className="form-grid">
             <SelectField label="Cuenta" required value={userAccountId} onChange={setUserAccountId}>
               {candidates.map((c) => <option key={c.id} value={c.id}>{c.firstName} {c.lastName} · {c.documentType} {c.documentId}</option>)}
             </SelectField>
-            <SelectField label="Cuadrilla" value={crewId} onChange={setCrewId}>
-              <option value={NO_CREW}>Sin cuadrilla</option>
-              {crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </SelectField>
+            {crewsLoading || crewsError ? (
+              <div className="field"><span className="field-label">Cuadrilla</span>
+                {crewsLoading ? <p role="status">Cargando cuadrillas…</p> : <p className="form-alert" role="alert">No se pudieron cargar las cuadrillas. <Button quiet onClick={onRetry}>Reintentar</Button></p>}
+              </div>
+            ) : <SelectField label="Cuadrilla" value={crewId} onChange={(value) => { setCrewTouched(true); setCrewId(value) }}>
+                <option value={NO_CREW}>Sin cuadrilla</option>
+                {crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </SelectField>}
             <Field label="Conduce desde" type="date" required value={startedAt} onChange={setStartedAt} />
           </div>
-          {!crewId && <p className="attention">Sin cuadrilla no se le podrán crear asignaciones.</p>}
           {error && <p className="form-alert" role="alert">{error}</p>}
           <div className="actions" style={{ marginTop: 16 }}>
-            <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Registrar conductor"}</Button>
+            <Button primary type="submit" disabled={saving || crewsLoading || Boolean(crewsError)}>{saving ? "Guardando…" : "Registrar conductor"}</Button>
             <Button onClick={onClose}>Cancelar</Button>
           </div>
         </form>
@@ -191,8 +200,13 @@ export function DeactivateDriverModal({ driver, name, onClose, onDone }: {
   onDone: () => void
 }) {
   const [now] = useState(() => Date.now())
-  const query = useDriverAssignments(driver, new Date(now).toISOString(), new Date(now + 60 * DAY_MS).toISOString())
-  const pending = (query.data ?? []).filter(isPending)
+  // Include the driver's full active service history: an IN_PROGRESS run can
+  // remain active after its scheduled end and must still be shown before deactivation.
+  const query = useDriverAssignments(driver, new Date(driver.startedAt).toISOString(), new Date(now + 60 * DAY_MS).toISOString())
+  const pending = (query.data ?? []).filter((a) =>
+    a.assignmentStatus === "IN_PROGRESS" ||
+    (a.assignmentStatus === "SCHEDULED" && Date.parse(a.scheduledEndAt) >= now),
+  )
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
 
@@ -219,8 +233,8 @@ export function DeactivateDriverModal({ driver, name, onClose, onDone }: {
       {pending.length > 0 && (
         <div className="attention" role="alert">
           <strong>{pending.length === 1
-            ? "Tiene 1 asignación programada o en curso en los próximos 60 días."
-            : `Tiene ${pending.length} asignaciones programadas o en curso en los próximos 60 días.`}</strong>
+            ? "Tiene 1 asignación programada en los próximos 60 días o un recorrido que sigue en curso."
+            : `Tiene ${pending.length} asignaciones programadas en los próximos 60 días o recorridos que siguen en curso.`}</strong>
           <p>Desactivarlo no las cancela: reasígnalas o cancélalas en Gestión de operación.</p>
           <AssignmentList rows={pending} />
         </div>

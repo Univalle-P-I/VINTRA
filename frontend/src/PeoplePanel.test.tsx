@@ -194,7 +194,7 @@ describe("PeoplePanel conectado a la API", () => {
       await user.click(within(dialog).getByRole("button", { name: "Registrar conductor" }))
 
       expect(api.createDriver).toHaveBeenCalledWith({ userAccountId: LUIS.id, crewId: "c-1", startedAt: expect.any(String) })
-      expect(await screen.findByText("Luis Pérez quedó registrado como conductor.")).toBeInTheDocument()
+      expect(await screen.findByText("Luis Pérez quedó registrado como conductor. Configura su disponibilidad antes de asignarle recorridos.")).toBeInTheDocument()
     })
 
     it("al crear una cuenta con rol Conductor también la registra como conductor", async () => {
@@ -216,7 +216,7 @@ describe("PeoplePanel conectado a la API", () => {
 
       expect(usersApi.createUser).toHaveBeenCalledWith(expect.objectContaining({ userRole: "DRIVER", email: "luis@vintra.test" }))
       expect(api.createDriver).toHaveBeenCalledWith({ userAccountId: LUIS.id, crewId: "c-1" })
-      expect(await screen.findByText("Cuenta de Luis Pérez creada y registrada como conductor.")).toBeInTheDocument()
+      expect(await screen.findByText("Cuenta de Luis Pérez creada y registrada como conductor. Configura su disponibilidad antes de asignarle recorridos.")).toBeInTheDocument()
     })
 
     it("avisa de las asignaciones pendientes antes de desactivar a un conductor", async () => {

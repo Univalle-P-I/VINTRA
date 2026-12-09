@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from "react"
+import { FormEvent, useEffect, useMemo, useState } from "react"
 import { Badge, Button, DataTable, EmptyState, Field, Modal, PageHeading, Section, SelectField, Figure } from "./ui"
 import type { Column } from "./ui"
 import { peopleApi, usersApi } from "./api/resources"
@@ -81,6 +81,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
   const [detailTarget, setDetailTarget] = useState<Driver | null>(null)
   const [deactivateTarget, setDeactivateTarget] = useState<Driver | null>(null)
   const [userCrewId, setUserCrewId] = useState(NO_CREW)
+  const [userCrewTouched, setUserCrewTouched] = useState(false)
   const [crewTarget, setCrewTarget] = useState<Crew | null>(null)
   const [memberTarget, setMemberTarget] = useState<CrewMember | null>(null)
   const [availabilityTarget, setAvailabilityTarget] = useState<{ kind: "driver" | "member"; id: string; label: string } | null>(null)
@@ -90,7 +91,10 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
   const [saving, setSaving] = useState(false)
   const { show, toast } = useToast()
 
-  const activeCrews = crews.filter((c) => c.isActive)
+  const activeCrews = useMemo(() => crews.filter((c) => c.isActive), [crews])
+  useEffect(() => {
+    if (!userCrewTouched && !crewsQuery.loading) setUserCrewId(activeCrews[0]?.id ?? NO_CREW)
+  }, [activeCrews, crewsQuery.loading, userCrewTouched])
   const crewLabel = (id: string | null) => (id ? crews.find((c) => c.id === id)?.name ?? "Cuadrilla no encontrada" : "Sin cuadrilla")
 
   const filteredMembers = useMemo(() => members.filter((m) => {
@@ -99,7 +103,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
       (crewFilter === "Todas" || (crewFilter === "Sin cuadrilla" ? m.crewId === null : m.crewId === crewFilter))
   }), [members, search, crewFilter])
 
-  function close() { setModal(null); setCrewName(""); setMemberDraft({ fullName: "", crewId: NO_CREW }); setUserDraft(BLANK_USER); setUserCrewId(NO_CREW); setUserErrors({}); setErrors({}) }
+  function close() { setModal(null); setCrewName(""); setMemberDraft({ fullName: "", crewId: NO_CREW }); setUserDraft(BLANK_USER); setUserCrewId(NO_CREW); setUserCrewTouched(false); setUserErrors({}); setErrors({}) }
 
   /** Recarga todo lo que cambia al crear, registrar, activar o desactivar un conductor. */
   function reloadDrivers() {
@@ -159,7 +163,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
       if (draft.userRole === "DRIVER") {
         try {
           await peopleApi.createDriver({ userAccountId: created.id, crewId: userCrewId || null })
-          show(`Cuenta de ${fullName} creada y registrada como conductor.`)
+          show(`Cuenta de ${fullName} creada y registrada como conductor. Configura su disponibilidad antes de asignarle recorridos.`)
         } catch (error) {
           show(`La cuenta de ${fullName} se creó, pero no se pudo registrar como conductor (${error instanceof Error ? error.message : "error"}). Usa Registrar conductor.`)
         }
@@ -244,7 +248,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
 
     <div className="filters"><SelectField label="Estado del personal" value={staffActive ? "active" : "inactive"} onChange={(value) => setStaffActive(value === "active")}><option value="active">Activos</option><option value="inactive">Inactivos</option></SelectField></div>
 
-    <Section title="Cuadrillas" subtitle="En una asignación la cuadrilla se deduce del conductor; por eso cada conductor debe pertenecer a una.">
+    <Section title="Cuadrillas" subtitle="En una asignación, la cuadrilla se toma del conductor. También puedes asignar conductores que no pertenezcan a una cuadrilla.">
       <QueryView query={crewsQuery} what="las cuadrillas">
         {() => <DataTable caption="Cuadrillas" columns={crewColumns} rows={visibleCrews} empty={
           <EmptyState title="Todavía no hay cuadrillas" action={canManage ? <Button primary onClick={() => setModal("crew")}>Crear la primera cuadrilla</Button> : undefined}>
@@ -269,7 +273,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
       </QueryView>
     </Section>
 
-    <Section title="Conductores" subtitle="Cada conductor es una cuenta de VINTRA con rol Conductor, registrada en una cuadrilla.">
+    <Section title="Conductores" subtitle="Cada conductor es una cuenta de VINTRA con rol Conductor. Puede pertenecer a una cuadrilla o quedar sin cuadrilla.">
       {!canManage && <p className="muted">Los nombres de las cuentas solo los ve el administrador; aquí cada conductor se identifica por el final de su id.</p>}
       <QueryView query={driversQuery} what="los conductores">
         {() => <DataTable caption="Conductores" columns={driverColumns} rows={drivers} empty={
@@ -303,16 +307,18 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
               <SelectField label="Rol" required value={userDraft.userRole} onChange={(v) => setUserDraft((d) => ({ ...d, userRole: v as UserRole }))}>
                 <option value="ADMIN">Administrador</option><option value="OP">Jefe de operaciones</option><option value="DRIVER">Conductor</option>
               </SelectField>
-              {userDraft.userRole === "DRIVER" && (
-                <SelectField label="Cuadrilla del conductor" value={userCrewId} onChange={setUserCrewId}>
-                  <option value={NO_CREW}>Sin cuadrilla</option>
-                  {activeCrews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </SelectField>
-              )}
+              {userDraft.userRole === "DRIVER" && (crewsQuery.loading || crewsQuery.error ? (
+                <div className="field"><span className="field-label">Cuadrilla del conductor</span>
+                  {crewsQuery.loading ? <p role="status">Cargando cuadrillas…</p> : <p className="form-alert" role="alert">No se pudieron cargar las cuadrillas. <Button quiet onClick={crewsQuery.reload}>Reintentar</Button></p>}
+                </div>
+              ) : <SelectField label="Cuadrilla del conductor" value={userCrewId} onChange={(value) => { setUserCrewTouched(true); setUserCrewId(value) }}>
+                <option value={NO_CREW}>Sin cuadrilla</option>
+                {activeCrews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </SelectField>)}
             </div>
-            {userDraft.userRole === "DRIVER" && <p className="muted">La cuenta también quedará registrada como conductor, lista para recibir asignaciones.</p>}
+            {userDraft.userRole === "DRIVER" && <p className="muted">La cuenta también quedará registrada como conductor. Configura su disponibilidad antes de asignarle recorridos.</p>}
             {userErrors.form && <p className="form-alert" role="alert">{userErrors.form}</p>}
-            <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Crear cuenta"}</Button><Button onClick={close}>Cancelar</Button></div>
+            <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit" disabled={saving || (userDraft.userRole === "DRIVER" && (crewsQuery.loading || Boolean(crewsQuery.error)))}>{saving ? "Guardando…" : "Crear cuenta"}</Button><Button onClick={close}>Cancelar</Button></div>
           </form>
         </Modal>
       )}
@@ -352,13 +358,15 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
       <RegisterDriverModal
         candidates={registrableDriverAccounts}
         crews={activeCrews}
+        crewsLoading={crewsQuery.loading}
+        crewsError={crewsQuery.error}
         accountsLoading={driverAccountsQuery.loading}
         accountsError={driverAccountsQuery.error}
         driversLoading={allDriverRowsQuery.loading}
         driversError={allDriverRowsQuery.error}
-        onRetry={() => { driverAccountsQuery.reload(); allDriverRowsQuery.reload() }}
+        onRetry={() => { driverAccountsQuery.reload(); allDriverRowsQuery.reload(); crewsQuery.reload() }}
         onClose={close}
-        onSaved={(name) => { close(); show(`${name} quedó registrado como conductor.`); reloadDrivers() }}
+        onSaved={(name) => { close(); show(`${name} quedó registrado como conductor. Configura su disponibilidad antes de asignarle recorridos.`); reloadDrivers() }}
       />
     )}
     {detailTarget && (
