@@ -97,6 +97,11 @@
   padding: 0 var(--space-2);
 }
 
+.sidebar-user { color: #fff; display: block; font-weight: 600; }
+.plain-list.password-rules { margin-top: var(--space-3); }
+.password-rules li { color: var(--ink-3); }
+.password-rules li[data-ok="true"] { color: var(--brand-strong); }
+
 .nav-list { display: grid; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
 
 .nav-item {

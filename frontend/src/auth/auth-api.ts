@@ -63,6 +63,15 @@ export async function fetchCurrentUser(): Promise<AuthUser | null> {
   return currentUserRequest
 }
 
+/**
+ * `PATCH /auth/password`. El backend exige la contraseña actual, revoca las
+ * demás sesiones de la cuenta y mantiene la actual. Una contraseña actual
+ * incorrecta responde 401.
+ */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await apiRequest<void>("/auth/password", { method: "PATCH", body: { currentPassword, newPassword } })
+}
+
 /** Revoca la sesión en el servidor y siempre limpia los tokens locales. */
 export async function logout(): Promise<void> {
   try {

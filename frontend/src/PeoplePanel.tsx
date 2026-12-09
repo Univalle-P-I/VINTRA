@@ -7,8 +7,10 @@ import { ApiError } from "./api/client"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
 import { PendingQueryView, QueryView } from "./QueryFeedback"
 import { useToast } from "./useToast"
+import { DeactivateDriverModal, DriverDetailModal, RegisterDriverModal } from "./DriverModals"
+import { driverName, registrableAccounts } from "./drivers"
 
-type ModalKind = "crew" | "member" | "user" | null
+type ModalKind = "crew" | "member" | "user" | "driver" | null
 const NO_CREW = ""
 const FIELD_MESSAGES: Record<string, string> = {
   name: "Escribe un nombre de 1 a 100 caracteres.",
@@ -34,7 +36,7 @@ const bogotaDayStart = (date: string) => new Date(`${date}T00:00:00-05:00`).toIS
 const bogotaDayEnd = (date: string) => new Date(`${date}T23:59:59-05:00`).toISOString()
 const ROLE_LABEL: Record<UserRole, string> = { ADMIN: "Administrador", OP: "Jefe de operaciones", DRIVER: "Conductor" }
 const BLANK_USER: CreateUser = { documentType: "CC", documentId: "", firstName: "", lastName: "", email: "", phone: "", userRole: "OP", userStatus: "ACTIVE", isActive: true }
-/** El contrato solo entrega el id de la cuenta; el nombre llegará con `GET /users`. */
+/** Final del id de la cuenta: identifica al conductor cuando no se puede leer su cuenta (`GET /users` es solo para ADMIN). */
 const shortId = (id: string) => id.slice(-8)
 
 export default function PeoplePanel({ canManage = true, canManageAvailability = canManage }: { canManage?: boolean; canManageAvailability?: boolean }) {
@@ -48,6 +50,23 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
   const usersQuery = useApiQuery(() => canManage && usersApi?.listUsers
     ? usersApi.listUsers({ q: userSearch.trim() || undefined, userRole: userRole || undefined })
     : Promise.reject(new ApiError(404, "NOT_FOUND")), userQueryKey)
+  // Nombres de los conductores: consulta propia, sin los filtros del buscador de cuentas.
+  const driverAccountsQuery = useApiQuery(
+    () => canManage ? usersApi.listUsers({ userRole: "DRIVER" }) : Promise.resolve([] as User[]),
+    `driver-accounts|${canManage}`,
+  )
+  // Todas las filas de conductor (activas e inactivas), para no registrar dos veces una cuenta.
+  const allDriverRowsQuery = useApiQuery(
+    () => canManage
+      ? Promise.all([peopleApi.listDrivers(true), peopleApi.listDrivers(false)]).then(([active, inactive]) => [...active, ...inactive])
+      : Promise.resolve([] as Driver[]),
+    `driver-rows|${canManage}`,
+  )
+  const driverAccounts = useMemo(() => new Map((driverAccountsQuery.data ?? []).map((account) => [account.id, account])), [driverAccountsQuery.data])
+  const registrableDriverAccounts = useMemo(
+    () => registrableAccounts(driverAccountsQuery.data ?? [], allDriverRowsQuery.data ?? []),
+    [driverAccountsQuery.data, allDriverRowsQuery.data],
+  )
   const crews = useMemo(() => crewsQuery.data ?? [], [crewsQuery.data])
   const visibleCrews = useMemo(() => crews.filter((crew) => crew.isActive === staffActive), [crews, staffActive])
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data])
@@ -60,6 +79,10 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
   const [memberDraft, setMemberDraft] = useState({ fullName: "", crewId: NO_CREW })
   const [memberCrewTouched, setMemberCrewTouched] = useState(false)
   const [driverTarget, setDriverTarget] = useState<Driver | null>(null)
+  const [detailTarget, setDetailTarget] = useState<Driver | null>(null)
+  const [deactivateTarget, setDeactivateTarget] = useState<Driver | null>(null)
+  const [userCrewId, setUserCrewId] = useState(NO_CREW)
+  const [userCrewTouched, setUserCrewTouched] = useState(false)
   const [crewTarget, setCrewTarget] = useState<Crew | null>(null)
   const [memberTarget, setMemberTarget] = useState<CrewMember | null>(null)
   const [availabilityTarget, setAvailabilityTarget] = useState<{ kind: "driver" | "member"; id: string; label: string } | null>(null)
@@ -70,6 +93,9 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
   const { show, toast } = useToast()
 
   const activeCrews = useMemo(() => crews.filter((c) => c.isActive), [crews])
+  useEffect(() => {
+    if (!userCrewTouched && !crewsQuery.loading) setUserCrewId(activeCrews[0]?.id ?? NO_CREW)
+  }, [activeCrews, crewsQuery.loading, userCrewTouched])
   const crewLabel = (id: string | null) => (id ? crews.find((c) => c.id === id)?.name ?? "Cuadrilla no encontrada" : "Sin cuadrilla")
 
   useEffect(() => {
@@ -84,6 +110,15 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
   }), [members, search, crewFilter])
 
   function close() { setModal(null); setCrewName(""); setMemberDraft({ fullName: "", crewId: NO_CREW }); setMemberCrewTouched(false); setUserDraft(BLANK_USER); setUserErrors({}); setErrors({}) }
+  function close() { setModal(null); setCrewName(""); setMemberDraft({ fullName: "", crewId: NO_CREW }); setUserDraft(BLANK_USER); setUserCrewId(NO_CREW); setUserCrewTouched(false); setUserErrors({}); setErrors({}) }
+
+  /** Recarga todo lo que cambia al crear, registrar, activar o desactivar un conductor. */
+  function reloadDrivers() {
+    driversQuery.reload()
+    allDriverRowsQuery.reload()
+    driverAccountsQuery.reload()
+  }
+  const nameOf = (driver: Driver) => driverName(driver, driverAccounts)
 
   /** Ejecuta la creación y traduce los errores del backend a los campos del formulario. */
   async function submit(work: () => Promise<unknown>, done: () => void) {
@@ -129,12 +164,25 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
     setUserErrors(next)
     if (Object.keys(next).length) return
     setSaving(true)
-    void usersApi.createUser(draft).then(() => {
+    const fullName = `${draft.firstName} ${draft.lastName}`
+    void usersApi.createUser(draft).then(async (created) => {
+      // Una cuenta con rol Conductor solo se puede asignar si además es conductor (`POST /personal/drivers`).
+      if (draft.userRole === "DRIVER") {
+        try {
+          await peopleApi.createDriver({ userAccountId: created.id, crewId: userCrewId || null })
+          show(`Cuenta de ${fullName} creada y registrada como conductor. Configura su disponibilidad antes de asignarle recorridos.`)
+        } catch (error) {
+          show(`La cuenta de ${fullName} se creó, pero no se pudo registrar como conductor (${error instanceof Error ? error.message : "error"}). Usa Registrar conductor.`)
+        }
+      } else {
+        show(`Cuenta de ${fullName} creada.`)
+      }
       close()
       show(draft.userRole === "DRIVER"
         ? `Cuenta de ${draft.firstName} ${draft.lastName} creada. Para asignarle recorridos, registra su perfil de conductor y su disponibilidad.`
         : `Cuenta de ${draft.firstName} ${draft.lastName} creada.`)
       usersQuery.reload()
+      reloadDrivers()
     }).catch((error: unknown) => {
       const servicePending = error instanceof ApiError && error.status === 404
       setUserErrors({
@@ -159,13 +207,13 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
   ]
   const driverColumns: Column<Driver>[] = [
     { header: "Conductor", render: (d) => {
-      const account = usersQuery.data?.find((user) => user.id === d.userAccountId)
+      const account = driverAccounts.get(d.userAccountId)
       return account ? <><strong>{account.firstName} {account.lastName}</strong> <code title={d.userAccountId}>{shortId(d.userAccountId)}</code></> : <code title={d.userAccountId}>{shortId(d.userAccountId)}</code>
     } },
     { header: "Cuadrilla", render: (d) => crewLabel(d.crewId) },
     { header: "Desde", render: (d) => fmtDate(d.startedAt) },
     { header: "Estado", render: (d) => <Badge tone={d.isActive ? "ok" : "neutral"}>{d.isActive ? "Activo" : "Inactivo"}</Badge> },
-    ...((canManage || canManageAvailability) ? [{ header: "Acciones", render: (d: Driver) => <div className="actions">{canManage && <><Button quiet onClick={() => setDriverTarget(d)}>Cambiar cuadrilla</Button><Button quiet onClick={() => void toggleDriver(d)}>{d.isActive ? "Desactivar" : "Activar"}</Button></>}{canManageAvailability && <Button quiet onClick={() => setAvailabilityTarget({ kind: "driver", id: d.id, label: `Conductor ${shortId(d.userAccountId)}` })}>Disponibilidad</Button>}</div> }] : []),
+    { header: "Acciones", render: (d: Driver) => <div className="actions"><Button quiet onClick={() => setDetailTarget(d)}>Ver</Button>{canManage && <><Button quiet onClick={() => setDriverTarget(d)}>Editar</Button><Button quiet onClick={() => void toggleDriver(d)}>{d.isActive ? "Desactivar" : "Activar"}</Button></>}{canManageAvailability && <Button quiet onClick={() => setAvailabilityTarget({ kind: "driver", id: d.id, label: nameOf(d) })}>Disponibilidad</Button>}</div> },
   ]
   const userColumns: Column<User>[] = [
     { header: "Nombre", render: (u) => <strong>{u.firstName} {u.lastName}</strong> },
@@ -220,6 +268,10 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
       show("Conductor desactivado.")
       driversQuery.reload()
     } catch (error) { show(error instanceof Error ? error.message : "No se pudo desactivar el conductor.") }
+    // Desactivar pide confirmación y avisa de sus asignaciones pendientes.
+    if (driver.isActive) return setDeactivateTarget(driver)
+    try { await peopleApi.updateDriver(driver.id, { isActive: true }); show(`${nameOf(driver)} fue activado.`); reloadDrivers() }
+    catch (error) { show(error instanceof Error ? error.message : "No se pudo activar el conductor.") }
   }
 
   return <>
@@ -229,6 +281,8 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
       action={canManage ? <div className="actions">
         <Button icon="plus" primary onClick={() => setModal("crew")}>Crear cuadrilla</Button>
         <Button onClick={() => { setMemberCrewTouched(false); setMemberDraft({ fullName: "", crewId: activeCrews[0]?.id ?? NO_CREW }); setModal("member") }}>Registrar integrante</Button>
+        <Button onClick={() => { setMemberDraft({ fullName: "", crewId: activeCrews[0]?.id ?? NO_CREW }); setModal("member") }}>Registrar integrante</Button>
+        <Button onClick={() => setModal("driver")}>Registrar conductor</Button>
       </div> : undefined}
     />
     {staffActive && crewsQuery.data && membersQuery.data && driversQuery.data && <div className="figures">
@@ -238,8 +292,8 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
     </div>}
 
     <div className="filters"><SelectField label="Estado del personal" value={staffActive ? "active" : "inactive"} onChange={(value) => setStaffActive(value === "active")}><option value="active">Activos</option><option value="inactive">Inactivos</option></SelectField></div>
-
     <Section title="Cuadrillas" subtitle="La cuadrilla se toma del conductor cuando tiene una; también puedes asignar recorridos sin cuadrilla.">
+    <Section title="Cuadrillas" subtitle="En una asignación, la cuadrilla se toma del conductor. También puedes asignar conductores que no pertenezcan a una cuadrilla.">
       <QueryView query={crewsQuery} what="las cuadrillas">
         {() => <DataTable caption="Cuadrillas" columns={crewColumns} rows={visibleCrews} empty={
           <EmptyState title="Todavía no hay cuadrillas" action={canManage ? <Button primary onClick={() => setModal("crew")}>Crear la primera cuadrilla</Button> : undefined}>
@@ -264,10 +318,13 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
       </QueryView>
     </Section>
 
-    <Section title="Conductores" subtitle="Cada conductor es una cuenta de VINTRA con perfil de conductor.">
+    <Section title="Conductores" subtitle="Cada conductor es una cuenta de VINTRA con rol Conductor. Puede pertenecer a una cuadrilla o quedar sin cuadrilla.">
+      {!canManage && <p className="muted">Los nombres de las cuentas solo los ve el administrador; aquí cada conductor se identifica por el final de su id.</p>}
       <QueryView query={driversQuery} what="los conductores">
         {() => <DataTable caption="Conductores" columns={driverColumns} rows={drivers} empty={
-          <EmptyState title="Todavía no hay conductores"><p>Un conductor se registra a partir de una cuenta de usuario existente.</p></EmptyState>} />}
+          <EmptyState title={staffActive ? "Todavía no hay conductores" : "No hay conductores inactivos"} action={canManage && staffActive ? <Button primary onClick={() => setModal("driver")}>Registrar conductor</Button> : undefined}>
+            <p>Un conductor se registra a partir de una cuenta con rol Conductor.</p>
+          </EmptyState>} />}
       </QueryView>
     </Section>
 
@@ -295,9 +352,18 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
               <SelectField label="Rol" required value={userDraft.userRole} onChange={(v) => setUserDraft((d) => ({ ...d, userRole: v as UserRole }))}>
                 <option value="ADMIN">Administrador</option><option value="OP">Jefe de operaciones</option><option value="DRIVER">Conductor</option>
               </SelectField>
+              {userDraft.userRole === "DRIVER" && (crewsQuery.loading || crewsQuery.error ? (
+                <div className="field"><span className="field-label">Cuadrilla del conductor</span>
+                  {crewsQuery.loading ? <p role="status">Cargando cuadrillas…</p> : <p className="form-alert" role="alert">No se pudieron cargar las cuadrillas. <Button quiet onClick={crewsQuery.reload}>Reintentar</Button></p>}
+                </div>
+              ) : <SelectField label="Cuadrilla del conductor" value={userCrewId} onChange={(value) => { setUserCrewTouched(true); setUserCrewId(value) }}>
+                <option value={NO_CREW}>Sin cuadrilla</option>
+                {activeCrews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </SelectField>)}
             </div>
+            {userDraft.userRole === "DRIVER" && <p className="muted">La cuenta también quedará registrada como conductor. Configura su disponibilidad antes de asignarle recorridos.</p>}
             {userErrors.form && <p className="form-alert" role="alert">{userErrors.form}</p>}
-            <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Crear cuenta"}</Button><Button onClick={close}>Cancelar</Button></div>
+            <div className="actions" style={{ marginTop: 16 }}><Button primary type="submit" disabled={saving || (userDraft.userRole === "DRIVER" && (crewsQuery.loading || Boolean(crewsQuery.error)))}>{saving ? "Guardando…" : "Crear cuenta"}</Button><Button onClick={close}>Cancelar</Button></div>
           </form>
         </Modal>
       )}
@@ -333,8 +399,40 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
         </form>
       </Modal>
     )}
+    {modal === "driver" && (
+      <RegisterDriverModal
+        candidates={registrableDriverAccounts}
+        crews={activeCrews}
+        crewsLoading={crewsQuery.loading}
+        crewsError={crewsQuery.error}
+        accountsLoading={driverAccountsQuery.loading}
+        accountsError={driverAccountsQuery.error}
+        driversLoading={allDriverRowsQuery.loading}
+        driversError={allDriverRowsQuery.error}
+        onRetry={() => { driverAccountsQuery.reload(); allDriverRowsQuery.reload(); crewsQuery.reload() }}
+        onClose={close}
+        onSaved={(name) => { close(); show(`${name} quedó registrado como conductor. Configura su disponibilidad antes de asignarle recorridos.`); reloadDrivers() }}
+      />
+    )}
+    {detailTarget && (
+      <DriverDetailModal
+        driver={detailTarget}
+        account={driverAccounts.get(detailTarget.userAccountId)}
+        crewName={crewLabel(detailTarget.crewId)}
+        onClose={() => setDetailTarget(null)}
+      />
+    )}
+    {deactivateTarget && (
+      <DeactivateDriverModal
+        driver={deactivateTarget}
+        name={nameOf(deactivateTarget)}
+        onClose={() => setDeactivateTarget(null)}
+        onDone={() => { show(`${nameOf(deactivateTarget)} fue desactivado.`); setDeactivateTarget(null); reloadDrivers() }}
+      />
+    )}
     {driverTarget && (
       <DriverCrewModal
+        name={nameOf(driverTarget)}
         driver={driverTarget}
         crews={activeCrews}
         onClose={() => setDriverTarget(null)}
@@ -349,7 +447,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
 }
 
 /** `PATCH /personal/drivers/{id}` con `crewId`: une o separa al conductor de una cuadrilla. */
-function DriverCrewModal({ driver, crews, onClose, onSaved }: { driver: Driver; crews: Crew[]; onClose: () => void; onSaved: () => void }) {
+function DriverCrewModal({ name, driver, crews, onClose, onSaved }: { name: string; driver: Driver; crews: Crew[]; onClose: () => void; onSaved: () => void }) {
   const [crewId, setCrewId] = useState(driver.crewId ?? NO_CREW)
   const initialStartedAt = bogotaDateInput(driver.startedAt)
   const initialEndedAt = bogotaDateInput(driver.endedAt)
@@ -378,7 +476,7 @@ function DriverCrewModal({ driver, crews, onClose, onSaved }: { driver: Driver; 
   }
 
   return (
-    <Modal title={`Editar conductor ${shortId(driver.userAccountId)}`} onClose={onClose}>
+    <Modal title={`Editar conductor: ${name}`} onClose={onClose}>
       <form noValidate onSubmit={submit}>
         <Field label="Fecha de inicio" type="date" value={startedAt} onChange={setStartedAt} required />
         <Field label="Fecha de fin (opcional)" type="date" value={endedAt} onChange={setEndedAt} />

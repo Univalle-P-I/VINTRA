@@ -2,10 +2,11 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import PeoplePanel from "./PeoplePanel"
-import { peopleApi, usersApi } from "./api/resources"
+import { operationsApi, peopleApi, usersApi } from "./api/resources"
 import { ApiError } from "./api/client"
 
 vi.mock("./api/resources", () => ({
+  ASSIGNMENTS_PAGE_LIMIT: 100,
   peopleApi: {
     listCrews: vi.fn(),
     createCrew: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock("./api/resources", () => ({
     updateCrewMember: vi.fn(),
     deactivateCrewMember: vi.fn(),
     listDrivers: vi.fn(),
+    createDriver: vi.fn(),
     updateDriver: vi.fn(),
     deactivateDriver: vi.fn(),
     updateCrew: vi.fn(),
@@ -23,6 +25,7 @@ vi.mock("./api/resources", () => ({
     replaceMemberAvailability: vi.fn(),
   },
   usersApi: { listUsers: vi.fn(), createUser: vi.fn() },
+  operationsApi: { listAssignments: vi.fn() },
 }))
 
 const api = vi.mocked(peopleApi)
@@ -38,6 +41,7 @@ describe("PeoplePanel conectado a la API", () => {
     api.listCrewMembers.mockResolvedValue([MEMBER])
     api.listDrivers.mockResolvedValue([DRIVER])
     vi.mocked(usersApi.listUsers).mockRejectedValue(new ApiError(404, "NOT_FOUND"))
+    vi.mocked(operationsApi.listAssignments).mockResolvedValue([])
   })
 
   it("muestra cuadrillas, integrantes y conductores del backend", async () => {
@@ -90,7 +94,8 @@ describe("PeoplePanel conectado a la API", () => {
     const user = userEvent.setup()
     render(<PeoplePanel />)
 
-    await user.click(await screen.findByRole("button", { name: "Cambiar cuadrilla" }))
+    const row = (await screen.findByText("00000003")).closest("tr") as HTMLElement
+    await user.click(within(row).getByRole("button", { name: "Editar" }))
     const dialog = screen.getByRole("dialog")
     await user.selectOptions(within(dialog).getByLabelText("Cuadrilla"), "")
     await user.click(within(dialog).getByRole("button", { name: "Guardar cambios" }))
@@ -149,7 +154,106 @@ describe("PeoplePanel conectado a la API", () => {
     unmount()
     render(<PeoplePanel canManage={false} />)
     expect(screen.queryByRole("button", { name: "Crear cuadrilla" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Cambiar cuadrilla" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Registrar conductor" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Desactivar" })).not.toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Ver" })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Cuentas de usuario" })).not.toBeInTheDocument()
+  })
+
+  describe("conductores", () => {
+    const account = (id: string, firstName: string) => ({
+      id, documentType: "CC" as const, documentId: `10${id.slice(-2)}`, firstName, lastName: "Pérez",
+      email: `${firstName.toLowerCase()}@vintra.test`, phone: null, userStatus: "ACTIVE" as const, isActive: true, userRole: "DRIVER" as const,
+    })
+    const ROSA = account(DRIVER.userAccountId, "Rosa")
+    const LUIS = account("00000009-aaaa-4000-8000-000000000009", "Luis")
+
+    it("muestra el nombre de cada conductor aunque se filtre el buscador de cuentas", async () => {
+      vi.mocked(usersApi.listUsers).mockImplementation(async (params = {}) =>
+        params.userRole === "DRIVER" && !params.q ? [ROSA] : [])
+      const user = userEvent.setup()
+      render(<PeoplePanel />)
+
+      expect(await screen.findByText("Rosa Pérez")).toBeInTheDocument()
+      await user.type(screen.getByLabelText("Buscar cuenta"), "zzz")
+      expect(await screen.findByText("No hay cuentas que coincidan")).toBeInTheDocument()
+      expect(screen.getByText("Rosa Pérez")).toBeInTheDocument()
+    })
+
+    it("registra como conductor solo una cuenta que aún no lo es", async () => {
+      vi.mocked(usersApi.listUsers).mockResolvedValue([ROSA, LUIS])
+      api.createDriver.mockResolvedValue({ ...DRIVER, id: "d-2", userAccountId: LUIS.id })
+      const user = userEvent.setup()
+      render(<PeoplePanel />)
+      await within(await screen.findByRole("table", { name: "Conductores" })).findByText("Rosa Pérez")
+
+      await user.click(screen.getByRole("button", { name: "Registrar conductor" }))
+      const dialog = screen.getByRole("dialog")
+      const options = within(within(dialog).getByLabelText("Cuenta")).getAllByRole("option")
+      expect(options.map((o) => o.textContent)).toEqual([expect.stringContaining("Luis Pérez")])
+      await user.click(within(dialog).getByRole("button", { name: "Registrar conductor" }))
+
+      expect(api.createDriver).toHaveBeenCalledWith({ userAccountId: LUIS.id, crewId: "c-1", startedAt: expect.any(String) })
+      expect(await screen.findByText("Luis Pérez quedó registrado como conductor. Configura su disponibilidad antes de asignarle recorridos.")).toBeInTheDocument()
+    })
+
+    it("al crear una cuenta con rol Conductor también la registra como conductor", async () => {
+      vi.mocked(usersApi.listUsers).mockResolvedValue([])
+      vi.mocked(usersApi.createUser).mockResolvedValue(LUIS)
+      api.createDriver.mockResolvedValue({ ...DRIVER, id: "d-2", userAccountId: LUIS.id })
+      const user = userEvent.setup()
+      render(<PeoplePanel />)
+
+      await user.click(await screen.findByRole("button", { name: "Crear cuenta" }))
+      const dialog = screen.getByRole("dialog")
+      await user.type(within(dialog).getByLabelText("Número de documento"), "1009")
+      await user.type(within(dialog).getByLabelText("Nombres"), "Luis")
+      await user.type(within(dialog).getByLabelText("Apellidos"), "Pérez")
+      await user.type(within(dialog).getByLabelText("Correo electrónico"), "luis@vintra.test")
+      await user.selectOptions(within(dialog).getByLabelText("Rol"), "DRIVER")
+      await user.selectOptions(within(dialog).getByLabelText("Cuadrilla del conductor"), "c-1")
+      await user.click(within(dialog).getByRole("button", { name: "Crear cuenta" }))
+
+      expect(usersApi.createUser).toHaveBeenCalledWith(expect.objectContaining({ userRole: "DRIVER", email: "luis@vintra.test" }))
+      expect(api.createDriver).toHaveBeenCalledWith({ userAccountId: LUIS.id, crewId: "c-1" })
+      expect(await screen.findByText("Cuenta de Luis Pérez creada y registrada como conductor. Configura su disponibilidad antes de asignarle recorridos.")).toBeInTheDocument()
+    })
+
+    it("avisa de las asignaciones pendientes antes de desactivar a un conductor", async () => {
+      vi.mocked(usersApi.listUsers).mockResolvedValue([ROSA])
+      vi.mocked(operationsApi.listAssignments).mockResolvedValue([{
+        id: "a-1", driverId: "d-1", microrouteScheduleId: "ms-1", vehicleId: "v-1", assignmentStatus: "SCHEDULED",
+        scheduledStartAt: "2099-01-05T11:00:00Z", scheduledEndAt: "2099-01-05T15:00:00Z", startedAt: null, endedAt: null,
+        isActive: true, crew: null, microroute: { id: "mr-1", name: "Microrruta Cascajal" }, vehicle: { id: "v-1", plate: "ABC123" }, conflicts: [],
+      } as never])
+      api.deactivateDriver.mockResolvedValue({ ...DRIVER, isActive: false })
+      const user = userEvent.setup()
+      render(<PeoplePanel />)
+
+      const row = (await within(await screen.findByRole("table", { name: "Conductores" })).findByText("Rosa Pérez")).closest("tr") as HTMLElement
+      await user.click(within(row).getByRole("button", { name: "Desactivar" }))
+      const dialog = screen.getByRole("dialog", { name: "Desactivar a Rosa Pérez" })
+      expect(await within(dialog).findByText(/Tiene 1 asignación programada/)).toBeInTheDocument()
+      expect(within(dialog).getByText(/Microrruta Cascajal/)).toBeInTheDocument()
+      expect(api.deactivateDriver).not.toHaveBeenCalled()
+
+      await user.click(within(dialog).getByRole("button", { name: "Desactivar conductor" }))
+      expect(api.deactivateDriver).toHaveBeenCalledWith("d-1")
+      expect(await screen.findByText("Rosa Pérez fue desactivado.")).toBeInTheDocument()
+    })
+
+    it("muestra el detalle del conductor con su cuenta y sus asignaciones", async () => {
+      vi.mocked(usersApi.listUsers).mockResolvedValue([ROSA])
+      const user = userEvent.setup()
+      render(<PeoplePanel />)
+
+      const row = (await within(await screen.findByRole("table", { name: "Conductores" })).findByText("Rosa Pérez")).closest("tr") as HTMLElement
+      await user.click(within(row).getByRole("button", { name: "Ver" }))
+      const dialog = screen.getByRole("dialog", { name: "Rosa Pérez" })
+      expect(within(dialog).getByText("rosa@vintra.test")).toBeInTheDocument()
+      expect(within(dialog).getByText("Cuadrilla del Cascajal")).toBeInTheDocument()
+      expect(await within(dialog).findByText("No tiene asignaciones programadas en los próximos 30 días.")).toBeInTheDocument()
+      expect(operationsApi.listAssignments).toHaveBeenCalledWith(expect.objectContaining({ crewId: "c-1", limit: 100 }))
+    })
   })
 })

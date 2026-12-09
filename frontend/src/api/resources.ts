@@ -11,6 +11,9 @@ import type {
   CreateMicroroute,
   CreateSchedule,
   CreateAssignment,
+  UpdateAssignment,
+  WorkOrder,
+  AssignmentLog,
   CreateUser,
   CreateVehicle,
   CreateVehicleType,
@@ -18,7 +21,7 @@ import type {
   AssignmentStatus,
   Crew,
   CrewMember,
-  Driver,
+  CreateDriver, Driver,
   Macroroute,
   Microroute,
   Neighborhood,
@@ -88,6 +91,7 @@ export const peopleApi = {
   updateCrewMember: (id: string, body: UpdateCrewMember) => patch<CrewMember>(`/personal/crew-members/${id}`, body),
   deactivateCrewMember: (id: string) => apiRequest<CrewMember>(`/personal/crew-members/${id}`, { method: "DELETE" }),
   listDrivers: (isActive?: boolean) => apiRequest<Driver[]>(`/personal/drivers${query({ isActive })}`),
+  createDriver: (body: CreateDriver) => post<Driver>("/personal/drivers", body),
   updateDriver: (id: string, body: UpdateDriver) => patch<Driver>(`/personal/drivers/${id}`, body),
   deactivateDriver: (id: string) => apiRequest<Driver>(`/personal/drivers/${id}`, { method: "DELETE" }),
   getDriverAvailability: (id: string, from: string, to: string) =>
@@ -148,6 +152,11 @@ export const operationsApi = {
     ),
   createAssignment: (body: CreateAssignment) =>
     post<Assignment>("/assignments", body),
+  /** Solo estado y horas reales; ADMIN y OP. Las transiciones las valida el backend. */
+  updateAssignment: (id: string, body: UpdateAssignment) =>
+    patch<Assignment>(`/assignments/${id}`, body),
+  getWorkOrder: (id: string) => apiRequest<WorkOrder>(`/assignments/${id}/work-order`),
+  getAssignmentHistory: (id: string) => apiRequest<AssignmentLog[]>(`/assignments/${id}/history`),
   myAssignments: (date: string) =>
     apiRequest<Assignment[]>(
       `/assignments/me${query({ date, limit: ASSIGNMENTS_PAGE_LIMIT })}`,

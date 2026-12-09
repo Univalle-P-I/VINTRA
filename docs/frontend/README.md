@@ -64,6 +64,8 @@ La CI regenera el archivo y falla si no coincide con el contrato, y también eje
 
 Mientras el backend no publique `GET /auth/me`, `POST /auth/refresh` y `POST /auth/logout`, la sesión no se recupera al recargar la página y se cierra cuando vence el access token (15 minutos).
 
+**Cuenta.** La barra lateral y la superior muestran el nombre de quien inició sesión (`GET /auth/me`) junto a su rol. **Cambiar contraseña**, en la barra lateral, usa `PATCH /auth/password`: pide la contraseña actual y valida en el navegador las reglas del contrato (8 a 128 caracteres, con mayúscula, minúscula, número y símbolo). El backend responde `401` si la actual no es correcta y, al cambiarla, cierra las demás sesiones de la cuenta y mantiene la actual.
+
 ### Pantallas conectadas
 
 Las operaciones están agrupadas por recurso en `src/api/resources.ts`. Cada pantalla consulta con `useApiQuery` (estados de carga, error con reintento y recarga después de guardar) y traduce los `details` de un error `400` a los campos del formulario con `fieldErrors`.
@@ -71,9 +73,9 @@ Las operaciones están agrupadas por recurso en `src/api/resources.ts`. Cada pan
 | Pantalla | Operaciones | Quién escribe |
 | --- | --- | --- |
 | Gestión de flota | `GET/POST /vehicles`, `PATCH /vehicles/{id}/status`, `GET /vehicle-types`, `GET /vehicles/statuses` | Registrar: `ADMIN`. Cambiar estado: `ADMIN` y `OP`, solo hacia las transiciones que devuelve `/vehicles/statuses`. |
-| Gestión de personal | `GET/POST /cuadrillas`, `GET/POST /personal/crew-members`, `GET /personal/drivers`, `PATCH /personal/drivers/{id}` | `ADMIN` |
+| Gestión de personal | `GET/POST/PATCH/DELETE /cuadrillas`, `/personal/crew-members` y `/personal/drivers`; `GET/PUT` de disponibilidad; `GET/POST /users`; `GET /assignments` para el detalle del conductor | `ADMIN`; la disponibilidad también `OP` |
 | Gestión de rutas | `GET/POST /macrorutas`, `GET/POST /microrutas`, `GET /barrios`, `GET /microrutas/{id}/barrios`, `GET/POST /schedules` | Rutas: `ADMIN`. Horarios: `ADMIN` y `OP`. |
-| Gestión de operación | `GET/POST /assignments` (filtros `from`, `to`, `crewId`, `vehicleId`, `microrouteId`) | `ADMIN` y `OP`, según `x-vintra-roles`. |
+| Gestión de operación | `GET/POST /assignments` (filtros `from`, `to`, `crewId`, `vehicleId`, `microrouteId`), `PATCH /assignments/{id}`, `GET /assignments/{id}/work-order` y `/history`, `GET /drivers/{id}/availability`, `GET /map-data` | `ADMIN` y `OP`, según `x-vintra-roles`. |
 | Resumen | `GET /dashboard/summary?date=` | Solo consulta |
 | Mapa | `GET /map-data` | Solo consulta |
 | Mi recorrido (conductor) | `GET /assignments/me?date=` | Solo consulta |
@@ -89,7 +91,14 @@ Los permisos de la interfaz (`CAN_MANAGE` en `navigation.ts`) siguen `x-vintra-r
 
 Las macro y microrrutas exigen su trazado como GeoJSON `MultiLineString` en EPSG:4326. El formulario acepta pegar un `LineString`, `MultiLineString`, `Feature` o `FeatureCollection` de líneas (por ejemplo, exportado desde geojson.io) y `geometry.ts` lo convierte y valida antes de enviarlo.
 
-La sección **Cuentas de usuario** muestra un aviso hasta que el backend publique `GET/POST /users`; sin ese módulo los conductores se identifican por los últimos caracteres del id de su cuenta.
+**Conductores.** Un conductor es una cuenta con rol Conductor más una fila en `driver` (`POST /personal/drivers`); sin esa fila no aparece en la lista ni se le puede asignar. Por eso:
+
+- **Crear cuenta** con rol Conductor registra también al conductor, con la cuadrilla elegida en el mismo formulario.
+- **Registrar conductor** convierte en conductor una cuenta con rol Conductor que aún no lo es. Solo ofrece cuentas activas sin ninguna fila en `driver`, activa o inactiva, porque el backend no impide registrar dos veces la misma cuenta.
+- **Ver** muestra la cuenta, la cuadrilla y las asignaciones de los últimos y próximos 30 días. `GET /assignments` no filtra por conductor: se acota por su cuadrilla y se filtra por `driverId` en el cliente.
+- **Desactivar** pide confirmación y lista sus asignaciones programadas o en curso de los próximos 60 días, porque desactivarlo no las cancela.
+
+Los nombres de los conductores salen de una consulta propia, `GET /users?userRole=DRIVER`, que no depende del buscador de **Cuentas de usuario**. `GET /users` es solo para `ADMIN`: el jefe de operaciones ve cada conductor por el final del id de su cuenta.
 
 ### Alcance y operaciones pendientes
 
@@ -97,12 +106,14 @@ La aplicación ya no guarda datos de negocio en memoria: todas las pantallas con
 
 Esta entrega incluye la creación de asignaciones: `GET /schedules` ahora entrega, para cada día, el ID de su asociación `microroute_schedule`, que el formulario envía como `microrouteScheduleId` a `POST /assignments`. `GET/POST /schedules`, `GET/POST /assignments` y `GET /assignments/me` están implementados; **Gestión de operación**, **Mi recorrido** y los horarios de **Rutas** usan datos reales.
 
-Fuera del alcance de esta entrega y aún pendientes de implementación en backend están `GET /users`, `POST /users`, `GET /dashboard/summary`, `GET /map-data`, las posiciones de seguimiento y `GET /auth/me`, `POST /auth/refresh` y `POST /auth/logout`. La interfaz debe seguir mostrando sus estados de servicio pendiente de forma explícita; no se presentan como datos vacíos ni como flujos terminados. Mientras tanto:
+**Gestión de operación:**
 
-- **Resumen** cuenta vehículos disponibles, cuadrillas y microrrutas con los endpoints que ya existen; no muestra cifras de asignaciones.
-- **Mapa** y **Seguimiento** dibujan los trazados de rutas y barrios; las posiciones llegarán con `GET /map-data`.
-- **Mi recorrido** no dibuja la microrruta del conductor: `GET /map-data`, `/macrorutas` y `/microrutas` solo admiten `ADMIN` y `OP`.
-- La tabla de asignaciones muestra un identificador abreviado del conductor porque `GET /users` aún no permite resolver su nombre. La gestión de cuentas y los datos consolidados del resumen no forman parte del alcance de esta entrega.
+- **Conductor:** el nombre sale de `GET /users?userRole=DRIVER`, que solo puede consultar `ADMIN`. El jefe de operaciones ve `Conductor` y el final del id de la cuenta, igual que en Gestión de personal.
+- **Nueva asignación:** al elegir conductor, fecha y horario se consulta su disponibilidad. Si ninguna ventana disponible cubre todo el horario (la misma regla del backend), se avisa y no se permite guardar. La disponibilidad de los integrantes de la cuadrilla y la ocupación del vehículo las verifica el backend al guardar (`409`).
+- **Acciones por fila:** **Ver** muestra la orden de trabajo (conductor, vehículo, cuadrilla, ruta y barrios) y el historial de cambios. Con permiso de gestión, **Iniciar**, **Finalizar** y **Cancelar** siguen las transiciones del backend (`SCHEDULED → IN_PROGRESS → COMPLETED`, y cancelar desde las dos primeras), con confirmación. Iniciar registra `startedAt` y finalizar `endedAt`.
+- **Seguimiento en el mapa:** usa `GET /map-data`; si responde `404`, dibuja los trazados de las rutas. El envío de posiciones GPS (`POST /assignments/{id}/positions`) sigue pendiente en el backend.
+
+Siguen pendientes las posiciones de seguimiento. **Mi recorrido** todavía no dibuja la microrruta del conductor: `GET /map-data`, `/macrorutas` y `/microrutas` solo admiten `ADMIN` y `OP`; `GET /assignments/{id}/work-order` sí admite al conductor y trae la geometría.
 
 `GET /assignments` y `GET /assignments/me` paginan (20 por defecto, máximo 100). El frontend pide 100 y, si la página llega completa, avisa que puede haber más y sugiere usar los filtros.
 
