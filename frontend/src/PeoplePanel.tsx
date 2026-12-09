@@ -333,7 +333,10 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
         driverRowsLoading={allDriverRowsQuery.loading}
         driverRowsError={allDriverRowsQuery.error}
         crews={activeCrews}
+        crewsLoading={crewsQuery.loading}
+        crewsError={crewsQuery.error}
         onRetryDriverRows={allDriverRowsQuery.reload}
+        onRetryCrews={crewsQuery.reload}
         onClose={() => setUserAction(null)}
         onSaved={(text) => userSaved(text)}
       />}

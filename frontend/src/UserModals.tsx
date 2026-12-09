@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react"
+import { FormEvent, useEffect, useState } from "react"
 import { Button, Field, Modal, SelectField } from "./ui"
 import { ApiError } from "./api/client"
 import { peopleApi, usersApi } from "./api/resources"
@@ -7,7 +7,7 @@ import { fieldErrors } from "./api/useApiQuery"
 import { requestPasswordReset } from "./auth/auth-api"
 import { EMAIL_PATTERN, ROLES, ROLE_LABEL, canSignIn, fullName, roleLabel } from "./users"
 
-const NO_CREW = ""
+const NO_CREW = "__sin_cuadrilla__"
 const FIELD_MESSAGES: Record<string, string> = {
   firstName: "Escribe los nombres (máximo 80 caracteres).",
   lastName: "Escribe los apellidos (máximo 80 caracteres).",
@@ -129,30 +129,43 @@ export function UserAccessModal({ user, driverRow, onClose, onSaved }: {
  * `POST /users/{id}/profiles`. Si el rol nuevo es Conductor y la cuenta aún no
  * tiene fila de conductor, también la registra (`POST /personal/drivers`).
  */
-export function AddRoleModal({ user, driverRow, driverRowsLoading, driverRowsError, crews, onRetryDriverRows, onClose, onSaved }: {
+export function AddRoleModal({ user, driverRow, driverRowsLoading, driverRowsError, crews, crewsLoading, crewsError, onRetryDriverRows, onRetryCrews, onClose, onSaved }: {
   user: User
   driverRow: Driver | undefined
   driverRowsLoading: boolean
   driverRowsError: ApiError | null
   crews: Crew[]
+  crewsLoading: boolean
+  crewsError: ApiError | null
   onRetryDriverRows: () => void
+  onRetryCrews: () => void
   onClose: () => void
   onSaved: (message: string, role: UserRole) => void
 }) {
   const options = ROLES.filter((r) => r !== user.userRole)
   const [role, setRole] = useState<UserRole | "">("")
   const [adminConfirmed, setAdminConfirmed] = useState(false)
-  const [crewId, setCrewId] = useState(crews[0]?.id ?? NO_CREW)
+  const [crewId, setCrewId] = useState("")
+  const [crewSelectionTouched, setCrewSelectionTouched] = useState(false)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
   const registersDriver = role === "DRIVER" && !driverRow
   const driverCheckBlocked = role === "DRIVER" && (driverRowsLoading || Boolean(driverRowsError))
+  const crewCheckBlocked = registersDriver && (crewsLoading || Boolean(crewsError) || !crewId)
+
+  // Las cuadrillas llegan de forma asíncrona. Selecciona la primera al cargarlas,
+  // pero conserva cualquier elección explícita que ya haya hecho la persona.
+  useEffect(() => {
+    if (!registersDriver || crewSelectionTouched || crewsLoading || crewsError) return
+    setCrewId(crews[0]?.id ?? NO_CREW)
+  }, [crews, crewsError, crewsLoading, crewSelectionTouched, registersDriver])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!role) return
     if (role === "ADMIN" && !adminConfirmed) return
     if (role === "DRIVER" && (driverRowsLoading || driverRowsError)) return
+    if (registersDriver && (crewsLoading || crewsError || !crewId)) return
     setSaving(true)
     setError("")
     try {
@@ -167,8 +180,8 @@ export function AddRoleModal({ user, driverRow, driverRowsLoading, driverRowsErr
     let text = `${fullName(user)} ahora también tiene el rol ${ROLE_LABEL[role]}.`
     if (registersDriver) {
       try {
-        await peopleApi.createDriver({ userAccountId: user.id, crewId: crewId || null })
-        text = `${fullName(user)} ahora es conductor.`
+        await peopleApi.createDriver({ userAccountId: user.id, crewId: crewId === NO_CREW ? null : crewId })
+        text = `${fullName(user)} quedó registrada como conductor. Configura su disponibilidad antes de asignarle recorridos.`
       } catch (reason) {
         text = `Se agregó el rol Conductor, pero no se pudo registrar como conductor (${message(reason, "error")}). Usa Registrar conductor.`
       }
@@ -190,12 +203,20 @@ export function AddRoleModal({ user, driverRow, driverRowsLoading, driverRowsErr
             <option value="" disabled>Selecciona un rol</option>
             {options.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
           </SelectField>
-          {registersDriver && (
-            <SelectField label="Cuadrilla del conductor" value={crewId} onChange={setCrewId}>
-              <option value={NO_CREW}>Sin cuadrilla</option>
-              {crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </SelectField>
-          )}
+        {registersDriver && (crewsLoading || crewsError ? (
+          <div className="field">
+            <span className="field-label">Cuadrilla del conductor</span>
+            {crewsLoading
+              ? <p role="status">Cargando cuadrillas…</p>
+              : <p className="form-alert" role="alert">No se pudieron cargar las cuadrillas. <Button quiet onClick={onRetryCrews}>Reintentar</Button></p>}
+          </div>
+        ) : (
+          <SelectField label="Cuadrilla del conductor" required value={crewId} onChange={(value) => { setCrewSelectionTouched(true); setCrewId(value) }}>
+            <option value="" disabled>Selecciona una cuadrilla</option>
+            <option value={NO_CREW}>Sin cuadrilla</option>
+            {crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </SelectField>
+        ))}
         </div>
         {role === "DRIVER" && driverRowsLoading && <p className="muted" role="status">Comprobando si la cuenta ya tiene un registro de conductor…</p>}
         {role === "DRIVER" && driverRowsError && (
@@ -204,7 +225,7 @@ export function AddRoleModal({ user, driverRow, driverRowsLoading, driverRowsErr
             <Button quiet onClick={onRetryDriverRows}>Reintentar</Button>
           </p>
         )}
-        {registersDriver && <p className="muted">También quedará registrada como conductor, lista para recibir asignaciones.</p>}
+        {registersDriver && <p className="muted">El registro de conductor se creará, pero para asignarle recorridos debe configurarse primero una disponibilidad que cubra el horario.</p>}
         {role === "DRIVER" && driverRow && !driverRow.isActive && <p className="attention">Ya tiene un registro de conductor inactivo; actívalo en <b>Conductores</b> para que pueda recibir asignaciones.</p>}
         {role === "ADMIN" && (
           <>
@@ -218,7 +239,7 @@ export function AddRoleModal({ user, driverRow, driverRowsLoading, driverRowsErr
         <p className="muted">El listado muestra un solo rol por cuenta (el primero que se le asignó), así que el rol nuevo no aparecerá en la columna Rol.</p>
         {error && <p className="form-alert" role="alert">{error}</p>}
         <div className="actions" style={{ marginTop: 16 }}>
-          <Button primary type="submit" disabled={saving || !role || (role === "ADMIN" && !adminConfirmed) || driverCheckBlocked}>{saving ? "Guardando…" : "Agregar rol"}</Button>
+          <Button primary type="submit" disabled={saving || !role || (role === "ADMIN" && !adminConfirmed) || driverCheckBlocked || crewCheckBlocked}>{saving ? "Guardando…" : "Agregar rol"}</Button>
           <Button onClick={onClose}>Cancelar</Button>
         </div>
       </form>
