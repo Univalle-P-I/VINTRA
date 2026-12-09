@@ -311,7 +311,7 @@ export default function LandingPage({ onLogin }: { onLogin: () => void }) {
             </h1>
             <p className="home-hero-description">
               Planifica las rutas, organiza las cuadrillas y asigna los vehículos de cada jornada. Sigue cada
-              recorrido sobre el mapa de la ciudad, todo en un solo lugar.
+              recorrido sobre el mapa de la ciudad, desde el computador o el celular.
             </p>
             <div className="home-hero-actions">
               <Action icon onClick={onLogin}>Iniciar sesión</Action>
