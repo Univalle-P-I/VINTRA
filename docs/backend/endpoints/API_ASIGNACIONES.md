@@ -3,7 +3,7 @@
 ## Estado
 
 El contrato v1 de asignaciones está aprobado en
-[OpenAPI](../../openapi.yaml). Esta rama implementa los handlers para listar,
+[OpenAPI](../../openapi.yaml). El backend implementa los handlers para listar,
 crear, consultar y actualizar asignaciones, así como el historial. Las
 operaciones de posiciones siguen **pendientes de runtime**. La PR #144 no
 reemplaza el contrato normativo: las implementaciones deben ajustarse a los
@@ -13,13 +13,13 @@ campos, roles y respuestas de OpenAPI.
 
 | Método | Ruta | Propósito | Roles | Runtime |
 | --- | --- | --- | --- | --- |
-| GET | `/api/v1/assignments` | Listar y filtrar asignaciones. | ADMIN, OP | Implementado en esta rama |
-| POST | `/api/v1/assignments` | Crear una asignación. | ADMIN, OP | Implementado en esta rama |
-| GET | `/api/v1/assignments/me` | Listar asignaciones del conductor autenticado. | DRIVER | Implementado en esta rama |
-| GET | `/api/v1/assignments/{assignmentId}` | Consultar una asignación. | ADMIN, OP, DRIVER | Implementado en esta rama |
-| GET | `/api/v1/assignments/{assignmentId}/work-order` | Consultar la orden operativa derivada de una asignación. | ADMIN, OP, DRIVER | Implementado en esta rama |
-| PATCH | `/api/v1/assignments/{assignmentId}` | Actualizar estado o tiempos reales. | ADMIN, OP | Implementado en esta rama |
-| GET | `/api/v1/assignments/{assignmentId}/history` | Consultar historial de cambios. | ADMIN, OP | Implementado en esta rama |
+| GET | `/api/v1/assignments` | Listar y filtrar asignaciones. | ADMIN, OP | Implementado |
+| POST | `/api/v1/assignments` | Crear una asignación. | ADMIN, OP | Implementado |
+| GET | `/api/v1/assignments/me` | Listar asignaciones del conductor autenticado. | DRIVER | Implementado |
+| GET | `/api/v1/assignments/{assignmentId}` | Consultar una asignación. | ADMIN, OP, DRIVER | Implementado |
+| GET | `/api/v1/assignments/{assignmentId}/work-order` | Consultar la orden operativa derivada de una asignación. | ADMIN, OP, DRIVER | Implementado |
+| PATCH | `/api/v1/assignments/{assignmentId}` | Actualizar estado o tiempos reales. | ADMIN, OP | Implementado |
+| GET | `/api/v1/assignments/{assignmentId}/history` | Consultar historial de cambios. | ADMIN, OP | Implementado |
 | GET | `/api/v1/assignments/{assignmentId}/positions` | Consultar posiciones registradas. | ADMIN, OP, DRIVER | Pendiente |
 | POST | `/api/v1/assignments/{assignmentId}/positions` | Registrar posición del vehículo. | ADMIN, OP, DRIVER | Pendiente |
 
@@ -57,8 +57,10 @@ para el conductor y cada integrante activo de su cuadrilla derivada; si falta
 alguna, responde `409`. La verificación ocurre dentro de la misma transacción
 que bloquea los recursos.
 
-`GET /assignments` filtra opcionalmente por `from`, `to`, `crewId`, `vehicleId`
-y `microrouteId`. Las escrituras deben detectar conflictos de recursos de
+`GET /assignments` filtra opcionalmente por `from`, `to`, `crewId`, `driverId`
+(id del conductor, no de su cuenta), `vehicleId` y `microrouteId`. Cada
+asignación incluye `driver: { id, fullName }` con el nombre de la cuenta del
+conductor, para que `OP` lo identifique sin consultar `GET /users`. Las escrituras deben detectar conflictos de recursos de
 forma transaccional y responder `409` cuando corresponda.
 La respuesta puede reportar `CREW_OVERLAP`, `DRIVER_OVERLAP`,
 `MICROROUTE_OVERLAP` y `VEHICLE_OVERLAP`; esos datos se derivan del estado

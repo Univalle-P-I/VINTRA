@@ -16,7 +16,10 @@ Guía para documentar la experiencia de quienes consultan o administran el servi
 - Estado: `Implementación frontend parcial`
 - Responsable: Célula UI/UX
 - Implementación y límites actuales: [REDISENO.md](REDISENO.md)
-- Pendiente: autenticación y permisos reales, endpoints de negocio, integración GPS y habilitación del perfil ciudadano.
+- Backend: autenticación, autorización y handlers marcados `implemented` en OpenAPI están disponibles.
+- Frontend: la integración sigue parcial; consulta [REDISENO.md](REDISENO.md) para sus límites actuales.
+- Pendiente en Backend: sustituir los miembros de cuadrilla y registrar/consultar posiciones por asignación.
+- Fuera del alcance v1: habilitar el perfil ciudadano.
 
 ---
 

@@ -6,6 +6,7 @@ import { VehiclePosition } from './entities/vehicle-position.entity';
 import { SeguimientoController } from './seguimiento.controller';
 import { SeguimientoModule } from './seguimiento.module';
 import { SeguimientoService } from './seguimiento.service';
+import { MapDataService } from './map-data.service';
 
 describe('SeguimientoModule', () => {
   it('carga el módulo y resuelve sus dependencias', async () => {
@@ -14,6 +15,8 @@ describe('SeguimientoModule', () => {
     })
       .overrideProvider(getRepositoryToken(VehiclePosition))
       .useValue({})
+      .overrideProvider(MapDataService)
+      .useValue({ getMapData: jest.fn() })
       .compile();
 
     expect(moduleRef.get(SeguimientoService)).toBeInstanceOf(

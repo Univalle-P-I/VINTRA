@@ -2,9 +2,9 @@
 
 <div align="center">
 
-  <img src="docs/assets/logo-vintra.png" alt="VINTRA" width="260">
+  <img src="docs/assets/logo-vintra.png" alt="Logo de VINTRA" width="240">
 
-  <p><strong>Coordinación de rutas e información clara para la recolección de residuos.</strong></p>
+  <p><strong>VINTRA · Rutas coordinadas, información clara para la recolección.</strong></p>
   <p>Proyecto piloto para Buenaventura, Colombia</p>
 
   <p>
@@ -15,10 +15,14 @@
   </p>
 
   <p>
-    <a href="docs/README.md">Documentación</a> ·
-    <a href="docs/arquitectura/README.md">Arquitectura</a> ·
-    <a href="CONTRIBUTING.md">Cómo contribuir</a>
+    <a href="https://vintra.qsuene.com/dev"><strong>Explorar VINTRA en desarrollo</strong></a>
+    &nbsp;·&nbsp;
+    <a href="docs/README.md">Documentación</a>
+    &nbsp;·&nbsp;
+    <a href="CONTRIBUTING.md">Contribuir</a>
   </p>
+
+  <p><em>El entorno enlazado corresponde a staging y sigue la rama develop.</em></p>
 
 </div>
 
@@ -26,116 +30,85 @@
 
 ---
 
-## ¿Qué es VINTRA?
+## Guía rápida para conocer VINTRA
 
-VINTRA es una plataforma digital para la gestión, coordinación y seguimiento de rutas de recolección de residuos sólidos, que conecta la operación del servicio de aseo con la ciudadanía mediante información clara y oportuna sobre horarios, recorridos y novedades del servicio.
+- [Qué es VINTRA](#qué-es-vintra)
+- [Alcance actual](#alcance-actual)
+- [Arquitectura y tecnologías](#arquitectura-y-tecnologías)
+- [Iniciar en local](#iniciar-en-local)
+- [Modo desarrollo (Vite en 5173)](#modo-desarrollo-vite-en-5173)
+- [Documentación del proyecto](#documentación-del-proyecto)
+- [Estructura del repositorio](#estructura-del-repositorio)
+- [Cómo contribuir](#cómo-contribuir)
 
-## Génesis del proyecto
+## Qué es VINTRA
 
-VINTRA nace de un análisis realizado en clase sobre la problemática de la recolección de residuos sólidos en Buenaventura. Mediante un diagrama de Ishikawa, el equipo identificó y priorizó las causas del problema, encontrando que las de mayor peso eran:
+VINTRA es una plataforma web para mejorar la planificación y el seguimiento de rutas de recolección de residuos sólidos en Buenaventura. Su objetivo es apoyar la coordinación del servicio de aseo y facilitar información oportuna sobre la operación.
 
-- Deficiencia en la planificación y coordinación de rutas (causa con mayor puntuación).
-- Falta de información en tiempo real sobre el paso del vehículo recolector.
-A partir de este diagnóstico, se concluyó que el problema no es únicamente la acumulación de basuras —que es una consecuencia—, sino la falta de organización, coordinación y comunicación entre el operador del servicio de aseo y la ciudadanía. VINTRA es la respuesta tecnológica a ese diagnóstico.
+## Alcance actual
 
-## Problema que resuelve
+El repositorio ya contiene una aplicación web con inicio de sesión, paneles operativos y un mapa. La API incluye módulos para rutas y barrios, vehículos, personal, cuadrillas, disponibilidad y horarios. El proyecto continúa en desarrollo; la disponibilidad de cada módulo en el entorno compartido depende del despliegue vigente.
 
-Deficiencias en la planificación, coordinación y comunicación del servicio de recolección de residuos sólidos en Buenaventura, que generan incertidumbre en la ciudadanía sobre el paso del vehículo recolector y favorecen la acumulación de residuos en las calles.
-
-## Propuesta de valor
-
-VINTRA convierte un servicio operado de forma dispersa y poco visible en un sistema coordinado, trazable y comunicado:
-
-| Para el operador | Para la ciudadanía |
+| Área | Alcance en el repositorio |
 | --- | --- |
-| Planificación y asignación de rutas | Consulta de horarios y recorridos |
-| Seguimiento en tiempo real de vehículos | Aviso de proximidad del vehículo |
-| Registro de novedades e incumplimientos | Reporte de acumulación de residuos |
-| Indicadores de cumplimiento del servicio | Visibilidad del estado de sus reportes |
+| Rutas y mapa | Consulta y organización de macrorutas, microrutas y barrios asociados. |
+| Operación | Recursos para gestionar vehículos, personal, cuadrillas, horarios y disponibilidad. |
+| Acceso | Inicio de sesión y autorización por roles. |
 
-## Objetivos
+El contrato de la API y sus rutas están descritos en la [especificación de la API](docs/API_SPECIFICATION.md).
 
-### Objetivo general
+## Arquitectura y tecnologías
 
-Desarrollar una plataforma web que permita gestionar, planificar y monitorear las rutas de recolección de residuos sólidos, proporcionando información operativa y geográfica que facilite la coordinación del servicio y permita a la ciudadanía reportar situaciones relacionadas con la acumulación de residuos.
-
-### Objetivos específicos
-
-- Centralizar la planificación y asignación de rutas y horarios de recolección.
-- Ofrecer seguimiento geográfico en tiempo real de los vehículos recolectores.
-- Reducir la incertidumbre ciudadana sobre el paso del servicio.
-- Permitir el registro y gestión de reportes ciudadanos.
-- Generar indicadores de cumplimiento para la toma de decisiones.
-
-## Arquitectura resumida
+La interfaz se comunica con la API REST; el backend gestiona las operaciones y accede a PostgreSQL mediante TypeORM.
 
 ```mermaid
-flowchart TD
-    A[VINTRA<br/>Plataforma de coordinación de rutas] --> B[Gestión de Rutas]
-    A --> C[Tracking y Geolocalización]
-    A --> D[Comunicación Ciudadana]
-    B --> E[Backend / REST API]
-    C --> E
-    D --> E
-    E --> F[(Base de datos)]
-    E --> G[Servicios geográficos]
-    E --> H[Notificaciones / Alertas]
-    E --> I[Frontend<br/>Dashboard y Mapa]
-    I --> J[Operador / Administrador]
-    I --> K[Ciudadanía]
-    subgraph DEVOPS["DevOps · Grupo GitHub-CI-CD-VPS"]
-        L[GitHub Actions - CI/CD]
-        M[VPS / Despliegue]
-    end
-    E -.integración y despliegue.-> DEVOPS
-    I -.integración y despliegue.-> DEVOPS
+flowchart LR
+    O[Operador] --> F["Frontend<br/>React + Vite"]
+    F -->|API REST| B["Backend<br/>Node.js + NestJS"]
+    B -->|TypeORM| D[(PostgreSQL)]
 ```
 
-El detalle técnico de la arquitectura, el stack y los contratos entre componentes se documenta en [`docs/arquitectura/README.md`](docs/arquitectura/README.md).
+| Componente | Tecnologías |
+| --- | --- |
+| Frontend | React, TypeScript, Vite y Leaflet |
+| Backend | Node.js, NestJS y TypeScript |
+| Datos | PostgreSQL y TypeORM |
+| Entorno local | Docker Compose |
 
-## Tecnologías
+## Iniciar en local
 
-El stack definido para esta prueba de integración es React + Vite en frontend, Node.js + NestJS en backend, y PostgreSQL con TypeORM y el driver `pg` para persistencia. El frontend usa Axios para consultar los endpoints de salud.
+Necesitas Docker y Docker Compose. Desde la raíz del repositorio, ejecuta:
 
-| Componente | Tecnología | Responsable |
-| --- | --- | --- |
-| Frontend | React + Vite | Célula Backend / Frontend |
-| Backend | Node.js + NestJS | Célula Backend / Frontend |
-| Base de datos | PostgreSQL + TypeORM (`pg`) | Célula Base de Datos |
-| Infraestructura y despliegue | *Por definir* | Célula GitHub / CI-CD / VPS |
-
-## Ejecutar la prueba de conexión
-
-Requisitos: Docker Compose, Node.js 24.15 o superior y npm.
-
-### Ejecutar todo con Docker Compose
-
-```powershell
-Copy-Item .env.example .env
+```sh
+cp .env.example .env
 docker compose up --build
 ```
 
-Abre `http://localhost:5174`. La tarjeta **Estado del entorno** debe mostrar
-**API backend: Disponible** y **PostgreSQL: Disponible**. Los endpoints que
-comprueba son `http://localhost:3002/health` y `http://localhost:3002/health/db`.
+Cuando los contenedores estén listos, abre `http://localhost:5174`. Para detenerlos, ejecuta:
 
-### Ejecutar frontend y API en modo desarrollo
+```sh
+docker compose down
+```
 
-En la raíz, copia `.env.example` a `.env` y arranca PostgreSQL:
+## Modo desarrollo (Vite en 5173)
 
-```powershell
-Copy-Item .env.example .env
+Para ejecutar la API y el frontend fuera de Docker, prepara PostgreSQL desde la raíz del repositorio:
+
+```sh
+cp .env.example .env
 docker compose up -d database
 ```
 
-En dos terminales, inicia API y frontend:
+En una terminal, inicia el backend:
 
 ```powershell
 cd backend
 npm ci
-$env:CORS_ORIGIN = 'http://localhost:5173'
+$env:CORS_ORIGIN = 'http://localhost:5173,http://127.0.0.1:5173'
 npm run start:dev
 ```
+
+En otra terminal, inicia el frontend:
 
 ```powershell
 cd frontend
@@ -143,83 +116,50 @@ npm ci
 npm run dev
 ```
 
-Abre `http://localhost:5173`. Para detener PostgreSQL ejecuta
-`docker compose down`; la base de datos conserva sus datos en el volumen.
+Abre `http://localhost:5173`. En Bash, define el origen CORS al iniciar el backend:
 
-El ejemplo de `.env` configura el origen de Docker (`http://localhost:5174`).
-En desarrollo local, el comando anterior cambia `CORS_ORIGIN` solo para la
-terminal de la API, de modo que acepte el frontend de Vite en el puerto 5173.
-En Bash, usa `CORS_ORIGIN=http://localhost:5173 npm run start:dev`.
+```sh
+cd backend
+CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173 npm run start:dev
+```
 
-## Equipo
+Para detener PostgreSQL sin borrar los datos, ejecuta `docker compose stop database` desde la raíz.
 
-| Célula | Responsabilidad |
+## Documentación del proyecto
+
+| Guía | Contenido |
 | --- | --- |
-| UI/UX | Diseño de la Landing Page |
-| Base de Datos | Diseño de la base de datos |
-| Backend / Frontend | Stack tecnológico, herramientas y configuración del entorno (PostgreSQL) |
-| Scrum | Historias de usuario |
-| GitHub / CI-CD / VPS | Repositorio, integración continua, despliegue y VPS |
+| [Índice de documentación](docs/README.md) | Guías organizadas por área del proyecto. |
+| [Arquitectura](docs/arquitectura/README.md) | Componentes y relaciones del sistema. |
+| [Contrato de API](docs/API_SPECIFICATION.md) | Rutas, solicitudes y respuestas de la API. |
+| [Backend](backend/README.md) | Desarrollo y operación de la API. |
+| [Frontend](frontend/README.md) | Desarrollo de la aplicación web. |
+| [Infraestructura y despliegue](docs/infraestructura/VPS.md) | Entornos, URLs y proceso de despliegue. |
+| [Contribución](CONTRIBUTING.md) | Ramas, Pull Requests y validaciones del equipo. |
+| [Licencia](LICENSE) | Licencia Apache 2.0. |
 
 ## Estructura del repositorio
 
-Estructura actual del repositorio:
-
 ```text
 .
-├── .github/          # Plantillas de Issues/PR y workflows de CI/CD
-├── docs/                         # Documentación organizada por área
-│   ├── arquitectura/
-│   ├── backend/
-│   ├── base-de-datos/
-│   ├── frontend/
-│   ├── gestion-github/
-│   ├── infraestructura/
-│   ├── modelado/
-│   ├── scrum/
-│   ├── ui-ux/
-│   └── README.md
-├── backend/                      # API REST con NestJS
-├── frontend/                     # Aplicación React + Vite
-├── database/                     # Espacio para migraciones y scripts de datos
-├── infrastructure/               # Documentación y apoyo de despliegue
-├── docker-compose.yml            # Ejecución conjunta de los servicios
-├── CONTRIBUTING.md
-└── README.md
+├── .github/          # Flujos de CI y plantillas
+├── backend/          # API NestJS
+├── database/         # PostgreSQL y apoyo local
+├── docs/             # Documentación y contrato de API
+├── frontend/         # Aplicación React y Vite
+├── infrastructure/   # Recursos de infraestructura
+├── docker-compose.yml  # Entorno local integrado
+├── Jenkinsfile       # Validación y despliegue
+├── CONTRIBUTING.md   # Flujo de colaboración
+└── README.md         # Guía principal
 ```
-
-## Flujo de trabajo
-
-- **Estrategia de ramas:** `main` → `develop` → `feat/` · `fix/` · `docs/`
-- **Workflows de CI:** `ci.yml` valida whitespace, Markdown y enlaces, y ejecuta los workflows reutilizables de backend y frontend en PR hacia `develop` y `main`.
-- **Plantillas de Issues y Pull Requests:** ver mas en  [`CONTRIBUTING.md`](CONTRIBUTING.md)
-- **Despliegue:** VPS *(configuración pendiente)*
-Responsable: grupo GitHub-CI-CD-VPS, encargado de que el repositorio funcione como columna vertebral que integra a los demás equipos, no solo como un lugar donde guardar código.
-
-## Estado del proyecto
-
-VINTRA se encuentra en fase de definición. La propuesta general, el problema, los objetivos y la arquitectura resumida ya están establecidos. Falta que cada célula complete la información de su área:
-
-- [ ] **UI/UX** — Diseño de la landing page.
-- [ ] **Base de Datos** — Modelo y diseño de la base de datos.
-- [x] **Backend / Frontend** — Stack tecnológico y prueba base de conexión implementados; los módulos funcionales siguen pendientes.
-- [ ] **Scrum** — Historias de usuario.
-- [ ] **GitHub / CI-CD / VPS** — Plantillas de Issues/PR, workflows de CI/CD, estrategia de ramas ya definida, configuración y despliegue en el VPS.
-Este README se irá actualizando a medida que cada célula entregue su información.
 
 ## Cómo contribuir
 
-*(Guía de flujo de trabajo para el equipo del proyecto. Aplica para todas las célu­las, disponible en[`CONTRIBUTING.md`](CONTRIBUTING.md).)*
+Las ramas de trabajo parten de **develop** y se integran mediante Pull Request hacia esa misma rama. Antes de abrirlo, sigue el flujo y las validaciones descritas en [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Licencia
+La rama **develop** se despliega en staging; **main** corresponde a producción. Consulta la [guía de infraestructura](docs/infraestructura/VPS.md) para ver los entornos y detalles del despliegue.
 
-*Apache 2.0 — Universidad del Valle, Sede Buenaventura.*
-
- <!-- markdownlint-disable MD033 -->
 ---
 
-<div align="center">
-**VINTRA** — Coordinación de rutas, información para la ciudadanía.
-
-</div>
-<!-- markdownlint-enable MD033 -->
+VINTRA · Coordinación de rutas de recolección para Buenaventura.

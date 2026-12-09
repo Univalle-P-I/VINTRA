@@ -12,7 +12,7 @@ No se consideran implementadas las funciones solo descritas en planes. El MVP se
 
 - Monolito modular en NestJS: un despliegue y una API, con módulos separados por dominio. No hay evidencia que justifique microservicios.
 - API REST con el contrato normativo OpenAPI v1.0.0 de `docs/openapi.yaml`. Los módulos se comunican mediante servicios de aplicación y puertos internos; no se conectan directamente a tablas de otros módulos.
-- PostgreSQL como base relacional. Las migraciones y OpenAPI v1 fijan geometrías PostGIS en SRID 4326 y GeoJSON para rutas/posiciones; la integración de handlers sigue pendiente. GPS en vivo, ETA y proveedores externos no quedan aprobados por ese formato.
+- PostgreSQL como base relacional. Los handlers de rutas y `GET /map-data` usan geometrías PostGIS en SRID 4326 y GeoJSON. Los endpoints de captura e historial de posiciones siguen pendientes; GPS en vivo, ETA y proveedores externos quedan fuera de ese alcance.
 - Persistencia desacoplada de la lógica. TypeORM es lo que implementa la PR #47; falta aprobarlo formalmente frente a `pg` (#54). Migraciones versionadas; no crear esquema automáticamente en producción.
 - Configuración externa y validada al arrancar. Hosts, puertos, URLs, CORS, credenciales y claves provienen del entorno/secret manager. No fijar valores operativos ni secretos en código, imágenes, documentación de ejemplo o workflows.
 - Las reglas con cifras, estados, horarios, compatibilidades y límites solo se incorporan después de la aprobación de producto/dominio (#53, #58, #64).
@@ -60,11 +60,13 @@ El diccionario remitido por BD propone `vehicle_position` ligado a una asignaci�
 
 1. El controlador valida el contrato HTTP; DTOs validan forma, tipos y campos admitidos.
 2. La capa de aplicación verifica identidad/permisos y carga los recursos necesarios por interfaces de repositorio.
-3. El servicio de dominio aplica reglas aprobadas: disponibilidad, compatibilidad, conflictos de horario/estado y demás límites confirmados.
-4. Un único límite transaccional guarda la asignación y su auditoría. Las restricciones únicas/índices de la base complementan las comprobaciones para evitar carreras concurrentes.
+3. El servicio aplica las reglas aprobadas de disponibilidad, estado y conflictos de horario. La selección de conductor, vehículo y microrruta es manual; la API no certifica compatibilidad entre ellos.
+4. Una transacción guarda la asignación y su auditoría. Antes de revisar conflictos, el servicio bloquea el vehículo, el conductor, la cuadrilla y sus integrantes activos, la programación, el horario y la microrruta; después vuelve a cargar los recursos y valida bajo esos bloqueos.
+   Las escrituras de disponibilidad bloquean al conductor o integrante correspondiente. La migración 040 agrega un índice único parcial para la misma programación y hora inicial en asignaciones activas `SCHEDULED`/`IN_PROGRESS`;
+   ese índice no reemplaza los bloqueos ni representa por sí solo todos los solapamientos de intervalos.
 5. La API devuelve el recurso creado o un error de dominio estable. No devuelve SQL, stack traces ni secretos.
 
-Reglas de capacidad, segundo viaje, jornada, duración y estados se mantienen pendientes hasta que sean verificadas (#58, #83, #93); no deben aparecer como constantes arbitrarias.
+HU11/#83 queda diferida fuera del MVP actual por falta de fuente aprobada. Las reglas de capacidad, jornada, duración y estados no deben codificarse como constantes arbitrarias; reconsiderar HU11 cuando Producto/Operaciones adjunte una decisión verificable.
 
 ## Configuración, errores y trazabilidad
 
@@ -76,9 +78,9 @@ Reglas de capacidad, segundo viaje, jornada, duración y estados se mantienen pe
 
 ## Desarrollo, CI y despliegue
 
-La PR #47 propone el esqueleto NestJS, Compose, conexión PostgreSQL y health checks. Sus cambios siguen en revisión. La guía de VPS y los workflows describen SSH/SCP para publicar frontend; no se encontró un pipeline de despliegue backend confirmado. El backend debe integrarse al mecanismo existente tras validar issue #90, sin declarar completado un despliegue que no existe.
+El esqueleto NestJS, la conexión PostgreSQL, los health checks y los workflows de despliegue ya están integrados. Los workflows publican servicios por SSH/Docker Compose; la ejecución efectiva en el VPS, su configuración y el rollback requieren la verificación de infraestructura del issue #90.
 
-El pipeline debe instalar dependencias de forma reproducible, compilar, ejecutar lint y pruebas, medir cobertura y ejecutar el análisis SonarQube existente. La integración de backend en CI está pendiente (#69): el workflow backend actual es marcador de posición; Sonar no sustituye pruebas ni el quality gate. Tokens de Sonar y despliegue deben venir de secretos de GitHub. No imprimirlos en logs.
+GitHub Actions ya integra CI para backend y frontend: instala dependencias, ejecuta lint, pruebas, cobertura y build; backend también corre e2e con PostgreSQL/PostGIS. SonarQube se ejecuta por separado y no sustituye las pruebas. Los tokens deben venir de secretos de GitHub y no imprimirse en logs.
 
 Antes de producción: validar configuración por entorno, migraciones revisadas y reversibles, readiness, logs, backups/restauración y procedimiento de rollback. Evitar `synchronize` automático de ORM en producción.
 

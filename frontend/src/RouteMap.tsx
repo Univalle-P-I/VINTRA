@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import L from "leaflet"
+import markerIconUrl from "leaflet/dist/images/marker-icon.png"
+import markerIconRetinaUrl from "leaflet/dist/images/marker-icon-2x.png"
+import markerShadowUrl from "leaflet/dist/images/marker-shadow.png"
 import type { FeatureCollection, GeoJsonProperties } from "geojson"
 import "leaflet/dist/leaflet.css"
 import { Button } from "./ui"
@@ -7,18 +10,29 @@ import { BUENAVENTURA_CENTER, DEFAULT_ZOOM, NO_MAP_DATA, OSM_ATTRIBUTION, OSM_UR
 import type { MapData } from "./mapData"
 
 const PALETTE = ["#075c42", "#0b6b8a", "#8a5300", "#7a3b8f", "#a3262a", "#2f5d9e"]
+const VERTEX_ICON = L.icon({
+  iconUrl: markerIconUrl,
+  iconRetinaUrl: markerIconRetinaUrl,
+  shadowUrl: markerShadowUrl,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+})
 type Selection = { kind: string; name: string; extra?: string }
+type MapPoint = [number, number]
 
-export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaventura" }: { data?: MapData; label?: string }) {
+export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaventura", draftPoints = [], draftLines, activeDraftLine = 0, onMapPoint, onMoveMapPoint }: { data?: MapData; label?: string; draftPoints?: MapPoint[]; draftLines?: MapPoint[][]; activeDraftLine?: number; onMapPoint?: (point: MapPoint) => void; onMoveMapPoint?: (lineIndex: number, pointIndex: number, point: MapPoint) => void }) {
   const host = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const layersRef = useRef<Record<string, L.LayerGroup>>({})
+  const draftLayerRef = useRef<L.LayerGroup | null>(null)
   const [visible, setVisible] = useState({ macro: true, micro: true, barrios: true, pos: true })
   const [selected, setSelected] = useState<Selection | null>(null)
 
   const hasData = useMemo(
-    () => data.macroroutes.features.length + data.microroutes.features.length + data.neighborhoods.features.length + data.positions.length > 0,
-    [data],
+    () => Boolean(onMapPoint) || draftPoints.length > 0 || Boolean(draftLines?.some((line) => line.length > 0)) || data.macroroutes.features.length + data.microroutes.features.length + data.neighborhoods.features.length + data.positions.length > 0,
+    [data, draftLines, draftPoints.length, onMapPoint],
   )
 
   // Mapa base: se crea una vez.
@@ -34,8 +48,48 @@ export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaven
       micro: L.layerGroup().addTo(map),
       pos: L.layerGroup().addTo(map),
     }
+    draftLayerRef.current = L.layerGroup().addTo(map)
     return () => { map.remove(); mapRef.current = null }
   }, [])
+
+  // Route creation mode: clicks add [lat, lng] draft points without any API call.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !onMapPoint) return
+    const addPoint = (event: L.LeafletMouseEvent) => onMapPoint([event.latlng.lat, event.latlng.lng])
+    map.on("click", addPoint)
+    return () => { map.off("click", addPoint) }
+  }, [onMapPoint])
+
+  useEffect(() => {
+    const layer = draftLayerRef.current
+    if (!layer) return
+    layer.clearLayers()
+    const lines = draftLines ?? (draftPoints.length ? [draftPoints] : [])
+    lines.forEach((points, lineIndex) => {
+      const active = lineIndex === activeDraftLine
+      if (points.length > 1) {
+        L.polyline(points, { color: active ? "#d35e00" : "#6b7a72", weight: active ? 5 : 3, dashArray: "7 5" }).addTo(layer)
+      }
+      points.forEach((point, pointIndex) => {
+        if (onMoveMapPoint) {
+          const marker = L.marker(point, {
+            icon: VERTEX_ICON,
+            alt: `Vértice ${pointIndex + 1}, línea ${lineIndex + 1}`,
+            draggable: true,
+            keyboard: true,
+            title: `Mover vértice ${pointIndex + 1} de la línea ${lineIndex + 1}`,
+          }).addTo(layer)
+          marker.on("dragend", () => {
+            const position = marker.getLatLng()
+            onMoveMapPoint(lineIndex, pointIndex, [position.lat, position.lng])
+          })
+        } else {
+          L.circleMarker(point, { radius: pointIndex === 0 ? 7 : 5, color: "#fff", weight: 2, fillColor: active ? "#d35e00" : "#6b7a72", fillOpacity: 1 }).addTo(layer)
+        }
+      })
+    })
+  }, [draftPoints, draftLines, activeDraftLine, onMoveMapPoint])
 
   // Capas con datos.
   useEffect(() => {
@@ -101,7 +155,7 @@ export default function RouteMap({ data = NO_MAP_DATA, label = "Mapa de Buenaven
         <Button quiet onClick={() => mapRef.current?.setView(BUENAVENTURA_CENTER, DEFAULT_ZOOM)}>Centrar en Buenaventura</Button>
       </div>
       <div className="map-stage">
-        <div aria-label={label} className="map-canvas" ref={host} role="region" />
+        <div aria-label={label} className={`map-canvas${onMapPoint ? " map-canvas--draw" : ""}`} ref={host} role="region" />
         {!hasData && (
           <div className="map-empty" role="note">
             <strong>Aún no hay rutas ni posiciones para dibujar</strong>

@@ -2,7 +2,7 @@
 
 ## Cómo leer este plan
 
-El plan separa lo confirmado de lo condicionado. Se asume que las PR #47, #49 y #50 se corregirán y fusionarán, como indicó el equipo; a la fecha de esta revisión siguen abiertas. #47 aporta el esqueleto NestJS/PostgreSQL/TypeORM/health/Compose/Sonar propuesto; #49 debe alinear su documentación, porque menciona `pg` y hoy no refleja todo lo implementado en la rama; #50 aporta modelado del MVP y deja pendiente validar reglas como el segundo viaje y el máximo por jornada. Ninguno de esos cambios se cuenta todavía como parte real de `develop`.
+El plan separa decisiones de producto, tareas de ingeniería y trabajo condicionado. Las referencias a PRs, ramas y estados del tracker son un registro de planificación y deben comprobarse en GitHub antes de usarse como estado actual. El código de la rama revisada ya contiene NestJS, PostgreSQL, TypeORM, health checks, CI y varias capacidades descritas en las fases siguientes; la matriz de integración y OpenAPI son las fuentes para su disponibilidad por operación. Las reglas de segundo recorrido siguen condicionadas a una decisión aprobada.
 
 No se fijan hosts, puertos, credenciales, límites, estados o reglas operativas dentro del código por conveniencia. La configuración de entorno debe ser externa y validada. Los parámetros de negocio solo se codifican después de su aprobación y se documentan como regla con fuente y criterio verificable.
 
@@ -42,11 +42,11 @@ Las prioridades P0/P1/P2 reflejan el orden de dependencia del MVP y las tarjetas
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | B-13 | Roles, permisos y autenticación (#70/#71) | HU1 | P0 | B-03, B-05, B-07, B-09, B-11 | Matriz role×action aplicada en backend; credenciales/sesiones seguras según mecanismo aprobado; tests de autorizado/denegado; sin rutas administrativas abiertas. | L | Auth/Usuarios |
 | B-14 | Registro y consulta de vehículos (#72) | HU2/HU3 | P0 | B-05–B-07, B-09, B-11, B-13 | Implementa rutas y schemas OpenAPI; ambas capacidades son obligatorias y aceptan cero; placa canónica única; validación y permisos devuelven el envelope/códigos v1. | M | Flota |
-| B-15 | Estado y disponibilidad de vehículos (#75) | HU2/HU3 | P1 | B-04, B-14 | Estados/reglas aprobados bloquean asignación cuando corresponda; historial y transiciones probados. | M | Flota |
-| B-16 | Personal, cuadrillas, turnos y disponibilidad (#76) | HU4/HU5/HU6 | P0 | B-04–B-07, B-09, B-11, B-13 | Implementa contratos OpenAPI y migraciones requeridas para composición/disponibilidad; aplica permisos por operación y evita ventanas solapadas según el schema v1. | L | Personal |
-| B-17 | API de rutas y barrios (#78/#79) | HU7/HU8/HU9 | P0 | B-02, B-04–B-07, B-09, B-11 | Implementa los métodos y GeoJSON WGS84 definidos en OpenAPI, mapea al DDL PostGIS y valida código/orden; no agrega rutas o métodos alternativos. | L | Rutas |
-| B-18 | Asignación transaccional (#81/#93) | HU10 | P0 | B-04–B-07, B-09, B-11, B-13–B-17 | Implementa `CreateAssignment`/`UpdateAssignment`, exige disponibilidad del conductor y recursos activos/asignables, deriva cuadrilla, aplica conflictos `409` y transacción sin cambiar payload v1; el runtime deja compatibilidad en selección manual hasta que Producto/Operaciones lo apruebe en #93 o defina una fuente verificable. | L | Operaciones |
-| B-19 | Segundo viaje/jornada (#83) | HU11 | P1 | Regla expresa en B-04; B-18 | Solo se habilita si producto valida capacidad, jornada, conflictos y criterio de aceptación; si no se aprueba, no se expone como comportamiento. | M | Operaciones |
+| B-15 | Estado y disponibilidad de vehículos (#75) | HU2/HU3 | P1 | B-04, B-14 | Implementado: transiciones aprobadas y probadas; la API rechaza vehículos inactivos o que no estén `AVAILABLE` en asignaciones nuevas. | M | Flota |
+| B-16 | Personal, cuadrillas, turnos y disponibilidad (#76) | HU4/HU5/HU6 | P0 | B-04–B-07, B-09, B-11, B-13 | Implementado: contratos OpenAPI y migraciones para composición/disponibilidad; permisos por operación y ventanas individuales sin solapamiento. La asignación valida al conductor y a cada miembro activo de la cuadrilla derivada. | L | Personal |
+| B-17 | API de rutas y barrios (#78/#79) | HU7/HU8/HU9 | P0 | B-02, B-04–B-07, B-09, B-11 | Implementado: métodos y GeoJSON WGS84 de OpenAPI, persistencia PostGIS y validación de jerarquía, códigos y orden. | L | Rutas |
+| B-18 | Asignación transaccional (#81/#93) | HU10 | P0 | B-04–B-07, B-09, B-11, B-13–B-17 | Implementado: `CreateAssignment`/`UpdateAssignment` validan estado, disponibilidad, horario, cuadrilla derivada y conflictos `409` dentro de transacciones sin cambiar el payload v1. #93 acepta la selección manual de conductor, vehículo y microrruta; la API no certifica su compatibilidad automáticamente. | L | Operaciones |
+| B-19 | Segundo viaje/jornada (#83) | HU11 | P1 | Nueva decisión y fuente aprobada en #83; B-18 | Diferida fuera del MVP actual. No implementar ni exponer la regla sin aprobar capacidad, cuándo se permite, jornada y conflictos. Los conflictos genéricos de asignación ya existentes no habilitan HU11. Reabrir esta tarea cuando se adjunte la decisión. | M | Operaciones |
 | B-20 | Auditoría de cambios (#84) | HU12 | P1 | B-13, B-18 | Actor, instante, acción y valores anteriores/nuevos quedan trazados; rutas normales no permiten alterar auditoría; lectura autorizada. | M | Auditoría |
 | B-21 | Orden de trabajo (#85) | HU de orden si queda en alcance | P1 | B-18, decisión de alcance | Se crea/consulta desde asignación aprobada; unicidad y estado definidos; impresión sigue P2 hasta priorización. | M | Operaciones |
 
@@ -112,7 +112,7 @@ flowchart TD
   B15 --> B18[B-18 Asignaciones]
   B16 --> B18
   B17 --> B18
-  B18 --> B19[B-19 Segundo viaje condicionado]
+  B18 --> B19[B-19 HU11 diferida]
   B18 --> B20[B-20 Auditoría]
   B18 --> B21[B-21 Orden]
 ```

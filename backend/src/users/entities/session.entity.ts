@@ -2,7 +2,6 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -26,8 +25,8 @@ export class Session {
   @Column({ type: 'char', length: 64, name: 'token_hash', select: false })
   tokenHash: string;
 
-  @Column({ type: 'inet', nullable: true, name: 'request_ip' })
-  requestIp: string | null;
+  @Column({ type: 'inet', name: 'request_ip' })
+  requestIp: string;
 
   @Column({ type: 'boolean', default: true, name: 'is_active' })
   isActive: boolean;

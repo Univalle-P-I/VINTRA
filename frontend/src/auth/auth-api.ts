@@ -1,9 +1,11 @@
-import { apiRequest } from "../api/client"
+import { apiRequest, isPendingService } from "../api/client"
 import type { AuthSession, AuthUser, UserRole } from "../api/types"
 import type { Role } from "../domain"
 import { clearTokens, readTokens, saveTokens } from "./session-store"
 
 export type { AuthUser }
+
+let currentUserRequest: Promise<AuthUser | null> | null = null
 
 /**
  * Equivalencia acordada en el contrato: ADMIN → admin, OP → ops, DRIVER → driver.
@@ -30,20 +32,50 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   return session.user
 }
 
+/** Solicita por correo un enlace de restablecimiento, sin exponer si la cuenta existe. */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await apiRequest<void>("/auth/password-reset-requests", {
+    method: "POST",
+    body: { email: email.trim().toLowerCase() },
+    auth: false,
+  })
+}
+
+/** Establece una contraseña con el token de un solo uso recibido por correo. */
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  await apiRequest<void>("/auth/password-resets", {
+    method: "POST",
+    body: { token, newPassword },
+    auth: false,
+  })
+}
+
 /** Recupera la cuenta de una sesión guardada (por ejemplo, al recargar la página). */
 export async function fetchCurrentUser(): Promise<AuthUser | null> {
   if (!readTokens()) return null
-  return apiRequest<AuthUser>("/auth/me")
+  currentUserRequest ??= apiRequest<AuthUser>("/auth/me")
+    .catch((error: unknown) => {
+      // /auth/me puede no estar publicado todavía; eso no invalida los tokens.
+      if (isPendingService(error)) return null
+      throw error
+    })
+    .finally(() => { currentUserRequest = null })
+  return currentUserRequest
 }
 
-/** Cierra la sesión en el backend; los tokens locales se borran aunque falle. */
+/**
+ * `PATCH /auth/password`. El backend exige la contraseña actual, revoca las
+ * demás sesiones de la cuenta y mantiene la actual. Una contraseña actual
+ * incorrecta responde 401.
+ */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await apiRequest<void>("/auth/password", { method: "PATCH", body: { currentPassword, newPassword } })
+}
+
+/** Revoca la sesión en el servidor y siempre limpia los tokens locales. */
 export async function logout(): Promise<void> {
   try {
-    if (readTokens()) {
-      await apiRequest<void>("/auth/logout", { method: "POST", retryOnUnauthorized: false })
-    }
-  } catch {
-    // Si el backend no responde, la sesión local se cierra igual.
+    await apiRequest<void>("/auth/logout", { method: "POST" })
   } finally {
     clearTokens()
   }

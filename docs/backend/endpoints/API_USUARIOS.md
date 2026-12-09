@@ -2,24 +2,26 @@
 
 ## Estado del módulo
 
-El contrato de usuarios está aprobado en
-[OpenAPI](../../openapi.yaml), pero sigue **pendiente de runtime**: `UsersController`
-no contiene handlers y los métodos de `UserService` están incompletos. No se
-deben presentar estas rutas como disponibles.
+`UsersController` y `UserService` implementan las operaciones contractuales de
+consulta, creación, actualización y gestión de roles descritas en
+[OpenAPI](../../openapi.yaml). La marca `implemented` confirma que existe un
+handler; la conformidad completa se valida por operación con las pruebas del
+backend.
 
 | Método | Ruta | Propósito | Acceso | Runtime |
 | --- | --- | --- | --- | --- |
-| GET | `/api/v1/users` | Listar y filtrar cuentas. | ADMIN | Pendiente |
-| POST | `/api/v1/users` | Crear una cuenta y su perfil inicial. | ADMIN | Pendiente |
-| GET | `/api/v1/users/{userId}` | Consultar una cuenta y su perfil. | ADMIN | Pendiente |
-| PATCH | `/api/v1/users/{userId}` | Actualizar datos o estado de una cuenta. | ADMIN | Pendiente |
-| POST | `/api/v1/users/{userId}/profiles` | Asignar un rol a una cuenta. | ADMIN | Pendiente |
+| GET | `/api/v1/users` | Listar y filtrar cuentas. | ADMIN | Implementado |
+| POST | `/api/v1/users` | Crear una cuenta y su perfil inicial. | ADMIN | Implementado |
+| GET | `/api/v1/users/{userId}` | Consultar una cuenta y sus perfiles. | ADMIN | Implementado |
+| PATCH | `/api/v1/users/{userId}` | Actualizar datos o estado de una cuenta. | ADMIN | Implementado |
+| POST | `/api/v1/users/{userId}/profiles` | Asignar o reactivar un rol. | ADMIN | Implementado |
+| DELETE | `/api/v1/users/{userId}/profiles/{userRole}` | Desactivar un rol. | ADMIN | Implementado |
 
 ## Campos y validaciones contractuales
 
-`GET /users` admite los filtros opcionales `q` (nombre o documento),
-`userRole` (`ADMIN`, `OP` o `DRIVER`) e `isActive`. Las colecciones se devuelven
-como arreglos y no tienen paginación en v1.
+`GET /users` admite los filtros opcionales `q` (nombre o documento), `userRole`
+(`ADMIN`, `OP` o `DRIVER`) e `isActive`. Las colecciones se devuelven como
+arreglos y no tienen paginación en v1.
 
 `POST /users` requiere:
 
@@ -31,14 +33,18 @@ como arreglos y no tienen paginación en v1.
 - `userStatus`: `ACTIVE` o `INACTIVE`.
 - `phone` es opcional; `isActive` es opcional y por defecto `true`.
 
-El body no acepta contraseña ni hash. El backend debe gestionar las credenciales
-mediante el flujo de restablecimiento. `userStatus` e `isActive` son campos
-distintos y no se deben intercambiar.
+El body no acepta contraseña ni hash. La cuenta inicia una credencial mediante
+el flujo de restablecimiento. `userStatus` e `isActive` son campos distintos.
+Las respuestas incluyen los roles activos y mantienen `userRole` como campo de
+compatibilidad.
 
-`PATCH /users/{userId}` solo admite los campos modificables definidos en el
-esquema `UpdateUser`. El perfil se asigna de forma independiente mediante
-`POST /users/{userId}/profiles`, cuyo body contiene únicamente `userRole`.
-Los detalles de request, response y errores (`400`, `401`, `403`, `404`, `409`
+`PATCH /users/{userId}` solo admite los campos modificables definidos en
+`UpdateUser`. `POST /users/{userId}/profiles` asigna/reactiva un rol y
+`DELETE /users/{userId}/profiles/{userRole}` lo desactiva. No se puede dejar la
+cuenta sin roles, quitar el propio rol ADMIN, eliminar al último administrador
+activo ni quitar DRIVER mientras la cuenta tenga un conductor activo.
+
+Los detalles de requests, responses y errores (`400`, `401`, `403`, `404`, `409`
 y `500`, según operación) están en [OpenAPI](../../openapi.yaml).
 
 ## Alineación con el DER v2
@@ -50,6 +56,4 @@ contacto, estado y credenciales. Los roles se almacenan por separado en
 parte del modelo vigente. `pwd_hash` nunca se expone en respuestas.
 
 La referencia de columnas y restricciones es el
-[diccionario de datos](../../base-de-datos/diccionario-de-datos.md). Las rutas
-del contrato no se consideran implementadas hasta que sus handlers coincidan
-con OpenAPI y el modelo aprobado.
+[diccionario de datos](../../base-de-datos/diccionario-de-datos.md).

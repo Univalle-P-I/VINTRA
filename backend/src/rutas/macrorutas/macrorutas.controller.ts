@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Patch,
   Param,
   ParseUUIDPipe,
   Post,
@@ -20,6 +21,7 @@ import {
 import { Roles } from '../../common/decorators/roles.decorator';
 import { roles } from '../../common/enums/roles.enum';
 import { CreateMacrorouteDto } from './dto/create-macroroute.dto';
+import { UpdateMacrorouteGeometryDto } from './dto/update-macroroute-geometry.dto';
 import { ListMacroroutesQueryDto } from './dto/list-macroroutes-query.dto';
 import { MacrorouteContractResponseDto } from './dto/macroroute-contract-response.dto';
 import { MacrorouteDetailResponseDto } from './dto/macroroute-detail-response.dto';
@@ -53,6 +55,22 @@ export class MacrorutasController {
   @ApiBadRequestResponse({ description: 'Solicitud inválida.' })
   listar(@Query() query: ListMacroroutesQueryDto) {
     return this.macrorutasService.listar(query);
+  }
+
+  @Patch(':id')
+  @Roles(roles.ADMIN)
+  @ApiOkResponse({
+    description: 'Geometría de la macroruta actualizada.',
+    type: MacrorouteContractResponseDto,
+  })
+  @ApiBadRequestResponse({ description: 'Solicitud inválida.' })
+  @ApiNotFoundResponse({ description: 'Macroruta no encontrada.' })
+  @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
+  actualizarGeometria(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateMacrorouteGeometryDto,
+  ) {
+    return this.macrorutasService.actualizarGeometria(id, dto);
   }
 
   @Get(':id')

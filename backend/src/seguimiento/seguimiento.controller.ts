@@ -2,8 +2,8 @@ import { Controller } from '@nestjs/common';
 import { SeguimientoService } from './seguimiento.service';
 
 /**
- * Estructura inicial (#131): sin endpoints.
- * La captura y la consulta de posiciones GPS se implementan después.
+ * Base del módulo para las operaciones de posición por asignación, aún pendientes.
+ * GET /map-data se expone en MapDataController.
  */
 @Controller('seguimiento')
 export class SeguimientoController {

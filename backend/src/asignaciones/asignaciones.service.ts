@@ -9,6 +9,7 @@ import {
   Brackets,
   DataSource,
   EntityManager,
+  In,
   QueryFailedError,
   Repository,
 } from 'typeorm';
@@ -121,6 +122,16 @@ export class AsignacionesService {
     if (query.crewId) {
       queryBuilder.andWhere('crew.id = :crewId', { crewId: query.crewId });
     }
+    if (query.driverId) {
+      queryBuilder.andWhere('driver.id = :driverId', {
+        driverId: query.driverId,
+      });
+    }
+    if (query.assignmentStatus) {
+      queryBuilder.andWhere('assignment.assignmentStatus = :assignmentStatus', {
+        assignmentStatus: query.assignmentStatus,
+      });
+    }
     if (query.vehicleId) {
       queryBuilder.andWhere('vehicle.id = :vehicleId', {
         vehicleId: query.vehicleId,
@@ -224,7 +235,7 @@ export class AsignacionesService {
           }),
         );
         const saved = await this.loadAssignment(manager, assignment.id);
-        return this.toResponse(saved, []);
+        return this.toResponse(saved, [], manager);
       });
     } catch (error) {
       this.mapDatabaseError(error);
@@ -469,7 +480,7 @@ export class AsignacionesService {
 
         const saved = await repository.save(assignment);
         const updated = await this.loadAssignment(manager, saved.id);
-        return this.toResponse(updated, responseConflicts);
+        return this.toResponse(updated, responseConflicts, manager);
       });
     } catch (error) {
       this.mapDatabaseError(error);
@@ -720,11 +731,40 @@ export class AsignacionesService {
     });
   }
 
+  /**
+   * Nombres de las cuentas de los conductores, en una sola consulta. Así el
+   * jefe de operaciones ve a quién está asignado cada recorrido sin `GET /users`.
+   */
+  private async driverNames(
+    userAccountIds: string[],
+    manager?: EntityManager,
+  ): Promise<Map<string, string>> {
+    const ids = [...new Set(userAccountIds)];
+    if (ids.length === 0) return new Map();
+    const repository =
+      manager?.getRepository(UserAccount) ?? this.userAccountRepository;
+    const accounts = await repository.find({
+      where: { id: In(ids) },
+      select: { id: true, firstName: true, lastName: true },
+    });
+    return new Map(
+      accounts.map((account) => [
+        account.id,
+        `${account.firstName} ${account.lastName}`.trim(),
+      ]),
+    );
+  }
+
   private async toResponse(
     assignment: Assignment,
     knownConflicts?: AssignmentConflict[],
+    manager?: EntityManager,
+    knownNames?: Map<string, string>,
   ) {
     const relations = assignment as Assignment & AssignmentRelations;
+    const names =
+      knownNames ??
+      (await this.driverNames([relations.driver.userAccountId], manager));
     const conflicts =
       knownConflicts ??
       (isResourceReserving(assignment.assignmentStatus, assignment.isActive)
@@ -746,6 +786,10 @@ export class AsignacionesService {
     return {
       id: assignment.id,
       driverId: relations.driver.id,
+      driver: {
+        id: relations.driver.id,
+        fullName: names.get(relations.driver.userAccountId) ?? null,
+      },
       microrouteScheduleId: relations.microrouteSchedule.id,
       vehicleId: relations.vehicle.id,
       assignmentStatus: assignment.assignmentStatus,
@@ -923,11 +967,19 @@ export class AsignacionesService {
       }
     }
 
+    const names = await this.driverNames(
+      assignments.map(
+        (assignment) =>
+          (assignment as Assignment & AssignmentRelations).driver.userAccountId,
+      ),
+    );
     return Promise.all(
       assignments.map((assignment) =>
         this.toResponse(
           assignment,
           conflictsByAssignment.get(assignment.id) ?? [],
+          undefined,
+          names,
         ),
       ),
     );

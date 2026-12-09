@@ -48,7 +48,13 @@ export interface paths {
         /** List drivers */
         get: operations["listDrivers"];
         put?: never;
-        /** Register a driver */
+        /**
+         * Register a driver
+         * @description The account must exist and have an active DRIVER profile (400 otherwise).
+         *     Each account has at most one driver record: registering it again returns 409,
+         *     even if the existing record is inactive; reactivate it with
+         *     `PATCH /personal/drivers/{id}` instead.
+         */
         post: operations["createDriver"];
         delete?: never;
         options?: never;
@@ -338,7 +344,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get the authenticated account and roles (contracted) */
+        /** Get the authenticated account and roles */
         get: operations["getCurrentUser"];
         put?: never;
         post?: never;
@@ -358,7 +364,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Rotate session tokens (contracted)
+         * Rotate session tokens
          * @description A refresh token is single-use. A successful request revokes the presented
          *     token and returns a new access/refresh pair. Reuse, expiration, or
          *     revocation returns 401. The token is supplied in the request body.
@@ -380,7 +386,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Revoke the current session (contracted)
+         * Revoke the current session
          * @description Revoke the session associated with the authenticated request.
          */
         post: operations["logout"];
@@ -400,7 +406,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Request a password-reset link (contracted)
+         * Request a password-reset link
          * @description This operation is part of the v1 authentication contract. Return the
          *     same 202 response whether or not the email is registered. Derive the
          *     request IP on the server; the client must not submit it.
@@ -422,14 +428,34 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reset a password using a single-use token (contracted)
-         * @description Based on the existing ResetPwdDto and password_reset_token migration; no controller handler exists.
+         * Reset a password using a single-use token
+         * @description A valid single-use token changes the password and revokes all active sessions.
          */
         post: operations["resetPassword"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the authenticated user's password
+         * @description Requires the current password. Revokes all other sessions and keeps the current session active.
+         */
+        patch: operations["changePassword"];
         trace?: never;
     };
     "/api/v1/users": {
@@ -440,13 +466,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List and filter user accounts (contracted)
+         * List and filter user accounts
          * @description Supports PeoplePanel name/document search and role filtering.
          */
         get: operations["listUsers"];
         put?: never;
         /**
-         * Create an account and its initial profile (contracted)
+         * Create an account and its initial profile
          * @description This aggregates `user_account` and `profile` creation. The current
          *     Frontend form must be updated to send the fields in CreateUser. The
          *     server creates pwd_hash and provisions the initial credential through
@@ -470,14 +496,19 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Get an account and its profile (contracted) */
+        /** Get an account and its profile */
         get: operations["getUser"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Update user details or active state (contracted) */
+        /**
+         * Update user details or active state
+         * @description Disabling an account (`userStatus: INACTIVE` or `isActive: false`) revokes its sessions.
+         *     It returns 409 when the actor tries to disable their own account, or when the
+         *     account is the only enabled administrator. Duplicate emails also return 409.
+         */
         patch: operations["updateUser"];
         trace?: never;
     };
@@ -493,11 +524,38 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Assign a profile role to a user (contracted)
+         * Assign a profile role to a user
          * @description Profile roles are persisted separately in `profile`; map UI roles to ADMIN, OP, or DRIVER.
          */
         post: operations["createUserProfile"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{userId}/profiles/{userRole}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+                userRole: components["schemas"]["UserRole"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a profile role from a user
+         * @description Deactivates the profile; `POST /users/{userId}/profiles` can restore it.
+         *     Returns 404 when the account does not have that role active, and 409 when
+         *     removing it would leave the account without roles, when the actor removes
+         *     their own ADMIN role, when it would leave no enabled administrator, or when
+         *     removing DRIVER while the account still has an active driver record.
+         */
+        delete: operations["removeUserProfile"];
         options?: never;
         head?: never;
         patch?: never;
@@ -562,7 +620,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update a macroroute geometry
+         * @description Updates only the geometry; the macroroute code, name, and active state are preserved.
+         */
+        patch: operations["updateMacrorouteGeometry"];
         trace?: never;
     };
     "/api/v1/microrutas": {
@@ -688,6 +750,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deactivate a route schedule
+         * @description Soft deactivation retains the schedule and microroute association rows referenced by historical assignments.
+         */
+        delete: operations["deactivateSchedule"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a route schedule
+         * @description Updates schedule fields and weekday associations while retaining historical association IDs.
+         */
+        patch: operations["updateSchedule"];
+        trace?: never;
+    };
     "/api/v1/drivers/{driverId}/availability": {
         parameters: {
             query?: never;
@@ -765,7 +853,7 @@ export interface paths {
         };
         /**
          * List and filter assignments (contracted)
-         * @description Supports operations filters by date, crew, vehicle, and microroute.
+         * @description Supports operations filters by date, crew, driver, status, vehicle, and microroute.
          *     Results use 1-based pagination with a default page size of 20 and a
          *     maximum limit of 100 items per page.
          *     The contracted response includes derived display data and conflict
@@ -920,7 +1008,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get route geometry and position data for map views (contracted)
+         * Get route geometry and position data for map views
          * @description Aggregates GeoJSON from macroroute, microroute, and btura_neighborhood
          *     with position samples. The response mirrors frontend MapData; access to
          *     live positions must be role-filtered and citizen exposure is not assumed.
@@ -942,8 +1030,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get overview metrics and alerts (contracted)
-         * @description Derived from vehicle, crew, route, schedule, and assignment tables. date is interpreted as a calendar day in America/Bogota. Conflict rules use overlapping scheduled intervals for the same vehicle or derived crew.
+         * Get overview metrics and alerts
+         * @description Derived from vehicle, crew, route, schedule, and assignment tables. date is interpreted as a calendar day in America/Bogota. ASSIGNMENT_CONFLICT counts distinct active SCHEDULED or IN_PROGRESS assignments that overlap in time and share a vehicle, driver, derived crew, or microroute.
          */
         get: operations["getDashboardSummary"];
         put?: never;
@@ -1010,6 +1098,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             userAccountId: string;
+            /** @description First and last name of the driver's account, so OP can identify drivers without `GET /users`. Always sent; optional only so older clients keep compiling. */
+            fullName?: string | null;
             /** Format: uuid */
             crewId: string | null;
             /** Format: date-time */
@@ -1208,6 +1298,15 @@ export interface components {
             lastName: string;
             roles: components["schemas"]["UserRole"][];
         };
+        ChangePassword: {
+            /** Format: password */
+            currentPassword: string;
+            /**
+             * Format: password
+             * @description Must include uppercase, lowercase, number, and symbol.
+             */
+            newPassword: string;
+        };
         CreateUser: {
             /** @enum {string} */
             documentType: "CC";
@@ -1253,7 +1352,10 @@ export interface components {
             /** @enum {string} */
             userStatus: "ACTIVE" | "INACTIVE";
             isActive: boolean;
+            /** @description First active profile, kept for compatibility. Use `roles` for every active profile. */
             userRole: components["schemas"]["UserRole"];
+            /** @description Every active profile role of the account, oldest first. The backend always sends it; it is optional only so older clients keep compiling. */
+            roles?: components["schemas"]["UserRole"][];
         };
         Profile: {
             /** Format: uuid */
@@ -1295,6 +1397,9 @@ export interface components {
         CreateMacroroute: {
             code: string;
             name: string;
+            geom: components["schemas"]["MultiLineString"];
+        };
+        UpdateMacrorouteGeometry: {
             geom: components["schemas"]["MultiLineString"];
         };
         Macroroute: {
@@ -1359,6 +1464,15 @@ export interface components {
             endTime: string;
             daysOfWeek: number[];
         };
+        UpdateSchedule: {
+            name?: string;
+            /** Format: uuid */
+            microrouteId?: string;
+            startTime?: string;
+            endTime?: string;
+            daysOfWeek?: number[];
+            isActive?: boolean;
+        };
         Schedule: {
             /**
              * Format: uuid
@@ -1372,6 +1486,21 @@ export interface components {
             startTime: string;
             endTime: string;
             daysOfWeek: number[];
+            /** @description Per-day microroute_schedule links; use the ID for assignment creation. Alias for dayAssociations. */
+            days: {
+                dayOfWeek: number;
+                /** Format: uuid */
+                microrouteScheduleId: string;
+            }[];
+            /**
+             * @deprecated
+             * @description Backward-compatible alias for days. Use days for assignment creation.
+             */
+            dayAssociations: {
+                dayOfWeek: number;
+                /** Format: uuid */
+                microrouteScheduleId: string;
+            }[];
             isActive: boolean;
         };
         /** @description Driver availability windows for a requested time range. */
@@ -1451,6 +1580,7 @@ export interface components {
             id: string;
             /** Format: uuid */
             driverId: string;
+            driver: components["schemas"]["DriverSummary"];
             /** Format: uuid */
             microrouteScheduleId: string;
             /** Format: uuid */
@@ -1546,6 +1676,12 @@ export interface components {
                 id: string;
                 fullName: string;
             }[];
+        };
+        /** @description Driver and the name of their account, so OP can identify the driver without `GET /users`. */
+        DriverSummary: {
+            /** Format: uuid */
+            id: string;
+            fullName: string | null;
         };
         CrewSummary: {
             /** Format: uuid */
@@ -1833,6 +1969,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ApiError"];
+            409: components["responses"]["ApiError"];
             500: components["responses"]["ApiError"];
         };
     };
@@ -2708,6 +2845,31 @@ export interface operations {
             500: components["responses"]["ApiError"];
         };
     };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePassword"];
+            };
+        };
+        responses: {
+            /** @description Password changed; other sessions revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["ApiError"];
+            500: components["responses"]["ApiError"];
+        };
+    };
     listUsers: {
         parameters: {
             query?: {
@@ -2834,6 +2996,7 @@ export interface operations {
             401: components["responses"]["ApiError"];
             403: components["responses"]["ApiError"];
             404: components["responses"]["ApiError"];
+            409: components["responses"]["ApiError"];
             500: components["responses"]["ApiError"];
         };
     };
@@ -2856,6 +3019,35 @@ export interface operations {
         responses: {
             /** @description Profile assigned. */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            400: components["responses"]["ApiError"];
+            401: components["responses"]["ApiError"];
+            403: components["responses"]["ApiError"];
+            404: components["responses"]["ApiError"];
+            409: components["responses"]["ApiError"];
+            500: components["responses"]["ApiError"];
+        };
+    };
+    removeUserProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+                userRole: components["schemas"]["UserRole"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Profile deactivated. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2976,6 +3168,37 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Macroroute detail including its geometry and active state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Macroroute"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["ApiError"];
+            403: components["responses"]["ApiError"];
+            404: components["responses"]["ApiError"];
+            500: components["responses"]["ApiError"];
+        };
+    };
+    updateMacrorouteGeometry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["UuidId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMacrorouteGeometry"];
+            };
+        };
+        responses: {
+            /** @description Updated macroroute. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3190,6 +3413,8 @@ export interface operations {
     listSchedules: {
         parameters: {
             query?: {
+                /** @description Filter active or inactive schedules. */
+                isActive?: boolean;
                 microrouteId?: string;
                 dayOfWeek?: number;
                 /** @description Search schedule or microroute display names. */
@@ -3256,6 +3481,62 @@ export interface operations {
             403: components["responses"]["ApiError"];
             409: components["responses"]["ApiError"];
             500: components["responses"]["ApiError"];
+        };
+    };
+    deactivateSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Schedule deactivated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            401: components["responses"]["ApiError"];
+            403: components["responses"]["ApiError"];
+            404: components["responses"]["ApiError"];
+        };
+    };
+    updateSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSchedule"];
+            };
+        };
+        responses: {
+            /** @description Updated schedule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["ApiError"];
+            403: components["responses"]["ApiError"];
+            404: components["responses"]["ApiError"];
+            409: components["responses"]["ApiError"];
         };
     };
     getDriverAvailability: {
@@ -3400,6 +3681,9 @@ export interface operations {
                 from?: string;
                 to?: string;
                 crewId?: string;
+                /** @description Only assignments of this driver (`driver.id`, not the user account id). */
+                driverId?: string;
+                assignmentStatus?: components["schemas"]["AssignmentStatus"];
                 vehicleId?: string;
                 microrouteId?: string;
                 /** @description 1-based page number; defaults to 1. */
@@ -3686,6 +3970,8 @@ export interface operations {
                 assignmentId?: string;
                 from?: string;
                 to?: string;
+                /** @description Maximum number of recent positions to return (1-1000; defaults to 500). */
+                limit?: number;
             };
             header?: never;
             path?: never;

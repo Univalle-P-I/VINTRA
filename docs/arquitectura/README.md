@@ -48,15 +48,15 @@ La arquitectura lógica separa la interfaz de usuario, la API y la persistencia 
 
 | Componente | Tecnología | Responsabilidad | Estado documental |
 | --- | --- | --- | --- |
-| Base de datos | PostgreSQL | Almacenar y organizar la información del sistema. | Definido; instalación pendiente. |
-| Runtime backend | Node.js | Proporcionar el entorno de ejecución del servidor. | Definido; versión pendiente. |
-| Framework backend | NestJS | Organizar módulos, controladores, servicios y API REST. | Definido; configuración pendiente. |
+| Base de datos | PostgreSQL | Almacenar y organizar la información del sistema. | Configurado en backend y Compose; aplicación por entorno se verifica por separado. |
+| Runtime backend | Node.js | Proporcionar el entorno de ejecución del servidor. | Configurado para desarrollo y CI. |
+| Framework backend | NestJS | Organizar módulos, controladores, servicios y API REST. | Implementado en el backend. |
 | Lenguaje backend | TypeScript | Implementar la lógica del backend mediante tipado estático. | Definido. |
-| Acceso a datos | TypeORM | Gestionar entidades, repositorios y operaciones con PostgreSQL. | Definido; integración pendiente. |
-| Frontend | React + Vite | Construir y ejecutar la interfaz web. | Definido; configuración pendiente. |
-| Comunicación HTTP | API REST + Axios | Permitir que el frontend consuma los endpoints del backend. | Definido; integración pendiente. |
+| Acceso a datos | TypeORM | Gestionar entidades, repositorios y operaciones con PostgreSQL. | Integrado; esquema gestionado mediante migraciones. |
+| Frontend | React + Vite | Construir y ejecutar la interfaz web. | Implementado y conectado a la API. |
+| Comunicación HTTP | API REST + Axios | Permitir que el frontend consuma los endpoints del backend. | Integrada; el contrato normativo está en OpenAPI v1. |
 | Control de versiones | Git | Registrar cambios y facilitar el trabajo colaborativo. | En proceso de adopción. |
-| Pruebas de API | Cliente HTTP de pruebas (por definir) | Enviar solicitudes y verificar respuestas de los endpoints. | Herramienta por seleccionar. |
+| Pruebas de API | Jest/Supertest y Vitest | Verificar backend, API y frontend. | Configurados; los resultados dependen de cada ejecución. |
 
 ## Justificación de las herramientas
 
@@ -205,4 +205,4 @@ La implementación definitiva de cada componente, sus integraciones y los servic
 
 El frontend consulta `GET /health` y `GET /health/db` con un timeout de cinco segundos. La primera respuesta confirma que NestJS está disponible; la segunda ejecuta `SELECT NOW()` mediante TypeORM y confirma la conexión a PostgreSQL. La pantalla de estado muestra cada resultado y permite repetir la comprobación.
 
-Para arrancar el conjunto con Docker Compose y verificar ambos estados, sigue [las instrucciones del README raíz](../../README.md#ejecutar-la-prueba-de-conexión). El puerto HTTP del backend debe configurarse como número TCP; el proceso convierte `PORT` a número y rechaza valores fuera del rango permitido.
+Para arrancar el conjunto con Docker Compose y verificar ambos estados, sigue [las instrucciones del README raíz](../../README.md#iniciar-en-local). El puerto HTTP del backend debe configurarse como número TCP; el proceso convierte `PORT` a número y rechaza valores fuera del rango permitido.

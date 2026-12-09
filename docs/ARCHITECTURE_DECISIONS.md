@@ -45,17 +45,17 @@ Una decisión marcada `Aceptada` debe estar respaldada por aprobación del equip
 
 ## ADR-006 — Autenticación y permisos
 
-- **Estado:** Contrato HTTP definido por OpenAPI v1.0.0; handlers y guards por operación aún requieren implementación.
+- **Estado:** Handlers de autenticación y guards JWT/roles implementados; la disponibilidad y conformidad de cada operación se registra en OpenAPI.
 - **Contexto:** Las operaciones de negocio requieren identidad autenticada, y el rol de la UI no es una fuente de autoridad. El enum del esquema contiene `ADMIN`, `OP` y `DRIVER`.
 - **Decisión:** Usar Bearer JWT. Login recibe email y contraseña; la identidad y sus roles provienen del perfil persistido. Refresh rota tokens de un solo uso. Cada operación protegida declara allowlist `x-vintra-roles`; las públicas declaran `security: []`. `CITIZEN` no es un rol de v1.
-- **Consecuencias:** B-13 implementa la política por operación y pruebas de autorización. Los algoritmos de hash, secretos, vencimientos no fijados por OpenAPI, rate limits y parámetros de despliegue se resuelven con seguridad/infraestructura sin cambiar el contrato de la API.
+- **Consecuencias:** Las pruebas de autorización verifican la política por operación. Los algoritmos de hash, secretos, vencimientos no fijados por OpenAPI, rate limits y parámetros de despliegue se resuelven con seguridad/infraestructura sin cambiar el contrato.
 
 ## ADR-007 — Geografía y rastreo
 
-- **Estado:** El esquema y OpenAPI v1 fijan geometrías PostGIS en SRID 4326 y su representación de intercambio GeoJSON; handlers e integración de mapa siguen pendientes.
+- **Estado:** Las rutas y `GET /map-data` implementan geometrías PostGIS en SRID 4326 y GeoJSON; el registro e historial de posiciones por asignación siguen pendientes.
 - **Contexto:** Las migraciones espaciales existen. La API v1 cubre geometrías de rutas/barrios y posiciones vinculadas a asignaciones; esto no equivale a ETA ni a una plataforma GPS en vivo.
 - **Decisión:** Los handlers v1 reciben/devuelven las formas GeoJSON y WGS84 descritas en `docs/openapi.yaml`, y mapean a las columnas espaciales existentes. Cualquier proveedor cartográfico, frecuencia de dispositivos, retención o ETA queda fuera del contrato publicado.
-- **Consecuencias:** Las PR de rutas y seguimiento implementan el formato publicado y sus permisos; cualquier cambio incompatible de forma o coordenadas exige versionar API primero.
+- **Consecuencias:** Las operaciones implementadas deben conservar el formato publicado y sus permisos; la captura de posiciones se implementará solo según el alcance aprobado. Cualquier cambio incompatible exige versionar API primero.
 
 ## ADR-008 — Configuración y secretos externos al código
 

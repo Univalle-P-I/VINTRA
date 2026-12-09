@@ -71,7 +71,7 @@ La siguiente tabla representa la planificación inicial del proyecto. La distrib
 | HU8 | Crear microrrutas | Alta | Sprint 2 |
 | HU9 | Asociar barrios a una microrruta | Alta | Sprint 2 |
 | HU10 | Asignar recursos a una microrruta | Alta | Sprint 2 |
-| HU11 | Gestionar doble recorrido de vehículo de 7 yd³ | Media | Sprint 2 |
+| HU11 | Gestionar doble recorrido de vehículo de 7 yd³ (diferida; fuera del MVP actual hasta aprobación en #83) | Media | Diferida; propuesta inicial para Sprint 2 |
 | HU12 | Trazabilidad de asignaciones | Media | Sprint 2 |
 
 ### 3.2. Información mínima de cada historia
@@ -119,7 +119,8 @@ La distribución presentada constituye una propuesta inicial y deberá revisarse
 
 ### Sprint 2. Rutas, asignaciones y trazabilidad
 
-**Historias previstas:** HU7, HU8, HU9, HU10, HU11 y HU12.
+**Historias inicialmente previstas:** HU7, HU8, HU9, HU10, HU11 y HU12. HU11
+queda diferida y fuera del MVP actual conforme a VIN-032/#83.
 
 **Objetivo funcional propuesto:** organizar las macrorrutas y microrrutas, asociar barrios, asignar recursos de acuerdo con las reglas operativas y consultar la trazabilidad de las asignaciones.
 
@@ -210,7 +211,7 @@ Las decisiones que puedan afectar el alcance, la planificación, las reglas de n
 | Validar los criterios de aceptación de HU1–HU12 | Célula Scrum y responsables funcionales | Por acordar | Pendiente |
 | Revisar y aprobar la Definition of Done | Equipo del proyecto | Por acordar | Pendiente |
 | Confirmar los objetivos y la capacidad de cada sprint | Equipo del proyecto | Por acordar | Pendiente |
-| Confirmar las reglas relacionadas con disponibilidad, asignaciones y doble recorrido | Responsables funcionales | Por acordar | Pendiente |
+| Reglas de disponibilidad y asignación; HU11/segundo recorrido | Responsables funcionales | 6 de diciembre de 2026 | Implementadas en #75/#76/#93; HU11 queda fuera del MVP actual según VIN-032/#83 |
 | Verificar la trazabilidad entre la planificación, GitHub y los entregables | Célula Scrum y responsables de desarrollo | Por acordar | Pendiente |
 
 Los responsables y las fechas deberán completarse con los acuerdos reales del equipo. Una vez resuelta una decisión, se registrará el resultado y se actualizará la documentación afectada.

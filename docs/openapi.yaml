@@ -16,9 +16,9 @@ tags:
   - name: Health
     description: Implemented public availability checks.
   - name: Authentication
-    description: Normative session contract; login is implemented and the remaining handlers are pending implementation.
+    description: Implemented login, session rotation, logout, current-user, and password management.
   - name: Users
-    description: Normative account/profile contract; handlers are pending implementation.
+    description: Implemented administrator account and profile management.
   - name: Personal
     description: Implemented driver and crew-member CRUD.
   - name: Crews
@@ -26,13 +26,13 @@ tags:
   - name: Vehicles
     description: Normative vehicle contract aligned with migrations 006 and 007. Runtime availability is reported per operation through x-vintra-implementation-status; implemented means a handler exists, not that it fully conforms to this contract.
   - name: Routes
-    description: Normative route and neighborhood contract; route handlers are implemented, while map-data handlers remain pending.
+    description: Implemented route and neighborhood catalogs, route schedules, and operational map data.
   - name: Schedules
     description: Normative route-schedule contract; handlers are implemented.
   - name: Assignments
     description: Normative assignment, history, and tracking contract; assignment and history handlers are implemented, while position-tracking handlers remain pending.
   - name: Dashboard
-    description: Normative aggregate read contract for the overview screen; handler is pending implementation.
+    description: Implemented operation summary and alerts for the overview screen.
 security:
   - bearerAuth: []
 x-vintra-authorization:
@@ -149,6 +149,11 @@ paths:
       operationId: createDriver
       x-vintra-roles: [ADMIN]
       summary: Register a driver
+      description: |
+        The account must exist and have an active DRIVER profile (400 otherwise).
+        Each account has at most one driver record: registering it again returns 409,
+        even if the existing record is inactive; reactivate it with
+        `PATCH /personal/drivers/{id}` instead.
       x-vintra-implementation-status: implemented
       requestBody:
         required: true
@@ -173,6 +178,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
 
         '403':
+          $ref: '#/components/responses/ApiError'
+        '409':
           $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
@@ -977,8 +984,8 @@ paths:
       tags: [Authentication]
       operationId: getCurrentUser
       x-vintra-roles: [ADMIN, OP, DRIVER]
-      summary: Get the authenticated account and roles (contracted)
-      x-vintra-implementation-status: pending
+      summary: Get the authenticated account and roles
+      x-vintra-implementation-status: implemented
       responses:
         '200':
           description: Account and profile roles resolved by the backend.
@@ -1000,13 +1007,13 @@ paths:
       tags: [Authentication]
       operationId: refreshSession
       x-vintra-roles: []
-      summary: Rotate session tokens (contracted)
+      summary: Rotate session tokens
       description: |
         A refresh token is single-use. A successful request revokes the presented
         token and returns a new access/refresh pair. Reuse, expiration, or
         revocation returns 401. The token is supplied in the request body.
       security: []
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1032,9 +1039,9 @@ paths:
       tags: [Authentication]
       operationId: logout
       x-vintra-roles: [ADMIN, OP, DRIVER]
-      summary: Revoke the current session (contracted)
+      summary: Revoke the current session
       description: Revoke the session associated with the authenticated request.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       responses:
         '204':
           description: Session revoked; no response body.
@@ -1052,13 +1059,13 @@ paths:
       tags: [Authentication]
       operationId: requestPasswordReset
       x-vintra-roles: []
-      summary: Request a password-reset link (contracted)
+      summary: Request a password-reset link
       description: |
         This operation is part of the v1 authentication contract. Return the
         same 202 response whether or not the email is registered. Derive the
         request IP on the server; the client must not submit it.
       security: []
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1084,10 +1091,10 @@ paths:
       tags: [Authentication]
       operationId: resetPassword
       x-vintra-roles: []
-      summary: Reset a password using a single-use token (contracted)
-      description: Based on the existing ResetPwdDto and password_reset_token migration; no controller handler exists.
+      summary: Reset a password using a single-use token
+      description: A valid single-use token changes the password and revokes all active sessions.
       security: []
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1116,14 +1123,37 @@ paths:
 
         '500':
           $ref: '#/components/responses/ApiError'
+  /api/v1/auth/password:
+    patch:
+      tags: [Authentication]
+      operationId: changePassword
+      x-vintra-roles: [ADMIN, OP, DRIVER]
+      summary: Change the authenticated user's password
+      description: Requires the current password. Revokes all other sessions and keeps the current session active.
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePassword'
+      responses:
+        '204':
+          description: Password changed; other sessions revoked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
   /api/v1/users:
     get:
       tags: [Users]
       operationId: listUsers
       x-vintra-roles: [ADMIN]
-      summary: List and filter user accounts (contracted)
+      summary: List and filter user accounts
       description: Supports PeoplePanel name/document search and role filtering.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: q
           in: query
@@ -1162,7 +1192,7 @@ paths:
       tags: [Users]
       operationId: createUser
       x-vintra-roles: [ADMIN]
-      summary: Create an account and its initial profile (contracted)
+      summary: Create an account and its initial profile
       description: |
         This aggregates `user_account` and `profile` creation. The current
         Frontend form must be updated to send the fields in CreateUser. The
@@ -1170,7 +1200,7 @@ paths:
         the password-reset flow; the request never accepts a password or hash.
         userStatus and isActive map to separate database fields and remain
         independent in requests and responses.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1217,8 +1247,8 @@ paths:
       tags: [Users]
       operationId: getUser
       x-vintra-roles: [ADMIN]
-      summary: Get an account and its profile (contracted)
-      x-vintra-implementation-status: pending
+      summary: Get an account and its profile
+      x-vintra-implementation-status: implemented
       responses:
         '200':
           description: Account and profile.
@@ -1240,8 +1270,12 @@ paths:
       tags: [Users]
       operationId: updateUser
       x-vintra-roles: [ADMIN]
-      summary: Update user details or active state (contracted)
-      x-vintra-implementation-status: pending
+      summary: Update user details or active state
+      description: |
+        Disabling an account (`userStatus: INACTIVE` or `isActive: false`) revokes its sessions.
+        It returns 409 when the actor tries to disable their own account, or when the
+        account is the only enabled administrator. Duplicate emails also return 409.
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1263,7 +1297,8 @@ paths:
           $ref: '#/components/responses/ApiError'
         '404':
           $ref: '#/components/responses/ApiError'
-
+        '409':
+          $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
   /api/v1/users/{userId}/profiles:
@@ -1278,9 +1313,9 @@ paths:
       tags: [Users]
       operationId: createUserProfile
       x-vintra-roles: [ADMIN]
-      summary: Assign a profile role to a user (contracted)
+      summary: Assign a profile role to a user
       description: Profile roles are persisted separately in `profile`; map UI roles to ADMIN, OP, or DRIVER.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -1310,6 +1345,50 @@ paths:
         '409':
           $ref: '#/components/responses/ApiError'
 
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/users/{userId}/profiles/{userRole}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userRole
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UserRole'
+    delete:
+      tags: [Users]
+      operationId: removeUserProfile
+      x-vintra-roles: [ADMIN]
+      summary: Remove a profile role from a user
+      description: |
+        Deactivates the profile; `POST /users/{userId}/profiles` can restore it.
+        Returns 404 when the account does not have that role active, and 409 when
+        removing it would leave the account without roles, when the actor removes
+        their own ADMIN role, when it would leave no enabled administrator, or when
+        removing DRIVER while the account still has an active driver record.
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: Profile deactivated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
   /api/v1/cuadrillas/{id}/members:
@@ -1417,6 +1496,38 @@ paths:
         '500':
           $ref: '#/components/responses/ApiError'
   /api/v1/macrorutas/{id}:
+    patch:
+      tags: [Routes]
+      operationId: updateMacrorouteGeometry
+      x-vintra-roles: [ADMIN]
+      summary: Update a macroroute geometry
+      description: Updates only the geometry; the macroroute code, name, and active state are preserved.
+      x-vintra-implementation-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMacrorouteGeometry'
+      responses:
+        '200':
+          description: Updated macroroute.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Macroroute'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
     get:
       tags: [Routes]
       operationId: getMacrorouteById
@@ -1672,6 +1783,12 @@ paths:
         required; there is no public or CITIZEN access in v1.
       x-vintra-implementation-status: implemented
       parameters:
+        - name: isActive
+          in: query
+          required: false
+          description: Filter active or inactive schedules.
+          schema:
+            type: boolean
         - name: microrouteId
           in: query
           required: false
@@ -1745,8 +1862,65 @@ paths:
           $ref: '#/components/responses/ApiError'
         '409':
           $ref: '#/components/responses/ApiError'
-
         '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/schedules/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Schedules]
+      operationId: updateSchedule
+      x-vintra-roles: [ADMIN, OP]
+      summary: Update a route schedule
+      description: Updates schedule fields and weekday associations while retaining historical association IDs.
+      x-vintra-implementation-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSchedule'
+      responses:
+        '200':
+          description: Updated schedule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+    delete:
+      tags: [Schedules]
+      operationId: deactivateSchedule
+      x-vintra-roles: [ADMIN, OP]
+      summary: Deactivate a route schedule
+      description: Soft deactivation retains the schedule and microroute association rows referenced by historical assignments.
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: Schedule deactivated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
           $ref: '#/components/responses/ApiError'
   /api/v1/drivers/{driverId}/availability:
     parameters:
@@ -1960,7 +2134,7 @@ paths:
       x-vintra-roles: [ADMIN, OP]
       summary: List and filter assignments (contracted)
       description: |
-        Supports operations filters by date, crew, vehicle, and microroute.
+        Supports operations filters by date, crew, driver, status, vehicle, and microroute.
         Results use 1-based pagination with a default page size of 20 and a
         maximum limit of 100 items per page.
         The contracted response includes derived display data and conflict
@@ -1986,6 +2160,18 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: driverId
+          in: query
+          required: false
+          description: Only assignments of this driver (`driver.id`, not the user account id).
+          schema:
+            type: string
+            format: uuid
+        - name: assignmentStatus
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AssignmentStatus'
         - name: vehicleId
           in: query
           required: false
@@ -2362,12 +2548,12 @@ paths:
       tags: [Routes]
       operationId: getMapData
       x-vintra-roles: [ADMIN, OP]
-      summary: Get route geometry and position data for map views (contracted)
+      summary: Get route geometry and position data for map views
       description: |
         Aggregates GeoJSON from macroroute, microroute, and btura_neighborhood
         with position samples. The response mirrors frontend MapData; access to
         live positions must be role-filtered and citizen exposure is not assumed.
-      x-vintra-implementation-status: pending
+      x-vintra-implementation-status: implemented
       parameters:
         - name: assignmentId
           in: query
@@ -2387,6 +2573,15 @@ paths:
           schema:
             type: string
             format: date-time
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of recent positions to return (1-1000; defaults to 500).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 500
       responses:
         '200':
           description: Map features and optional positions.
@@ -2408,9 +2603,9 @@ paths:
       tags: [Dashboard]
       operationId: getDashboardSummary
       x-vintra-roles: [ADMIN, OP]
-      summary: Get overview metrics and alerts (contracted)
-      description: Derived from vehicle, crew, route, schedule, and assignment tables. date is interpreted as a calendar day in America/Bogota. Conflict rules use overlapping scheduled intervals for the same vehicle or derived crew.
-      x-vintra-implementation-status: pending
+      summary: Get overview metrics and alerts
+      description: Derived from vehicle, crew, route, schedule, and assignment tables. date is interpreted as a calendar day in America/Bogota. ASSIGNMENT_CONFLICT counts distinct active SCHEDULED or IN_PROGRESS assignments that overlap in time and share a vehicle, driver, derived crew, or microroute.
+      x-vintra-implementation-status: implemented
       parameters:
         - name: date
           in: query
@@ -2602,6 +2797,9 @@ components:
         userAccountId:
           type: string
           format: uuid
+        fullName:
+          type: [string, 'null']
+          description: First and last name of the driver's account, so OP can identify drivers without `GET /users`. Always sent; optional only so older clients keep compiling.
         crewId:
           type: [string, 'null']
           format: uuid
@@ -2997,6 +3195,23 @@ components:
           items:
             $ref: '#/components/schemas/UserRole'
 
+    ChangePassword:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 128
+          format: password
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+          format: password
+          description: Must include uppercase, lowercase, number, and symbol.
+
     CreateUser:
       type: object
       additionalProperties: false
@@ -3087,7 +3302,13 @@ components:
         isActive:
           type: boolean
         userRole:
+          description: First active profile, kept for compatibility. Use `roles` for every active profile.
           $ref: '#/components/schemas/UserRole'
+        roles:
+          type: array
+          description: Every active profile role of the account, oldest first. The backend always sends it; it is optional only so older clients keep compiling.
+          items:
+            $ref: '#/components/schemas/UserRole'
 
     Profile:
       type: object
@@ -3202,6 +3423,14 @@ components:
         name:
           type: string
           maxLength: 120
+        geom:
+          $ref: '#/components/schemas/MultiLineString'
+
+    UpdateMacrorouteGeometry:
+      type: object
+      additionalProperties: false
+      required: [geom]
+      properties:
         geom:
           $ref: '#/components/schemas/MultiLineString'
 
@@ -3351,9 +3580,37 @@ components:
             minimum: 1
             maximum: 7
 
+    UpdateSchedule:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          maxLength: 20
+        microrouteId:
+          type: string
+          format: uuid
+        startTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+        endTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+        daysOfWeek:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        isActive:
+          type: boolean
+
     Schedule:
       type: object
-      required: [id, name, microrouteId, startTime, endTime, daysOfWeek, isActive]
+      required: [id, name, microrouteId, startTime, endTime, daysOfWeek, days, dayAssociations, isActive]
       properties:
         id:
           type: string
@@ -3377,6 +3634,35 @@ components:
             type: integer
             minimum: 1
             maximum: 7
+        days:
+          type: array
+          description: Per-day microroute_schedule links; use the ID for assignment creation. Alias for dayAssociations.
+          items:
+            type: object
+            required: [dayOfWeek, microrouteScheduleId]
+            properties:
+              dayOfWeek:
+                type: integer
+                minimum: 1
+                maximum: 7
+              microrouteScheduleId:
+                type: string
+                format: uuid
+        dayAssociations:
+          type: array
+          deprecated: true
+          description: Backward-compatible alias for days. Use days for assignment creation.
+          items:
+            type: object
+            required: [dayOfWeek, microrouteScheduleId]
+            properties:
+              dayOfWeek:
+                type: integer
+                minimum: 1
+                maximum: 7
+              microrouteScheduleId:
+                type: string
+                format: uuid
         isActive:
           type: boolean
 
@@ -3488,7 +3774,7 @@ components:
 
     Assignment:
       type: object
-      required: [id, driverId, microrouteScheduleId, vehicleId, assignmentStatus, scheduledStartAt, scheduledEndAt, isActive]
+      required: [id, driverId, driver, microrouteScheduleId, vehicleId, assignmentStatus, scheduledStartAt, scheduledEndAt, isActive]
       properties:
         id:
           type: string
@@ -3496,6 +3782,8 @@ components:
         driverId:
           type: string
           format: uuid
+        driver:
+          $ref: '#/components/schemas/DriverSummary'
         microrouteScheduleId:
           type: string
           format: uuid
@@ -3673,6 +3961,17 @@ components:
                 format: uuid
               fullName:
                 type: string
+
+    DriverSummary:
+      type: object
+      description: Driver and the name of their account, so OP can identify the driver without `GET /users`.
+      required: [id, fullName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: [string, 'null']
 
     CrewSummary:
       type: object

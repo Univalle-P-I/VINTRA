@@ -14,6 +14,7 @@ const ICONS: Record<string, string> = {
   plus: "M12 5v14M5 12h14",
   check: "m5 12 5 5 9-10",
   logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
+  key: "M8 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM10.8 13.2 20 4M16 8l2.5 2.5M18.5 5.5 21 8",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
 }
 
@@ -47,7 +48,7 @@ export function Button({
 }
 
 export function Field({
-  label, value, onChange, placeholder, type = "text", hint, error, required, inputMode, step, autoComplete,
+  label, value, onChange, placeholder, type = "text", hint, error, required, inputMode, step, autoComplete, disabled = false,
 }: {
   label: string
   value: string
@@ -60,6 +61,7 @@ export function Field({
   inputMode?: "numeric" | "decimal" | "text"
   step?: string
   autoComplete?: string
+  disabled?: boolean
 }) {
   const id = useId()
   return (
@@ -69,6 +71,7 @@ export function Field({
         aria-describedby={error ? `${id}-e` : hint ? `${id}-h` : undefined}
         aria-invalid={error ? true : undefined}
         autoComplete={autoComplete}
+        disabled={disabled}
         id={id}
         inputMode={inputMode}
         onChange={(event) => onChange(event.target.value)}

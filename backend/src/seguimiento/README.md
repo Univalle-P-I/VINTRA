@@ -1,60 +1,48 @@
 # Módulo Seguimiento
 
-Estructura inicial del módulo de seguimiento de vehículos de VINTRA
-(tarjeta #131). Prepara la entidad de posiciones geográficas para su futura
-integración con Asignaciones y los recursos operativos.
+Este módulo agrupa la lectura de datos geográficos para el mapa y la entidad
+que almacenará posiciones vinculadas a asignaciones.
 
-**Estado:** estructura sin endpoints ni lógica de negocio. No se implementa la
-captura ni la consulta de posiciones GPS.
+## Estado
+
+`GET /api/v1/map-data` está implementado en
+`MapDataController` y `MapDataService`. Devuelve GeoJSON de
+macrorrutas, microrrutas y barrios activos, además de posiciones ya persistidas.
+Admite filtros `assignmentId`, `from`, `to` y
+`limit`; por defecto consulta hasta 500 posiciones.
+
+El registro de nuevas posiciones y la consulta de historial por asignación
+siguen pendientes en las rutas contractuales
+`/assignments/{assignmentId}/positions`. `SeguimientoController`
+y `SeguimientoService` son actualmente estructura base para ese trabajo;
+no exponen endpoints de captura ni historial.
+
+El resumen `/api/v1/dashboard/summary` pertenece al módulo Dashboard,
+no a Seguimiento. El alcance actual no incluye GPS en vivo, ETA ni proveedores
+cartográficos externos.
 
 ## Estructura
 
-```text
-seguimiento/
-├── dto/
-│   └── create-vehicle-position.dto.ts
-├── entities/
-│   └── vehicle-position.entity.ts
-├── README.md
-├── seguimiento.controller.ts
-├── seguimiento.module.spec.ts
-├── seguimiento.module.ts
-└── seguimiento.service.ts
-```
+`MapDataController` y `MapDataService` implementan
+`GET /map-data`. `SeguimientoController` y
+`SeguimientoService` permanecen como base para las operaciones de
+posición por asignación. La entidad `VehiclePosition` mapea la tabla
+`vehicle_position`.
 
-## Dependencias
+## Persistencia
 
-| Dependencia | Estado | Detalle |
-| --- | --- | --- |
-| Asignaciones (#130) | Pendiente | No existe `backend/src/asignaciones/` en `develop`. |
-| Autenticación y roles | Disponible | Los guards se aplican globalmente desde `AppModule`. |
-| Auditoría (#123) | Pendiente | No existe un módulo de auditoría en `develop`. |
-| Validación GeoJSON | Pendiente | Se agrega con la implementación funcional. |
-| Mapa y ubicación (#91) | Por confirmar | Alcance de la ubicación operativa. |
-| Esquema de BD (#65) | Integrado | PR #115 en `develop`; migración 018. |
+La tabla `vehicle_position` guarda `assignment_id`,
+`geom` (`geometry(Point, 4326)`), `is_active`,
+`recorded_at` y `created_at`. La migración
+`018_create_vehicle_position.sql` añade la clave foránea a
+`assignment` e índices por asignación/fecha y espaciales. Las
+migraciones son la fuente del esquema; `synchronize` permanece
+desactivado.
 
-`assignment_id` se declara como UUID sin relación hasta que la entidad de
-Asignaciones llegue a `develop`.
+## Límites
 
-## Correspondencia con la tabla
-
-| Entidad | Tabla |
-| --- | --- |
-| `VehiclePosition` | `vehicle_position` |
-
-Columnas: `id`, `assignment_id`, `geom` (`geometry(Point, 4326)`),
-`is_active`, `recorded_at` y `created_at`. `created_at` lo asigna la base de
-datos (`DEFAULT now()`).
-
-La migración `018_create_vehicle_position.sql`, integrada en `develop` con la
-PR #115, crea la tabla y dos índices: uno por asignación y fecha
-(`idx_vehicle_position_assignment_recorded`) y uno espacial (GIST) sobre
-`geom`. También define la FK `fk_vehicle_position_assignment` hacia
-`assignment` con `ON DELETE CASCADE`. La entidad no declara índices ni FK: el
-esquema lo gestionan las migraciones y `synchronize` está desactivado.
-
-## Fuera de alcance
-
-- Endpoints de captura y consulta de posiciones.
-- Validación de geometrías GeoJSON.
-- Auditoría de operaciones y migraciones.
+- `GET /map-data` solo consulta posiciones ya guardadas; no transmite
+  ni genera coordenadas.
+- El registro y el historial por asignación siguen pendientes, aunque el
+  contrato y la tabla estén definidos.
+- GPS en vivo, ETA y servicios externos requieren alcance y decisión aparte.

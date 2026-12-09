@@ -22,10 +22,10 @@ export class UserInfoDto {
   lastName!: string;
 
   @Expose()
-  email!: string;
+  email!: string | null;
 
   @Expose()
-  phone!: string;
+  phone!: string | null;
 
   @Expose()
   userStatus!: userStatus;

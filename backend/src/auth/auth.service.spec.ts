@@ -2,6 +2,7 @@ import { UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { userStatus } from '../common/enums/user-status.enum';
 import { roles } from '../common/enums/roles.enum';
+import { UserAccount } from '../users/entities/user-account.entity';
 
 const future = () => new Date(Date.now() + 60_000);
 
@@ -96,6 +97,60 @@ describe('AuthService.authenticate', () => {
     await service.authenticate(dto);
     expect(userService.updateLoginState).toHaveBeenCalledWith(
       'u1', expect.objectContaining({ failedAttempts: 0, lockedUntil: null }),
+    );
+  });
+});
+
+describe('AuthService.refresh', () => {
+  function buildRefresh(rows: Array<{ id: string; user_account_id: string }>) {
+    const account = {
+      ...baseAccount(),
+      profiles: [{ userRole: roles.OPERATOR, isActive: true }],
+    };
+    const accounts = { findOne: jest.fn().mockResolvedValue(account) };
+    const sessions = {
+      create: jest.fn((value) => value),
+      save: jest.fn(async (value) => ({ ...value, id: 'sid-2' })),
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    const manager = {
+      query: jest.fn().mockResolvedValue(rows),
+      getRepository: jest.fn((entity) =>
+        entity === UserAccount ? accounts : sessions,
+      ),
+    };
+    const { service, jwt } = build(baseAccount());
+    (service as any).sessionRepo.manager = {
+      transaction: jest.fn((work) => work(manager)),
+    };
+    return { service, manager, sessions, jwt };
+  }
+
+  it('rota una sola vez el refresh token y persiste solo el hash nuevo', async () => {
+    const { service, manager, sessions, jwt } = buildRefresh([
+      { id: 'sid-1', user_account_id: 'u1' },
+    ]);
+    const result = await service.refresh('refresh-original', '10.0.0.1');
+
+    expect(result).toMatchObject({ accessToken: 'access.jwt' });
+    expect(result.refreshToken).not.toBe('refresh-original');
+    expect(sessions.update).toHaveBeenCalledWith(
+      { id: 'sid-1', isActive: true },
+      expect.objectContaining({ isActive: false, revokedAt: expect.any(Date) }),
+    );
+    const saved = sessions.create.mock.calls[0][0];
+    expect(saved.tokenHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(saved.tokenHash).not.toBe(result.refreshToken);
+    expect(jwt.signAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ sub: 'u1', sid: 'sid-2', roles: ['OP'] }),
+    );
+    expect(manager.query.mock.calls[0][1][0]).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('rechaza un token vencido o ya rotado', async () => {
+    const { service } = buildRefresh([]);
+    await expect(service.refresh('refresh-old')).rejects.toBeInstanceOf(
+      UnauthorizedException,
     );
   });
 });

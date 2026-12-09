@@ -11,6 +11,7 @@ import { MicrorouteSchedule } from '../horarios/entities/microroute-schedule.ent
 import { Schedule } from '../horarios/entities/schedule.entity';
 import { CrewMember } from '../personal/entities/crew-member.entity';
 import { Driver } from '../personal/entities/driver.entity';
+import { UserAccount } from '../users/entities/user-account.entity';
 import { StaffAvailabilityService } from '../personal/staff-availability.service';
 import { Microruta } from '../rutas/microrutas/entities/microruta.entity';
 import {
@@ -136,6 +137,9 @@ function createHarness() {
       firstName: 'Ana',
       lastName: 'García',
     }),
+    find: jest.fn().mockResolvedValue([
+      { id: ACTOR_ID, firstName: 'Ana', lastName: 'García' },
+    ]),
   };
   const microrutasService = {
     obtenerContrato: jest.fn().mockResolvedValue({
@@ -187,6 +191,7 @@ function createHarness() {
       if (entity === MicrorouteSchedule) return microrouteScheduleRepository;
       if (entity === Vehiculo) return vehicleRepository;
       if (entity === Schedule) return { findOne: jest.fn() };
+      if (entity === UserAccount) return userAccountRepository;
       if (entity === Microruta) return { findOneBy: jest.fn() };
       if (entity === Crew) return { findOne: jest.fn() };
       throw new Error('Repositorio inesperado.');
@@ -249,6 +254,7 @@ describe('AsignacionesService', () => {
         from: '2026-12-07T10:00:00Z',
         to: '2026-12-07T16:00:00Z',
         crewId: 'crew-1',
+        driverId: DRIVER_ID,
         vehicleId: VEHICLE_ID,
         microrouteId: ROUTE_ID,
         page: 2,
@@ -258,14 +264,37 @@ describe('AsignacionesService', () => {
       {
         id: ASSIGNMENT_ID,
         driverId: DRIVER_ID,
+        driver: { id: DRIVER_ID, fullName: 'Ana García' },
         vehicle: { id: VEHICLE_ID, plate: 'ABC123' },
         microroute: { id: ROUTE_ID, name: 'Ruta Centro' },
       },
     ]);
     expect(harness.listingBuilder.skip).toHaveBeenCalledWith(50);
     expect(harness.listingBuilder.take).toHaveBeenCalledWith(50);
-    expect(harness.listingBuilder.andWhere).toHaveBeenCalledTimes(5);
+    expect(harness.listingBuilder.andWhere).toHaveBeenCalledTimes(6);
+    expect(harness.listingBuilder.andWhere).toHaveBeenCalledWith(
+      'driver.id = :driverId',
+      { driverId: DRIVER_ID },
+    );
     expect(harness.conflictsBuilder.getMany).toHaveBeenCalled();
+  });
+
+  it('filters assignments by driver and status', async () => {
+    const harness = createHarness();
+
+    await harness.service.listar({
+      driverId: DRIVER_ID,
+      assignmentStatus: AssignmentStatus.IN_PROGRESS,
+    });
+
+    expect(harness.listingBuilder.andWhere).toHaveBeenCalledWith(
+      'driver.id = :driverId',
+      { driverId: DRIVER_ID },
+    );
+    expect(harness.listingBuilder.andWhere).toHaveBeenCalledWith(
+      'assignment.assignmentStatus = :assignmentStatus',
+      { assignmentStatus: AssignmentStatus.IN_PROGRESS },
+    );
   });
 
   it.each(['list', 'mine'])(
@@ -337,6 +366,9 @@ describe('AsignacionesService', () => {
         ]),
       );
       expect(harness.conflictsBuilder.getMany).toHaveBeenCalledTimes(1);
+      // Un solo `find` para todos los nombres de los conductores.
+      expect(harness.userAccountRepository.find).toHaveBeenCalledTimes(1);
+      expect(response[0]).toMatchObject({ driver: { fullName: 'Ana García' } });
     },
   );
 

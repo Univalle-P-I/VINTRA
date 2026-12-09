@@ -4,8 +4,8 @@ import { Repository } from 'typeorm';
 import { VehiclePosition } from './entities/vehicle-position.entity';
 
 /**
- * Estructura inicial (#131): sin lógica de negocio.
- * La captura y la consulta de posiciones GPS se implementan después.
+ * Repositorio base para las operaciones de posición por asignación, aún pendientes.
+ * La consulta de datos del mapa está en MapDataService.
  */
 @Injectable()
 export class SeguimientoService {

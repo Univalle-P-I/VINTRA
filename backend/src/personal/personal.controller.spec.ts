@@ -19,6 +19,7 @@ const MISSING_ID = '11111111-2222-4333-8444-555555555555';
 type DriverBody = {
   id: string;
   userAccountId: string;
+  fullName: string | null;
   crewId: string | null;
   isActive: boolean;
   startedAt: string;
@@ -64,9 +65,22 @@ describe('PersonalController (HTTP)', () => {
     expect(rolesFor('deactivateCrewMember')).toEqual(adminOnly);
   });
 
+  /** Cuentas que el `SELECT ... FROM user_account` simulado encuentra; `false` = sin perfil DRIVER. */
+  let accounts: Map<string, boolean>;
+
   beforeEach(async () => {
     drivers = new InMemoryRepository<Driver>();
     members = new InMemoryRepository<CrewMember>();
+    accounts = new Map([[USER_ID, true], [MISSING_ID, true]]);
+    jest.spyOn(drivers.manager, 'query').mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (!sql.includes('FROM user_account')) return [];
+      if (sql.includes('first_name')) {
+        const ids = params?.[0] as string[];
+        return ids.filter((id) => accounts.has(id)).map((id) => ({ id, first_name: 'Rosa', last_name: `Pérez ${id.slice(0, 4)}` }));
+      }
+      const id = String(params?.[0]);
+      return accounts.has(id) ? [{ id, is_driver: accounts.get(id) }] : [];
+    });
     const moduleRef = await Test.createTestingModule({
       controllers: [PersonalController],
       providers: [
@@ -98,6 +112,7 @@ describe('PersonalController (HTTP)', () => {
       expect(res.status).toBe(201);
       expect(res.body).toMatchObject({
         userAccountId: USER_ID,
+        fullName: 'Rosa Pérez 3f1c',
         crewId: null,
         isActive: true,
       });
@@ -132,6 +147,43 @@ describe('PersonalController (HTTP)', () => {
       expect(drivers.rows).toHaveLength(0);
     });
 
+    it('rechaza registrar dos veces la misma cuenta, activa o inactiva', async () => {
+      const first = await callApi<DriverBody>(baseUrl, 'POST', '/personal/drivers', { userAccountId: USER_ID });
+      expect(first.status).toBe(201);
+
+      const again = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/drivers', { userAccountId: USER_ID });
+      expect(again.status).toBe(409);
+      expect(again.body.details).toEqual([
+        { field: 'userAccountId', reason: 'La cuenta ya está registrada como conductor.' },
+      ]);
+
+      await callApi(baseUrl, 'DELETE', `/personal/drivers/${first.body.id}`);
+      const inactive = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/drivers', { userAccountId: USER_ID });
+      expect(inactive.status).toBe(409);
+      expect(inactive.body.details?.[0].reason).toContain('conductor inactivo');
+      expect(drivers.rows).toHaveLength(1);
+    });
+
+    it('rechaza cuentas inexistentes o sin el rol Conductor', async () => {
+      const otherId = '22222222-3333-4444-8555-666666666666';
+      accounts.set(otherId, false);
+
+      const missing = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/drivers', {
+        userAccountId: '33333333-4444-4555-8666-777777777777',
+      });
+      const noRole = await callApi<ErrorBody>(baseUrl, 'POST', '/personal/drivers', { userAccountId: otherId });
+
+      expect(missing.status).toBe(400);
+      expect(missing.body.details).toEqual([
+        { field: 'userAccountId', reason: 'La cuenta de usuario indicada no existe.' },
+      ]);
+      expect(noRole.status).toBe(400);
+      expect(noRole.body.details).toEqual([
+        { field: 'userAccountId', reason: 'La cuenta no tiene el rol Conductor activo.' },
+      ]);
+      expect(drivers.rows).toHaveLength(0);
+    });
+
     it('lista solo los activos por defecto y permite pedir los inactivos', async () => {
       const first = await callApi<DriverBody>(
         baseUrl,
@@ -158,6 +210,7 @@ describe('PersonalController (HTTP)', () => {
       );
 
       expect(active.body.map((d) => d.userAccountId)).toEqual([MISSING_ID]);
+      expect(active.body[0].fullName).toBe('Rosa Pérez 1111');
       expect(inactive.body.map((d) => d.id)).toEqual([first.body.id]);
     });
 
