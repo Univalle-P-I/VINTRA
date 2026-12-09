@@ -48,7 +48,13 @@ export interface paths {
         /** List drivers */
         get: operations["listDrivers"];
         put?: never;
-        /** Register a driver */
+        /**
+         * Register a driver
+         * @description The account must exist and have an active DRIVER profile (400 otherwise).
+         *     Each account has at most one driver record: registering it again returns 409,
+         *     even if the existing record is inactive; reactivate it with
+         *     `PATCH /personal/drivers/{id}` instead.
+         */
         post: operations["createDriver"];
         delete?: never;
         options?: never;
@@ -1060,6 +1066,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             userAccountId: string;
+            /** @description First and last name of the driver's account, so OP can identify drivers without `GET /users`. Always sent; optional only so older clients keep compiling. */
+            fullName?: string | null;
             /** Format: uuid */
             crewId: string | null;
             /** Format: date-time */
@@ -1919,6 +1927,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ApiError"];
+            409: components["responses"]["ApiError"];
             500: components["responses"]["ApiError"];
         };
     };

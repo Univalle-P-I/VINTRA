@@ -18,6 +18,9 @@ import { CrewMember } from './entities/crew-member.entity';
 import { Driver } from './entities/driver.entity';
 import { parseIsoDateTime } from './validators/is-iso-date-time-with-zone';
 
+/** Conductor con el nombre de su cuenta (`null` si la cuenta no se encuentra). */
+export type DriverWithName = Driver & { fullName: string | null };
+
 /**
  * CRUD de conductores y miembros de cuadrilla (VIN-024, #76).
  *
@@ -36,38 +39,117 @@ export class PersonalService {
 
   // ---------------------------------------------------------------- conductores
 
-  async createDriver(dto: CreateDriverDto): Promise<Driver> {
-    const driver = this.driverRepository.create({
-      userAccountId: dto.userAccountId,
-      crewId: dto.crewId ?? null,
-      ...(dto.startedAt
-        ? { startedAt: parseIsoDateTime(dto.startedAt, 'startedAt') }
-        : {}),
-    });
-    const saved = await this.saveDriver(driver);
+  /**
+   * Registra el conductor de una cuenta. La cuenta debe existir, tener el
+   * perfil DRIVER activo y no tener ya una fila en `driver` (activa o no); el
+   * candado sobre la cuenta evita que dos registros simultáneos la dupliquen.
+   */
+  async createDriver(dto: CreateDriverDto): Promise<DriverWithName> {
+    const startedAt = dto.startedAt
+      ? parseIsoDateTime(dto.startedAt, 'startedAt')
+      : undefined;
+    const saved = await this.driverRepository.manager.transaction(
+      async (manager) => {
+        await this.assertAccountCanDrive(manager, dto.userAccountId);
+        const repository = manager.getRepository(Driver);
+        const existing = await repository.findOne({
+          where: { userAccountId: dto.userAccountId },
+        });
+        if (existing) {
+          throw new ConflictException({
+            details: [
+              {
+                field: 'userAccountId',
+                reason: existing.isActive
+                  ? 'La cuenta ya está registrada como conductor.'
+                  : 'La cuenta ya tiene un conductor inactivo; actívalo en lugar de registrar otro.',
+              },
+            ],
+          });
+        }
+        const driver = repository.create({
+          userAccountId: dto.userAccountId,
+          crewId: dto.crewId ?? null,
+          ...(startedAt ? { startedAt } : {}),
+        });
+        return this.saveDriver(driver, repository);
+      },
+    );
     return this.findDriver(saved.id);
   }
 
-  findDrivers(query: ListDriversQueryDto): Promise<Driver[]> {
+  private async assertAccountCanDrive(
+    manager: EntityManager,
+    userAccountId: string,
+  ): Promise<void> {
+    const rows = await manager.query<
+      Array<{ id: string; is_driver: boolean }>
+    >(
+      `SELECT account.id,
+              EXISTS (
+                SELECT 1 FROM profile
+                WHERE profile.user_account_id = account.id
+                  AND profile.user_role = 'DRIVER'
+                  AND profile.is_active = true
+              ) AS is_driver
+       FROM user_account AS account
+       WHERE account.id = $1
+       FOR UPDATE OF account`,
+      [userAccountId],
+    );
+    const account = rows?.[0];
+    const fail = (reason: string) =>
+      createApiValidationException([{ field: 'userAccountId', reason }], reason);
+    if (!account) throw fail('La cuenta de usuario indicada no existe.');
+    if (!account.is_driver) {
+      throw fail('La cuenta no tiene el rol Conductor activo.');
+    }
+  }
+
+  async findDrivers(query: ListDriversQueryDto): Promise<DriverWithName[]> {
     const where: FindOptionsWhere<Driver> = { isActive: query.isActive ?? true };
     if (query.crewId) {
       where.crewId = query.crewId;
     }
-    return this.driverRepository.find({
+    const drivers = await this.driverRepository.find({
       where,
       order: { createdAt: 'ASC', id: 'ASC' },
     });
+    return this.withNames(drivers);
   }
 
-  async findDriver(id: string): Promise<Driver> {
+  async findDriver(id: string): Promise<DriverWithName> {
     const driver = await this.driverRepository.findOneBy({ id });
     if (!driver) {
       throw new NotFoundException('El conductor no existe.');
     }
-    return driver;
+    const [named] = await this.withNames([driver]);
+    return named;
   }
 
-  async updateDriver(id: string, dto: UpdateDriverDto): Promise<Driver> {
+  /**
+   * Agrega el nombre de la cuenta de cada conductor. Así el jefe de
+   * operaciones, que no puede consultar `GET /users`, ve a quién asigna.
+   */
+  private async withNames(drivers: Driver[]): Promise<DriverWithName[]> {
+    if (drivers.length === 0) return [];
+    const ids = [...new Set(drivers.map((driver) => driver.userAccountId))];
+    const rows = await this.driverRepository.manager.query<
+      Array<{ id: string; first_name: string; last_name: string }>
+    >(
+      'SELECT id, first_name, last_name FROM user_account WHERE id = ANY($1::uuid[])',
+      [ids],
+    );
+    const names = new Map(
+      (rows ?? []).map((row) => [row.id, `${row.first_name} ${row.last_name}`.trim()]),
+    );
+    return drivers.map((driver) => ({
+      ...driver,
+      fullName: names.get(driver.userAccountId) ?? null,
+    }));
+  }
+
+  async updateDriver(id: string, dto: UpdateDriverDto): Promise<DriverWithName> {
     await this.driverRepository.manager.transaction(async (manager) => {
       const repository = manager.getRepository(Driver);
       const driver = await repository.findOne({
@@ -104,7 +186,7 @@ export class PersonalService {
     return this.findDriver(id);
   }
 
-  deactivateDriver(id: string): Promise<Driver> {
+  deactivateDriver(id: string): Promise<DriverWithName> {
     return this.updateDriver(id, { isActive: false });
   }
 

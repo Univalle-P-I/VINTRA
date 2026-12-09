@@ -149,6 +149,11 @@ paths:
       operationId: createDriver
       x-vintra-roles: [ADMIN]
       summary: Register a driver
+      description: |
+        The account must exist and have an active DRIVER profile (400 otherwise).
+        Each account has at most one driver record: registering it again returns 409,
+        even if the existing record is inactive; reactivate it with
+        `PATCH /personal/drivers/{id}` instead.
       x-vintra-implementation-status: implemented
       requestBody:
         required: true
@@ -173,6 +178,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
 
         '403':
+          $ref: '#/components/responses/ApiError'
+        '409':
           $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
@@ -2729,6 +2736,9 @@ components:
         userAccountId:
           type: string
           format: uuid
+        fullName:
+          type: [string, 'null']
+          description: First and last name of the driver's account, so OP can identify drivers without `GET /users`. Always sent; optional only so older clients keep compiling.
         crewId:
           type: [string, 'null']
           format: uuid
