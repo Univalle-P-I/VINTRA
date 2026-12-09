@@ -6,6 +6,7 @@ import { operationsApi, peopleApi, usersApi } from "./api/resources"
 import { ApiError } from "./api/client"
 
 vi.mock("./api/resources", () => ({
+  ASSIGNMENTS_PAGE_LIMIT: 100,
   peopleApi: {
     listCrews: vi.fn(),
     createCrew: vi.fn(),
