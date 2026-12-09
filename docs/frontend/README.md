@@ -82,6 +82,13 @@ Las operaciones están agrupadas por recurso en `src/api/resources.ts`. Cada pan
 
 Los permisos de la interfaz (`CAN_MANAGE` en `navigation.ts`) siguen `x-vintra-roles` del contrato; el backend los vuelve a validar.
 
+**Gestión de flota.** Además de registrar vehículos (`ADMIN`) y cambiar su estado operativo (`ADMIN` y `OP`):
+
+- **Ver** abre la hoja de vida: el detalle actual del vehículo (`GET /vehicles/{id}`) y sus asignaciones de los últimos y próximos 30 días (`GET /assignments?vehicleId=`).
+- **Editar** (`ADMIN`) cambia placa, tipo, capacidades y registro activo con `PATCH /vehicles/{id}`, enviando solo los campos modificados. El estado operativo no se edita aquí: sigue en **Cambiar estado**, que solo ofrece las transiciones permitidas. Al desactivar un vehículo se listan sus asignaciones programadas o en curso de los próximos 60 días, porque el backend no las cancela.
+- El filtro **Registro** consulta los vehículos inactivos con `GET /vehicles?isActive=false` (sin el parámetro el backend solo devuelve los activos); desde ahí se reactivan con **Editar**.
+- **Tipos de vehículo** (`ADMIN` y `OP`) lista los tipos activos e inactivos (`GET /vehicle-types` y `?isActive=false`), crea (`POST`) y edita o desactiva (`PATCH /vehicle-types/{id}`). Un tipo inactivo no se ofrece al registrar ni al editar, pero los vehículos que ya lo usan lo conservan.
+
 Las macro y microrrutas exigen su trazado como GeoJSON `MultiLineString` en EPSG:4326. El formulario acepta pegar un `LineString`, `MultiLineString`, `Feature` o `FeatureCollection` de líneas (por ejemplo, exportado desde geojson.io) y `geometry.ts` lo convierte y valida antes de enviarlo.
 
 **Conductores.** Un conductor es una cuenta con rol Conductor más una fila en `driver` (`POST /personal/drivers`); sin esa fila no aparece en la lista ni se le puede asignar. Por eso:
