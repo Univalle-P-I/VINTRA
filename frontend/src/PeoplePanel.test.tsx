@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import PeoplePanel from "./PeoplePanel"
@@ -347,11 +347,15 @@ describe("PeoplePanel conectado a la API", () => {
 
       await user.click(within(await accountRow("Ana Ríos")).getByRole("button", { name: "Agregar rol" }))
       const dialog = screen.getByRole("dialog", { name: "Agregar rol · Ana Ríos" })
-      const options = within(within(dialog).getByLabelText("Rol que se agrega")).getAllByRole("option").map((o) => o.textContent)
-      expect(options).toEqual(["Administrador", "Conductor"])
-      await user.selectOptions(within(dialog).getByLabelText("Rol que se agrega"), "DRIVER")
+      const roleSelect = within(dialog).getByLabelText("Rol que se agrega")
+      const options = within(roleSelect).getAllByRole("option").map((o) => o.textContent)
+      expect(options).toEqual(["Selecciona un rol", "Administrador", "Conductor"])
+      expect(roleSelect).toHaveValue("")
+      await user.selectOptions(roleSelect, "DRIVER")
       expect(within(dialog).getByLabelText("Cuadrilla del conductor")).toHaveValue("c-1")
-      await user.click(within(dialog).getByRole("button", { name: "Agregar rol" }))
+      const submit = within(dialog).getByRole("button", { name: "Agregar rol" })
+      await waitFor(() => expect(submit).toBeEnabled())
+      await user.click(submit)
 
       expect(users.addUserProfile).toHaveBeenCalledWith("u-ana", "DRIVER")
       expect(api.createDriver).toHaveBeenCalledWith({ userAccountId: "u-ana", crewId: "c-1" })
@@ -365,8 +369,11 @@ describe("PeoplePanel conectado a la API", () => {
 
       await user.click(within(await accountRow("Ana Ríos")).getByRole("button", { name: "Agregar rol" }))
       const dialog = screen.getByRole("dialog")
-      await user.click(within(dialog).getByRole("button", { name: "Agregar rol" }))
-      expect(await within(dialog).findByText("La cuenta ya tiene el rol Administrador.")).toBeInTheDocument()
+      await user.selectOptions(within(dialog).getByLabelText("Rol que se agrega"), "DRIVER")
+      const submit = within(dialog).getByRole("button", { name: "Agregar rol" })
+      await waitFor(() => expect(submit).toBeEnabled())
+      await user.click(submit)
+      expect(await within(dialog).findByText("La cuenta ya tiene el rol Conductor.")).toBeInTheDocument()
       expect(api.createDriver).not.toHaveBeenCalled()
     })
 
@@ -380,7 +387,7 @@ describe("PeoplePanel conectado a la API", () => {
       expect(within(dialog).getByText("ana@vintra.test")).toBeInTheDocument()
       await user.click(within(dialog).getByRole("button", { name: "Enviar enlace" }))
       expect(requestPasswordReset).toHaveBeenCalledWith("ana@vintra.test")
-      expect(await screen.findByRole("status")).toHaveTextContent("Enlace enviado a ana@vintra.test.")
+      expect(await screen.findByRole("status")).toHaveTextContent("Solicitud de enlace registrada para ana@vintra.test.")
     })
   })
 })

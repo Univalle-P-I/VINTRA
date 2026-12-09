@@ -220,9 +220,10 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
     { header: "Estado", render: (u) => <Badge tone={canSignIn(u) ? "ok" : "neutral"}>{canSignIn(u) ? "Activa" : "Inactiva"}</Badge> },
     { header: "Acciones", render: (u: User) => {
       const self = u.id === myId
+      const cannotVerifySession = !myId || meQuery.loading || Boolean(meQuery.error)
       return <div className="account-actions">
         <Button quiet onClick={() => setUserAction({ kind: "edit", user: u })}>Editar</Button>
-        <Button quiet disabled={self && canSignIn(u)} onClick={() => setUserAction({ kind: "access", user: u })}>{canSignIn(u) ? "Desactivar" : "Activar"}</Button>
+        <Button quiet disabled={canSignIn(u) && (self || cannotVerifySession)} onClick={() => setUserAction({ kind: "access", user: u })}>{canSignIn(u) ? "Desactivar" : "Activar"}</Button>
         <Button quiet onClick={() => setUserAction({ kind: "role", user: u })}>Agregar rol</Button>
         <Button quiet disabled={!canSignIn(u) || !u.email} onClick={() => setUserAction({ kind: "reset", user: u })}>Enviar enlace</Button>
       </div>
@@ -314,12 +315,28 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
           <option value="">Todos</option><option value="ADMIN">Administrador</option><option value="OP">Jefe de operaciones</option><option value="DRIVER">Conductor</option>
         </SelectField>
       </div>
+      {canManage && meQuery.loading && !myId && <p className="muted" role="status">Comprobando la cuenta de esta sesión…</p>}
+      {canManage && !meQuery.loading && !myId && (
+        <p className="attention" role="alert">
+          No se pudo identificar tu cuenta; las acciones para desactivar cuentas están bloqueadas.{" "}
+          <Button quiet onClick={meQuery.reload}>Reintentar</Button>
+        </p>
+      )}
       <PendingQueryView query={usersQuery} what="las cuentas" title="La gestión de cuentas aún no está disponible" operations={["GET /users", "POST /users"]}>
         {(users) => <DataTable caption="Cuentas de usuario" columns={userColumns} rows={users} empty={<EmptyState title="No hay cuentas que coincidan"><p>Cambia la búsqueda o el filtro de rol.</p></EmptyState>} />}
       </PendingQueryView>
       {userAction?.kind === "edit" && <EditUserModal user={userAction.user} onClose={() => setUserAction(null)} onSaved={(u) => userSaved(`Cuenta de ${fullName(u)} actualizada.`)} />}
       {userAction?.kind === "access" && <UserAccessModal user={userAction.user} driverRow={driverRowOf(userAction.user)} onClose={() => setUserAction(null)} onSaved={(u) => userSaved(`Cuenta de ${fullName(u)} ${canSignIn(u) ? "activada" : "desactivada"}.`)} />}
-      {userAction?.kind === "role" && <AddRoleModal user={userAction.user} driverRow={driverRowOf(userAction.user)} crews={activeCrews} onClose={() => setUserAction(null)} onSaved={(text) => userSaved(text)} />}
+      {userAction?.kind === "role" && <AddRoleModal
+        user={userAction.user}
+        driverRow={driverRowOf(userAction.user)}
+        driverRowsLoading={allDriverRowsQuery.loading}
+        driverRowsError={allDriverRowsQuery.error}
+        crews={activeCrews}
+        onRetryDriverRows={allDriverRowsQuery.reload}
+        onClose={() => setUserAction(null)}
+        onSaved={(text) => userSaved(text)}
+      />}
       {userAction?.kind === "reset" && <ResetLinkModal user={userAction.user} onClose={() => setUserAction(null)} onSent={(text) => { setUserAction(null); show(text) }} />}
       {modal === "user" && (
         <Modal title="Crear cuenta" onClose={close}>

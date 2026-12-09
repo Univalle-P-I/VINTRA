@@ -31,7 +31,8 @@ export function EditUserModal({ user, onClose, onSaved }: { user: User; onClose:
     const problems: Record<string, string> = {}
     if (!next.firstName || next.firstName.length > 80) problems.firstName = FIELD_MESSAGES.firstName
     if (!next.lastName || next.lastName.length > 80) problems.lastName = FIELD_MESSAGES.lastName
-    if (!EMAIL_PATTERN.test(next.email) || next.email.length > 254) problems.email = FIELD_MESSAGES.email
+    if (user.email && !next.email) problems.email = "Esta cuenta ya tiene un correo; escribe uno válido."
+    else if (next.email && (!EMAIL_PATTERN.test(next.email) || next.email.length > 254)) problems.email = FIELD_MESSAGES.email
     if (next.phone.length > 20) problems.phone = FIELD_MESSAGES.phone
     setErrors(problems)
     if (Object.keys(problems).length) return
@@ -62,7 +63,7 @@ export function EditUserModal({ user, onClose, onSaved }: { user: User; onClose:
           <div className="field"><span className="field-label">Rol</span><p>{roleLabel(user.userRole)}</p></div>
           <Field label="Nombres" required value={draft.firstName} onChange={set("firstName")} error={errors.firstName} />
           <Field label="Apellidos" required value={draft.lastName} onChange={set("lastName")} error={errors.lastName} />
-          <Field label="Correo electrónico" required type="email" value={draft.email} onChange={set("email")} error={errors.email} />
+          <Field label="Correo electrónico" required={Boolean(user.email)} type="email" value={draft.email} onChange={set("email")} error={errors.email} />
           <Field label="Teléfono (opcional)" type="tel" value={draft.phone} onChange={set("phone")} error={errors.phone} />
         </div>
         <p className="muted">El documento no se puede cambiar. El estado y los roles se gestionan con sus propias acciones.</p>
@@ -128,22 +129,30 @@ export function UserAccessModal({ user, driverRow, onClose, onSaved }: {
  * `POST /users/{id}/profiles`. Si el rol nuevo es Conductor y la cuenta aún no
  * tiene fila de conductor, también la registra (`POST /personal/drivers`).
  */
-export function AddRoleModal({ user, driverRow, crews, onClose, onSaved }: {
+export function AddRoleModal({ user, driverRow, driverRowsLoading, driverRowsError, crews, onRetryDriverRows, onClose, onSaved }: {
   user: User
   driverRow: Driver | undefined
+  driverRowsLoading: boolean
+  driverRowsError: ApiError | null
   crews: Crew[]
+  onRetryDriverRows: () => void
   onClose: () => void
   onSaved: (message: string, role: UserRole) => void
 }) {
   const options = ROLES.filter((r) => r !== user.userRole)
-  const [role, setRole] = useState<UserRole>(options[0])
+  const [role, setRole] = useState<UserRole | "">("")
+  const [adminConfirmed, setAdminConfirmed] = useState(false)
   const [crewId, setCrewId] = useState(crews[0]?.id ?? NO_CREW)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
   const registersDriver = role === "DRIVER" && !driverRow
+  const driverCheckBlocked = role === "DRIVER" && (driverRowsLoading || Boolean(driverRowsError))
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (!role) return
+    if (role === "ADMIN" && !adminConfirmed) return
+    if (role === "DRIVER" && (driverRowsLoading || driverRowsError)) return
     setSaving(true)
     setError("")
     try {
@@ -172,7 +181,13 @@ export function AddRoleModal({ user, driverRow, crews, onClose, onSaved }: {
       <form noValidate onSubmit={submit}>
         <p className="muted">Rol actual: <b>{roleLabel(user.userRole)}</b>. La cuenta conserva sus roles e ingresa con el de mayor alcance.</p>
         <div className="form-grid">
-          <SelectField label="Rol que se agrega" required value={role} onChange={(v) => setRole(v as UserRole)}>
+          <SelectField
+            label="Rol que se agrega"
+            required
+            value={role}
+            onChange={(v) => { setRole(v as UserRole | ""); setAdminConfirmed(false); setError("") }}
+          >
+            <option value="" disabled>Selecciona un rol</option>
             {options.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
           </SelectField>
           {registersDriver && (
@@ -182,13 +197,28 @@ export function AddRoleModal({ user, driverRow, crews, onClose, onSaved }: {
             </SelectField>
           )}
         </div>
+        {role === "DRIVER" && driverRowsLoading && <p className="muted" role="status">Comprobando si la cuenta ya tiene un registro de conductor…</p>}
+        {role === "DRIVER" && driverRowsError && (
+          <p className="form-alert" role="alert">
+            No se pudo comprobar si la cuenta ya tiene un registro de conductor. {driverRowsError.message}{" "}
+            <Button quiet onClick={onRetryDriverRows}>Reintentar</Button>
+          </p>
+        )}
         {registersDriver && <p className="muted">También quedará registrada como conductor, lista para recibir asignaciones.</p>}
         {role === "DRIVER" && driverRow && !driverRow.isActive && <p className="attention">Ya tiene un registro de conductor inactivo; actívalo en <b>Conductores</b> para que pueda recibir asignaciones.</p>}
-        {role === "ADMIN" && <p className="attention">Un administrador puede crear y editar cuentas, rutas y vehículos.</p>}
+        {role === "ADMIN" && (
+          <>
+            <p className="attention">Un administrador puede crear y editar cuentas, rutas y vehículos.</p>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
+              <input type="checkbox" checked={adminConfirmed} onChange={(event) => { setAdminConfirmed(event.target.checked); setError("") }} />
+              <span>Confirmo que quiero otorgar permisos de administrador a esta cuenta.</span>
+            </label>
+          </>
+        )}
         <p className="muted">El listado muestra un solo rol por cuenta (el primero que se le asignó), así que el rol nuevo no aparecerá en la columna Rol.</p>
         {error && <p className="form-alert" role="alert">{error}</p>}
         <div className="actions" style={{ marginTop: 16 }}>
-          <Button primary type="submit" disabled={saving}>{saving ? "Guardando…" : "Agregar rol"}</Button>
+          <Button primary type="submit" disabled={saving || !role || (role === "ADMIN" && !adminConfirmed) || driverCheckBlocked}>{saving ? "Guardando…" : "Agregar rol"}</Button>
           <Button onClick={onClose}>Cancelar</Button>
         </div>
       </form>
@@ -207,7 +237,7 @@ export function ResetLinkModal({ user, onClose, onSent }: { user: User; onClose:
     setError("")
     try {
       await requestPasswordReset(email)
-      onSent(`Enlace enviado a ${email}.`)
+      onSent(`Solicitud de enlace registrada para ${email}.`)
     } catch (reason) {
       setError(message(reason, "No se pudo enviar el enlace."))
       setSending(false)
