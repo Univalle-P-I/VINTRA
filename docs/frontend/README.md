@@ -71,7 +71,7 @@ Las operaciones están agrupadas por recurso en `src/api/resources.ts`. Cada pan
 | Pantalla | Operaciones | Quién escribe |
 | --- | --- | --- |
 | Gestión de flota | `GET/POST /vehicles`, `PATCH /vehicles/{id}/status`, `GET /vehicle-types`, `GET /vehicles/statuses` | Registrar: `ADMIN`. Cambiar estado: `ADMIN` y `OP`, solo hacia las transiciones que devuelve `/vehicles/statuses`. |
-| Gestión de personal | `GET/POST /cuadrillas`, `GET/POST /personal/crew-members`, `GET /personal/drivers`, `PATCH /personal/drivers/{id}` | `ADMIN` |
+| Gestión de personal | `GET/POST/PATCH/DELETE /cuadrillas`, `/personal/crew-members` y `/personal/drivers`; `GET/PUT` de disponibilidad; `GET/POST /users`; `GET /assignments` para el detalle del conductor | `ADMIN`; la disponibilidad también `OP` |
 | Gestión de rutas | `GET/POST /macrorutas`, `GET/POST /microrutas`, `GET /barrios`, `GET /microrutas/{id}/barrios`, `GET/POST /schedules` | Rutas: `ADMIN`. Horarios: `ADMIN` y `OP`. |
 | Gestión de operación | `GET/POST /assignments` (filtros `from`, `to`, `crewId`, `vehicleId`, `microrouteId`) | `ADMIN` y `OP`, según `x-vintra-roles`. |
 | Resumen | `GET /dashboard/summary?date=` | Solo consulta |
@@ -82,7 +82,14 @@ Los permisos de la interfaz (`CAN_MANAGE` en `navigation.ts`) siguen `x-vintra-r
 
 Las macro y microrrutas exigen su trazado como GeoJSON `MultiLineString` en EPSG:4326. El formulario acepta pegar un `LineString`, `MultiLineString`, `Feature` o `FeatureCollection` de líneas (por ejemplo, exportado desde geojson.io) y `geometry.ts` lo convierte y valida antes de enviarlo.
 
-La sección **Cuentas de usuario** muestra un aviso hasta que el backend publique `GET/POST /users`; sin ese módulo los conductores se identifican por los últimos caracteres del id de su cuenta.
+**Conductores.** Un conductor es una cuenta con rol Conductor más una fila en `driver` (`POST /personal/drivers`); sin esa fila no aparece en la lista ni se le puede asignar. Por eso:
+
+- **Crear cuenta** con rol Conductor registra también al conductor, con la cuadrilla elegida en el mismo formulario.
+- **Registrar conductor** convierte en conductor una cuenta con rol Conductor que aún no lo es. Solo ofrece cuentas activas sin ninguna fila en `driver`, activa o inactiva, porque el backend no impide registrar dos veces la misma cuenta.
+- **Ver** muestra la cuenta, la cuadrilla y las asignaciones de los últimos y próximos 30 días. `GET /assignments` no filtra por conductor: se acota por su cuadrilla y se filtra por `driverId` en el cliente.
+- **Desactivar** pide confirmación y lista sus asignaciones programadas o en curso de los próximos 60 días, porque desactivarlo no las cancela.
+
+Los nombres de los conductores salen de una consulta propia, `GET /users?userRole=DRIVER`, que no depende del buscador de **Cuentas de usuario**. `GET /users` es solo para `ADMIN`: el jefe de operaciones ve cada conductor por el final del id de su cuenta.
 
 ### Alcance y operaciones pendientes
 
