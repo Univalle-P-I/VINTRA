@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react"
 import { Badge, Button, Field, Modal, SelectField } from "./ui"
 import { ApiError } from "./api/client"
 import { ASSIGNMENTS_PAGE_LIMIT, fleetApi, operationsApi } from "./api/resources"
+import type { AssignmentFilters } from "./api/resources"
 import type { Assignment, UpdateVehicle, Vehicle, VehicleStatus, VehicleType } from "./api/types"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
 import { STATUS_LABEL, STATUS_TONE as ASSIGNMENT_TONE } from "./assignments"
@@ -13,23 +14,47 @@ const fmt = (iso: string) => new Date(iso).toLocaleString("es-CO", { dateStyle: 
 const time = (iso: string) => new Date(iso).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
+async function listAllAssignments(filters: AssignmentFilters): Promise<Assignment[]> {
+  const assignments: Assignment[] = []
+  for (let page = 1; ; page += 1) {
+    const currentPage = await operationsApi.listAssignments({ ...filters, page })
+    assignments.push(...currentPage)
+    if (currentPage.length < ASSIGNMENTS_PAGE_LIMIT) return assignments
+  }
+}
+
 /** Asignaciones del vehículo en una ventana alrededor de hoy (GET /assignments?vehicleId=…). */
-function useVehicleAssignments(vehicleId: string, daysBack: number, daysAhead: number, enabled = true) {
-  return useApiQuery<Assignment[]>(async () => {
-    if (!enabled) return []
+function useVehicleAssignments(vehicleId: string, daysBack: number, daysAhead: number) {
+  return useApiQuery<Assignment[]>(() => {
     const now = Date.now()
-    const filters = {
+    return listAllAssignments({
       vehicleId,
       from: new Date(now - daysBack * DAY).toISOString(),
       to: new Date(now + daysAhead * DAY).toISOString(),
-    }
-    const assignments: Assignment[] = []
-    for (let page = 1; ; page += 1) {
-      const currentPage = await operationsApi.listAssignments({ ...filters, page })
-      assignments.push(...currentPage)
-      if (currentPage.length < ASSIGNMENTS_PAGE_LIMIT) return assignments
-    }
-  }, `${vehicleId}:${daysBack}:${daysAhead}:${enabled}`)
+    })
+  }, `${vehicleId}:${daysBack}:${daysAhead}`)
+}
+
+/**
+ * Lo que queda pendiente al dar de baja un vehículo: todos los recorridos en curso,
+ * aunque ya pasaran su hora de fin, y lo programado en los próximos 60 días.
+ */
+function usePendingAssignments(vehicleId: string, enabled: boolean) {
+  return useApiQuery<Assignment[]>(async () => {
+    if (!enabled) return []
+    const now = Date.now()
+    const [inProgress, scheduled] = await Promise.all([
+      listAllAssignments({ vehicleId, assignmentStatus: "IN_PROGRESS" }),
+      listAllAssignments({
+        vehicleId,
+        assignmentStatus: "SCHEDULED",
+        from: new Date(now).toISOString(),
+        to: new Date(now + 60 * DAY).toISOString(),
+      }),
+    ])
+    // Un recorrido puede iniciar entre las dos consultas y llegar en ambas.
+    return [...new Map([...inProgress, ...scheduled].map((a) => [a.id, a])).values()]
+  }, `pending:${vehicleId}:${enabled}`)
 }
 
 function AssignmentList({ items }: { items: Assignment[] }) {
@@ -113,7 +138,7 @@ export function VehicleEditModal({ vehicle, vehicles, types, onClose, onSaved }:
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const deactivating = vehicle.isActive && draft.active === "No"
-  const pendingQuery = useVehicleAssignments(vehicle.id, 0, 60, deactivating)
+  const pendingQuery = usePendingAssignments(vehicle.id, deactivating)
   const pendingCheckIncomplete = deactivating
     && (pendingQuery.loading || pendingQuery.error !== null || pendingQuery.data === undefined)
   const pending = deactivating
@@ -181,7 +206,7 @@ export function VehicleEditModal({ vehicle, vehicles, types, onClose, onSaved }:
               <Button onClick={pendingQuery.reload}>Reintentar consulta</Button>
             </>}
             {!pendingQuery.loading && !pendingQuery.error && pending.length > 0 && <>
-              <p>Tiene {plural(pending.length, "asignación pendiente", "asignaciones pendientes")} en los próximos 60 días; revísalas en Operación:</p>
+              <p>Tiene {plural(pending.length, "asignación pendiente", "asignaciones pendientes")} (en curso o programadas en los próximos 60 días); revísalas en Operación:</p>
               <AssignmentList items={pending} />
             </>}
           </div>

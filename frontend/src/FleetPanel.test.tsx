@@ -243,6 +243,25 @@ describe("FleetPanel conectado a la API", () => {
     expect(within(dialog).getByText(/Microrruta Centro/)).toBeInTheDocument()
   })
 
+  it("avisa de un recorrido en curso que ya pasó su hora de fin", async () => {
+    api.listVehicles.mockResolvedValue([vehicle()])
+    const overdue = assignment({
+      assignmentStatus: "IN_PROGRESS",
+      scheduledStartAt: new Date(Date.now() - 6 * HOUR).toISOString(),
+      scheduledEndAt: new Date(Date.now() - 2 * HOUR).toISOString(),
+    })
+    ops.listAssignments.mockImplementation(async (filters) => (filters?.assignmentStatus === "IN_PROGRESS" ? [overdue] : []))
+    const user = userEvent.setup()
+    render(<FleetPanel />)
+
+    await user.click(within(await vehicleRow()).getByRole("button", { name: "Editar" }))
+    const dialog = screen.getByRole("dialog")
+    await user.selectOptions(within(dialog).getByLabelText("Registro activo"), "No")
+
+    expect(await within(dialog).findByText(/Tiene 1 asignación pendiente/)).toBeInTheDocument()
+    expect(ops.listAssignments).toHaveBeenCalledWith({ vehicleId: "v-1", assignmentStatus: "IN_PROGRESS", page: 1 })
+  })
+
   it("lista los vehículos inactivos con el filtro de registro", async () => {
     api.listVehicles.mockImplementation(async (isActive) => (isActive === false ? [vehicle({ id: "v-9", plate: "OLD001", isActive: false, vehicleTypeId: "t-0" })] : [vehicle()]))
     const user = userEvent.setup()

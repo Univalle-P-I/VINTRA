@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from "react"
 import { Badge, Button, DataTable, EmptyState, Field, Modal, PageHeading, Section, SelectField, Figure } from "./ui"
 import type { Column } from "./ui"
-import { ASSIGNMENTS_PAGE_LIMIT, operationsApi, peopleApi, usersApi } from "./api/resources"
-import type { Assignment, Crew, CrewMember, Driver, CreateUser, User, UserRole, AvailabilityWindow } from "./api/types"
+import { peopleApi, usersApi } from "./api/resources"
+import type { Crew, CrewMember, Driver, CreateUser, User, UserRole, AvailabilityWindow } from "./api/types"
 import { ApiError } from "./api/client"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
 import { PendingQueryView, QueryView } from "./QueryFeedback"
@@ -98,6 +98,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
   }, [activeCrews, crewsQuery.loading, userCrewTouched])
   const crewLabel = (id: string | null) => (id ? crews.find((c) => c.id === id)?.name ?? "Cuadrilla no encontrada" : "Sin cuadrilla")
 
+  // Si las cuadrillas llegan con el formulario ya abierto, se preselecciona la primera.
   useEffect(() => {
     if (modal !== "member" || memberCrewTouched || !activeCrews.length) return
     setMemberDraft((current) => current.crewId ? current : { ...current, crewId: activeCrews[0].id })
@@ -109,8 +110,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
       (crewFilter === "Todas" || (crewFilter === "Sin cuadrilla" ? m.crewId === null : m.crewId === crewFilter))
   }), [members, search, crewFilter])
 
-  function close() { setModal(null); setCrewName(""); setMemberDraft({ fullName: "", crewId: NO_CREW }); setMemberCrewTouched(false); setUserDraft(BLANK_USER); setUserErrors({}); setErrors({}) }
-  function close() { setModal(null); setCrewName(""); setMemberDraft({ fullName: "", crewId: NO_CREW }); setUserDraft(BLANK_USER); setUserCrewId(NO_CREW); setUserCrewTouched(false); setUserErrors({}); setErrors({}) }
+  function close() { setModal(null); setCrewName(""); setMemberDraft({ fullName: "", crewId: NO_CREW }); setMemberCrewTouched(false); setUserDraft(BLANK_USER); setUserCrewId(NO_CREW); setUserCrewTouched(false); setUserErrors({}); setErrors({}) }
 
   /** Recarga todo lo que cambia al crear, registrar, activar o desactivar un conductor. */
   function reloadDrivers() {
@@ -178,9 +178,6 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
         show(`Cuenta de ${fullName} creada.`)
       }
       close()
-      show(draft.userRole === "DRIVER"
-        ? `Cuenta de ${draft.firstName} ${draft.lastName} creada. Para asignarle recorridos, registra su perfil de conductor y su disponibilidad.`
-        : `Cuenta de ${draft.firstName} ${draft.lastName} creada.`)
       usersQuery.reload()
       reloadDrivers()
     }).catch((error: unknown) => {
@@ -234,40 +231,6 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
     catch (error) { show(error instanceof Error ? error.message : "No se pudo actualizar el integrante.") }
   }
   async function toggleDriver(driver: Driver) {
-    if (!driver.isActive) {
-      try {
-        await peopleApi.updateDriver(driver.id, { isActive: true })
-        show("Conductor activado.")
-        driversQuery.reload()
-      } catch (error) { show(error instanceof Error ? error.message : "No se pudo activar el conductor.") }
-      return
-    }
-
-    const inProgress: Assignment[] = []
-    try {
-      for (let page = 1; ; page += 1) {
-        const assignments = await operationsApi.listAssignments({ driverId: driver.id, assignmentStatus: "IN_PROGRESS", page })
-        inProgress.push(...assignments.filter((assignment) => assignment.isActive))
-        if (assignments.length < ASSIGNMENTS_PAGE_LIMIT) break
-      }
-    } catch (error) {
-      show(error instanceof Error
-        ? `No se pudieron consultar los recorridos en curso; no se desactivó el conductor. ${error.message}`
-        : "No se pudieron consultar los recorridos en curso; no se desactivó el conductor.")
-      return
-    }
-
-    const overdueCount = inProgress.filter((assignment) => Date.parse(assignment.scheduledEndAt) < Date.now()).length
-    const activeNotice = inProgress.length
-      ? ` Hay ${inProgress.length} ${inProgress.length === 1 ? "recorrido" : "recorridos"} en curso${overdueCount ? `; ${overdueCount} ${overdueCount === 1 ? "ya superó" : "ya superaron"} su hora de fin programada` : ""}.`
-      : ""
-    if (!window.confirm(`¿Desactivar al conductor ${shortId(driver.userAccountId)}?${activeNotice} Se conservará su historial.`)) return
-
-    try {
-      await peopleApi.deactivateDriver(driver.id)
-      show("Conductor desactivado.")
-      driversQuery.reload()
-    } catch (error) { show(error instanceof Error ? error.message : "No se pudo desactivar el conductor.") }
     // Desactivar pide confirmación y avisa de sus asignaciones pendientes.
     if (driver.isActive) return setDeactivateTarget(driver)
     try { await peopleApi.updateDriver(driver.id, { isActive: true }); show(`${nameOf(driver)} fue activado.`); reloadDrivers() }
@@ -280,7 +243,6 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
       description="Organiza las cuadrillas de recolección, sus integrantes y los conductores que las acompañan."
       action={canManage ? <div className="actions">
         <Button icon="plus" primary onClick={() => setModal("crew")}>Crear cuadrilla</Button>
-        <Button onClick={() => { setMemberCrewTouched(false); setMemberDraft({ fullName: "", crewId: activeCrews[0]?.id ?? NO_CREW }); setModal("member") }}>Registrar integrante</Button>
         <Button onClick={() => { setMemberDraft({ fullName: "", crewId: activeCrews[0]?.id ?? NO_CREW }); setModal("member") }}>Registrar integrante</Button>
         <Button onClick={() => setModal("driver")}>Registrar conductor</Button>
       </div> : undefined}
@@ -292,7 +254,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
     </div>}
 
     <div className="filters"><SelectField label="Estado del personal" value={staffActive ? "active" : "inactive"} onChange={(value) => setStaffActive(value === "active")}><option value="active">Activos</option><option value="inactive">Inactivos</option></SelectField></div>
-    <Section title="Cuadrillas" subtitle="La cuadrilla se toma del conductor cuando tiene una; también puedes asignar recorridos sin cuadrilla.">
+
     <Section title="Cuadrillas" subtitle="En una asignación, la cuadrilla se toma del conductor. También puedes asignar conductores que no pertenezcan a una cuadrilla.">
       <QueryView query={crewsQuery} what="las cuadrillas">
         {() => <DataTable caption="Cuadrillas" columns={crewColumns} rows={visibleCrews} empty={
