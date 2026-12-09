@@ -4,46 +4,42 @@ import type { Column } from "./ui"
 import { ApiError } from "./api/client"
 import { fleetApi } from "./api/resources"
 import type { VehicleStatusRule } from "./api/resources"
-import type { Vehicle, VehicleStatus } from "./api/types"
+import type { Vehicle, VehicleStatus, VehicleType } from "./api/types"
 import { fieldErrors, useApiQuery } from "./api/useApiQuery"
 import { LoadError, QueryView } from "./QueryFeedback"
 import { normalizePlate } from "./domain"
 import { useToast } from "./useToast"
+import { VehicleDetailModal, VehicleEditModal, VehicleTypeModal } from "./FleetModals"
+import { FALLBACK_LABEL, FIELD_MESSAGES, PLATE_PATTERN, STATUSES, STATUS_TONE as TONE, toCapacity, validReason, vehiclesPerType } from "./vehicles"
 
-const TONE: Record<VehicleStatus, "ok" | "info" | "warn" | "danger"> = {
-  AVAILABLE: "ok", IN_USE: "info", MAINTENANCE: "warn", OUT_OF_SERVICE: "danger",
-}
-/** Respaldo si `GET /vehicles/statuses` aún no respondió; los textos reales vienen de la API. */
-const FALLBACK_LABEL: Record<VehicleStatus, string> = {
-  AVAILABLE: "Disponible", IN_USE: "En servicio", MAINTENANCE: "En mantenimiento", OUT_OF_SERVICE: "Fuera de servicio",
-}
-const STATUSES = Object.keys(TONE) as VehicleStatus[]
-/** Regla del contrato: seis caracteres entre letras mayúsculas, dígitos o guion. */
-const PLATE_PATTERN = /^[A-Z0-9-]{6}$/
-const FIELD_MESSAGES: Record<string, string> = {
-  plate: "La placa debe tener 6 caracteres: letras, números o guion.",
-  vehicleTypeId: "Selecciona un tipo de vehículo.",
-  capacityKg: "Indica la capacidad en kg (cero o más).",
-  capacityYd3: "Indica la capacidad en yd³ (cero o más).",
-  reason: "Describe el motivo con 5 a 500 caracteres.",
-  vehicleStatus: "Ese cambio de estado no está permitido.",
-}
-
-const toCapacity = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(",", ".")))
 const blank = { plate: "", vehicleTypeId: "", status: "AVAILABLE" as VehicleStatus, kg: "", yd3: "", active: "Sí", reason: "" }
 
-function validReason(reason: string): string | undefined {
-  const length = reason.trim().length
-  if (length < 5) return "Describe el motivo con al menos 5 caracteres."
-  if (length > 500) return "El motivo admite máximo 500 caracteres."
-  return undefined
+/** Tipos activos e inactivos: el inventario puede tener vehículos de un tipo ya desactivado. */
+const loadAllTypes = async () => {
+  const [active, inactive] = await Promise.all([fleetApi.listVehicleTypes(), fleetApi.listVehicleTypes(false)])
+  return [...active, ...inactive].sort((a, b) => a.name.localeCompare(b.name, "es"))
 }
 
-export default function FleetPanel({ canManage = true, canChangeStatus = canManage }: { canManage?: boolean; canChangeStatus?: boolean }) {
-  const vehiclesQuery = useApiQuery(fleetApi.listVehicles)
-  const typesQuery = useApiQuery(fleetApi.listVehicleTypes)
+/**
+ * `canManage`: registrar y editar vehículos (ADMIN). `canChangeStatus`: cambiar el
+ * estado operativo (ADMIN y OP). `canManageTypes`: crear y editar tipos (ADMIN y OP).
+ */
+export default function FleetPanel({ canManage = true, canChangeStatus = canManage, canManageTypes = canChangeStatus }: {
+  canManage?: boolean
+  canChangeStatus?: boolean
+  canManageTypes?: boolean
+}) {
+  const vehiclesQuery = useApiQuery(() => fleetApi.listVehicles())
+  const [registry, setRegistry] = useState<"active" | "inactive">("active")
+  const inactiveQuery = useApiQuery(
+    () => (registry === "inactive" ? fleetApi.listVehicles(false) : Promise.resolve([] as Vehicle[])),
+    registry,
+  )
+  const typesQuery = useApiQuery(loadAllTypes)
   const rulesQuery = useApiQuery(fleetApi.listStatusRules)
   const vehicles = useMemo(() => vehiclesQuery.data ?? [], [vehiclesQuery.data])
+  const listQuery = registry === "active" ? vehiclesQuery : inactiveQuery
+  const listed = useMemo(() => listQuery.data ?? [], [listQuery.data])
   const types = typesQuery.data ?? []
   const rules = rulesQuery.data ?? []
 
@@ -54,19 +50,24 @@ export default function FleetPanel({ canManage = true, canChangeStatus = canMana
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [statusTarget, setStatusTarget] = useState<Vehicle | null>(null)
+  const [detailTarget, setDetailTarget] = useState<Vehicle | null>(null)
+  const [editTarget, setEditTarget] = useState<Vehicle | null>(null)
+  const [typeTarget, setTypeTarget] = useState<VehicleType | "new" | null>(null)
   const { show, toast } = useToast()
 
   const labelOf = (code: VehicleStatus) => rules.find((r) => r.code === code)?.label ?? FALLBACK_LABEL[code]
   const typeName = (id: string) => types.find((t) => t.id === id)?.name ?? "Tipo no encontrado"
   const activeTypes = types.filter((t) => t.isActive)
+  const usage = useMemo(() => vehiclesPerType(vehicles), [vehicles])
 
-  const filtered = useMemo(() => vehicles.filter((v) => {
+  const filtered = useMemo(() => listed.filter((v) => {
     const q = normalizePlate(search)
     return (!q || v.plate.includes(q)) && (!statusFilter || v.vehicleStatus === statusFilter)
-  }), [vehicles, search, statusFilter])
+  }), [listed, search, statusFilter])
 
   const count = (s: VehicleStatus) => vehicles.filter((v) => v.vehicleStatus === s).length
 
+  function reloadVehicles() { vehiclesQuery.reload(); inactiveQuery.reload() }
   function openForm() { setDraft({ ...blank, vehicleTypeId: activeTypes[0]?.id ?? "" }); setOpen(true) }
   function close() { setOpen(false); setDraft(blank); setErrors({}) }
 
@@ -101,7 +102,7 @@ export default function FleetPanel({ canManage = true, canChangeStatus = canMana
       })
       close()
       show(`Vehículo ${plate} registrado.`)
-      vehiclesQuery.reload()
+      reloadVehicles()
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) setErrors({ plate: "La placa ya está registrada." })
       else setErrors({ ...fieldErrors(error, FIELD_MESSAGES), form: error instanceof Error ? error.message : "" })
@@ -110,19 +111,47 @@ export default function FleetPanel({ canManage = true, canChangeStatus = canMana
     }
   }
 
+  async function toggleType(type: VehicleType) {
+    try {
+      const updated = await fleetApi.updateVehicleType(type.id, { isActive: !type.isActive })
+      show(`Tipo ${updated.code} ${updated.isActive ? "activado" : "desactivado"}.`)
+      typesQuery.reload()
+    } catch (error) {
+      show(error instanceof Error && error.message ? error.message : "No se pudo cambiar el tipo.")
+    }
+  }
+
   const columns: Column<Vehicle>[] = [
     { header: "Placa", render: (v) => <strong>{v.plate}</strong> },
     { header: "Tipo", render: (v) => typeName(v.vehicleTypeId) },
     { header: "Capacidad", render: (v) => `${v.capacityKg} kg · ${v.capacityYd3} yd³` },
-    { header: "Estado operativo", render: (v) => <div><Badge tone={TONE[v.vehicleStatus]}>{labelOf(v.vehicleStatus)}</Badge>{v.outOfServiceReason && <small className="muted">{v.outOfServiceReason}</small>}</div> },
+    { header: "Estado operativo", render: (v) => <div><Badge tone={TONE[v.vehicleStatus]}>{labelOf(v.vehicleStatus)}</Badge>{v.outOfServiceReason && <small className="muted cell-note">{v.outOfServiceReason}</small>}</div> },
     { header: "Asignable", render: (v) => <Badge tone={v.isAssignable ? "ok" : "neutral"}>{v.isAssignable ? "Sí" : "No"}</Badge> },
     { header: "Registro", render: (v) => <Badge tone={v.isActive ? "ok" : "neutral"}>{v.isActive ? "Activo" : "Inactivo"}</Badge> },
-    ...(canChangeStatus ? [{
+    {
       header: "Acciones",
       render: (v: Vehicle) => {
         const allowed = rules.find((r) => r.code === v.vehicleStatus)?.allowedNextStatuses ?? []
-        return <Button quiet disabled={!allowed.length} onClick={() => setStatusTarget(v)}>Cambiar estado</Button>
+        return <div className="actions actions-compact">
+          <Button quiet onClick={() => setDetailTarget(v)}>Ver</Button>
+          {canManage && <Button quiet onClick={() => setEditTarget(v)}>Editar</Button>}
+          {canChangeStatus && v.isActive && <Button quiet disabled={!allowed.length} onClick={() => setStatusTarget(v)}>Cambiar estado</Button>}
+        </div>
       },
+    },
+  ]
+
+  const typeColumns: Column<VehicleType>[] = [
+    { header: "Código", render: (t) => <strong>{t.code}</strong> },
+    { header: "Nombre", render: (t) => t.name },
+    { header: "Vehículos activos", numeric: true, render: (t) => usage.get(t.id) ?? 0 },
+    { header: "Estado", render: (t) => <Badge tone={t.isActive ? "ok" : "neutral"}>{t.isActive ? "Activo" : "Inactivo"}</Badge> },
+    ...(canManageTypes ? [{
+      header: "Acciones",
+      render: (t: VehicleType) => <div className="actions actions-compact">
+        <Button quiet onClick={() => setTypeTarget(t)}>Editar</Button>
+        <Button quiet onClick={() => void toggleType(t)}>{t.isActive ? "Desactivar" : "Activar"}</Button>
+      </div>,
     }] : []),
   ]
 
@@ -134,7 +163,7 @@ export default function FleetPanel({ canManage = true, canChangeStatus = canMana
     />
 
     {vehiclesQuery.data && <div className="figures">
-      <Figure lead label="Vehículos registrados" value={vehicles.length} />
+      <Figure lead label="Vehículos activos" value={vehicles.length} />
       <Figure label="Disponibles" value={count("AVAILABLE")} />
       <Figure label="En servicio" value={count("IN_USE")} />
       <Figure label="Mantenimiento o fuera de servicio" value={count("MAINTENANCE") + count("OUT_OF_SERVICE")} />
@@ -149,8 +178,11 @@ export default function FleetPanel({ canManage = true, canChangeStatus = canMana
         <SelectField label="Estado operativo" value={statusFilter} onChange={setStatusFilter}>
           <option value="">Todos</option>{STATUSES.map((s) => <option key={s} value={s}>{labelOf(s)}</option>)}
         </SelectField>
+        <SelectField label="Registro" value={registry} onChange={(v) => setRegistry(v as "active" | "inactive")}>
+          <option value="active">Activos</option><option value="inactive">Inactivos</option>
+        </SelectField>
       </div>
-      <QueryView query={vehiclesQuery} what="los vehículos">
+      <QueryView query={listQuery} what="los vehículos">
         {() => (
           <DataTable
             caption="Vehículos registrados"
@@ -158,12 +190,26 @@ export default function FleetPanel({ canManage = true, canChangeStatus = canMana
             rows={filtered}
             empty={
               <EmptyState
-                title={vehicles.length ? "Ningún vehículo coincide con el filtro" : "Todavía no hay vehículos registrados"}
-                action={canManage && !vehicles.length && activeTypes.length ? <Button primary onClick={openForm}>Registrar el primer vehículo</Button> : undefined}
+                title={listed.length ? "Ningún vehículo coincide con el filtro" : registry === "inactive" ? "No hay vehículos inactivos" : "Todavía no hay vehículos registrados"}
+                action={canManage && registry === "active" && !vehicles.length && activeTypes.length ? <Button primary onClick={openForm}>Registrar el primer vehículo</Button> : undefined}
               >
-                <p>{vehicles.length ? "Prueba con otra placa o quita el filtro de estado." : "Los vehículos aparecerán aquí cuando se registren."}</p>
+                <p>{listed.length ? "Prueba con otra placa o quita el filtro de estado." : registry === "inactive" ? "Los vehículos que se desactiven aparecerán aquí y se pueden reactivar con «Editar»." : "Los vehículos aparecerán aquí cuando se registren."}</p>
               </EmptyState>
             }
+          />
+        )}
+      </QueryView>
+    </Section>
+
+    <Section title="Tipos de vehículo" subtitle="Clasifican la flota; solo los tipos activos se pueden elegir al registrar o editar un vehículo.">
+      {canManageTypes && <div className="actions section-actions"><Button icon="plus" onClick={() => setTypeTarget("new")}>Nuevo tipo</Button></div>}
+      <QueryView query={typesQuery} what="los tipos de vehículo">
+        {() => (
+          <DataTable
+            caption="Tipos de vehículo"
+            columns={typeColumns}
+            rows={types}
+            empty={<EmptyState title="Todavía no hay tipos de vehículo"><p>Crea al menos un tipo para poder registrar vehículos.</p></EmptyState>}
           />
         )}
       </QueryView>
@@ -203,7 +249,28 @@ export default function FleetPanel({ canManage = true, canChangeStatus = canMana
         rule={rules.find((r) => r.code === statusTarget.vehicleStatus)}
         labelOf={labelOf}
         onClose={() => setStatusTarget(null)}
-        onSaved={(updated) => { setStatusTarget(null); show(`${updated.plate}: ${labelOf(updated.vehicleStatus)}.`); vehiclesQuery.reload() }}
+        onSaved={(updated) => { setStatusTarget(null); show(`${updated.plate}: ${labelOf(updated.vehicleStatus)}.`); reloadVehicles() }}
+      />
+    )}
+    {detailTarget && (
+      <VehicleDetailModal vehicle={detailTarget} typeName={typeName} labelOf={labelOf} onClose={() => setDetailTarget(null)} />
+    )}
+    {editTarget && (
+      <VehicleEditModal
+        vehicle={editTarget}
+        vehicles={vehicles}
+        types={types}
+        onClose={() => setEditTarget(null)}
+        onSaved={(updated) => { setEditTarget(null); show(`Vehículo ${updated.plate} actualizado.`); reloadVehicles() }}
+      />
+    )}
+    {typeTarget && (
+      <VehicleTypeModal
+        type={typeTarget === "new" ? null : typeTarget}
+        types={types}
+        inUse={typeTarget === "new" ? 0 : usage.get(typeTarget.id) ?? 0}
+        onClose={() => setTypeTarget(null)}
+        onSaved={(saved, created) => { setTypeTarget(null); show(`Tipo ${saved.code} ${created ? "creado" : "actualizado"}.`); typesQuery.reload() }}
       />
     )}
     {toast}
