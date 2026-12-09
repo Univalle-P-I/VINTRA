@@ -63,7 +63,7 @@ campos en `camelCase` (`id`, `crewId`, `isActive`, `createdAt`, etc.).
 
 | Método | Ruta | Descripción | Respuestas |
 | --- | --- | --- | --- |
-| `POST` | `/personal/drivers` | Registra un conductor | `201`, `400` |
+| `POST` | `/personal/drivers` | Registra un conductor | `201`, `400`, `409` |
 | `GET` | `/personal/drivers` | Lista conductores (filtros `isActive` y `crewId`) | `200`, `400` |
 | `GET` | `/personal/drivers/:id` | Consulta un conductor | `200`, `400`, `404` |
 | `PATCH` | `/personal/drivers/:id` | Actualiza cuadrilla, fechas o estado | `200`, `400`, `404` |
@@ -83,6 +83,8 @@ campos en `camelCase` (`id`, `crewId`, `isActive`, `createdAt`, etc.).
 | Listados | Solo registros activos por defecto; `?isActive=false` devuelve los inactivos. Orden estable por `created_at` e `id`. Las colecciones v1 no tienen paginación. |
 | Validación | Se rechazan propiedades desconocidas en el cuerpo y en los filtros. Los identificadores deben ser UUID y las fechas ISO 8601 con zona horaria. Solo `crewId` y `endedAt` admiten `null`; en el resto de campos se rechaza. `fullName` admite hasta 120 caracteres y se recortan los espacios. |
 | Fechas del conductor | `endedAt` no puede ser anterior a `startedAt`. |
+| Nombre del conductor | Las respuestas de conductores incluyen `fullName`, el nombre de su cuenta, para que el jefe de operaciones (sin acceso a `GET /users`) sepa a quién asigna. |
+| Un conductor por cuenta | La cuenta debe existir y tener el perfil `DRIVER` activo (si no, `400`). Si ya tiene una fila en `driver`, activa o inactiva, se responde `409`: un conductor inactivo se reactiva con `PATCH`. El registro bloquea la fila de la cuenta para que dos solicitudes simultáneas no la dupliquen. |
 | Errores | Id inexistente: `404`. Cuadrilla o cuenta de usuario inexistente (clave foránea) y fechas inválidas: `400`. El filtro global devuelve el envelope v1 definido en `docs/openapi.yaml` e incluye `X-Request-Id`. |
 | Seguridad | El guard global requiere Bearer JWT. Los roles por operación están definidos en `docs/openapi.yaml`; este módulo aún no aplica guards específicos por rol y requiere una corrección de autorización posterior a su integración. |
 

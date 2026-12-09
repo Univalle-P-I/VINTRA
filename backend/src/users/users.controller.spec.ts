@@ -3,7 +3,7 @@ import { UsersController } from './users.controller';
 describe('UsersController', () => {
   const service = {
     listUsers: jest.fn(), createNewUser: jest.fn(), getUser: jest.fn(),
-    updateUser: jest.fn(), createUserProfile: jest.fn(),
+    updateUser: jest.fn(), createUserProfile: jest.fn(), removeUserProfile: jest.fn(),
   };
   const controller = new UsersController(service as any);
 
@@ -23,5 +23,10 @@ describe('UsersController', () => {
     expect(service.getUser).toHaveBeenCalledWith('user-id');
     expect(service.updateUser).toHaveBeenCalledWith('user-id', dto, 'admin-id', '127.0.0.1');
     expect(service.createUserProfile).toHaveBeenCalledWith('user-id', { userRole: 'OP' }, 'admin-id', '127.0.0.1');
+  });
+
+  it('delegates profile removal with the actor and request IP', async () => {
+    await controller.removeProfile('user-id', 'DRIVER' as any, { id: 'admin-id' } as any, '127.0.0.1');
+    expect(service.removeUserProfile).toHaveBeenCalledWith('user-id', 'DRIVER', 'admin-id', '127.0.0.1');
   });
 });

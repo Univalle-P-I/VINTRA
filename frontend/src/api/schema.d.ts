@@ -48,7 +48,13 @@ export interface paths {
         /** List drivers */
         get: operations["listDrivers"];
         put?: never;
-        /** Register a driver */
+        /**
+         * Register a driver
+         * @description The account must exist and have an active DRIVER profile (400 otherwise).
+         *     Each account has at most one driver record: registering it again returns 409,
+         *     even if the existing record is inactive; reactivate it with
+         *     `PATCH /personal/drivers/{id}` instead.
+         */
         post: operations["createDriver"];
         delete?: never;
         options?: never;
@@ -497,7 +503,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update user details or active state */
+        /**
+         * Update user details or active state
+         * @description Disabling an account (`userStatus: INACTIVE` or `isActive: false`) revokes its sessions.
+         *     It returns 409 when the actor tries to disable their own account, or when the
+         *     account is the only enabled administrator. Duplicate emails also return 409.
+         */
         patch: operations["updateUser"];
         trace?: never;
     };
@@ -518,6 +529,33 @@ export interface paths {
          */
         post: operations["createUserProfile"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{userId}/profiles/{userRole}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+                userRole: components["schemas"]["UserRole"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a profile role from a user
+         * @description Deactivates the profile; `POST /users/{userId}/profiles` can restore it.
+         *     Returns 404 when the account does not have that role active, and 409 when
+         *     removing it would leave the account without roles, when the actor removes
+         *     their own ADMIN role, when it would leave no enabled administrator, or when
+         *     removing DRIVER while the account still has an active driver record.
+         */
+        delete: operations["removeUserProfile"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1060,6 +1098,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             userAccountId: string;
+            /** @description First and last name of the driver's account, so OP can identify drivers without `GET /users`. Always sent; optional only so older clients keep compiling. */
+            fullName?: string | null;
             /** Format: uuid */
             crewId: string | null;
             /** Format: date-time */
@@ -1312,7 +1352,10 @@ export interface components {
             /** @enum {string} */
             userStatus: "ACTIVE" | "INACTIVE";
             isActive: boolean;
+            /** @description First active profile, kept for compatibility. Use `roles` for every active profile. */
             userRole: components["schemas"]["UserRole"];
+            /** @description Every active profile role of the account, oldest first. The backend always sends it; it is optional only so older clients keep compiling. */
+            roles?: components["schemas"]["UserRole"][];
         };
         Profile: {
             /** Format: uuid */
@@ -1926,6 +1969,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ApiError"];
+            409: components["responses"]["ApiError"];
             500: components["responses"]["ApiError"];
         };
     };
@@ -2952,6 +2996,7 @@ export interface operations {
             401: components["responses"]["ApiError"];
             403: components["responses"]["ApiError"];
             404: components["responses"]["ApiError"];
+            409: components["responses"]["ApiError"];
             500: components["responses"]["ApiError"];
         };
     };
@@ -2974,6 +3019,35 @@ export interface operations {
         responses: {
             /** @description Profile assigned. */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            400: components["responses"]["ApiError"];
+            401: components["responses"]["ApiError"];
+            403: components["responses"]["ApiError"];
+            404: components["responses"]["ApiError"];
+            409: components["responses"]["ApiError"];
+            500: components["responses"]["ApiError"];
+        };
+    };
+    removeUserProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+                userRole: components["schemas"]["UserRole"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Profile deactivated. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
