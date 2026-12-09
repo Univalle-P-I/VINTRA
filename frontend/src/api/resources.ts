@@ -15,6 +15,8 @@ import type {
   WorkOrder,
   AssignmentLog,
   CreateUser,
+  UpdateUser,
+  Profile,
   CreateVehicle,
   CreateVehicleType,
   Assignment,
@@ -171,4 +173,7 @@ export const usersApi = {
     params: { q?: string; userRole?: User["userRole"]; isActive?: boolean } = {},
   ) => apiRequest<User[]>(`/users${query(params)}`),
   createUser: (body: CreateUser) => post<User>("/users", body),
+  updateUser: (id: string, body: UpdateUser) => patch<User>(`/users/${id}`, body),
+  /** Agrega (o reactiva) un perfil; `409` si la cuenta ya lo tiene activo. */
+  addUserProfile: (id: string, userRole: User["userRole"]) => post<Profile>(`/users/${id}/profiles`, { userRole }),
 }

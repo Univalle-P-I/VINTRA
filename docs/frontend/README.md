@@ -73,7 +73,7 @@ Las operaciones están agrupadas por recurso en `src/api/resources.ts`. Cada pan
 | Pantalla | Operaciones | Quién escribe |
 | --- | --- | --- |
 | Gestión de flota | `GET/POST /vehicles`, `PATCH /vehicles/{id}/status`, `GET /vehicle-types`, `GET /vehicles/statuses` | Registrar: `ADMIN`. Cambiar estado: `ADMIN` y `OP`, solo hacia las transiciones que devuelve `/vehicles/statuses`. |
-| Gestión de personal | `GET/POST/PATCH/DELETE /cuadrillas`, `/personal/crew-members` y `/personal/drivers`; `GET/PUT` de disponibilidad; `GET/POST /users`; `GET /assignments` para el detalle del conductor | `ADMIN`; la disponibilidad también `OP` |
+| Gestión de personal | `GET/POST/PATCH/DELETE /cuadrillas`, `/personal/crew-members` y `/personal/drivers`; `GET/PUT` de disponibilidad; `GET/POST/PATCH /users`, `POST /users/{id}/profiles` y `POST /auth/password-reset-requests`; `GET /assignments` para el detalle del conductor | `ADMIN`; la disponibilidad también `OP` |
 | Gestión de rutas | `GET/POST /macrorutas`, `GET/POST /microrutas`, `GET /barrios`, `GET /microrutas/{id}/barrios`, `GET/POST /schedules` | Rutas: `ADMIN`. Horarios: `ADMIN` y `OP`. |
 | Gestión de operación | `GET/POST /assignments` (filtros `from`, `to`, `crewId`, `driverId`, `assignmentStatus`, `vehicleId`, `microrouteId`), `PATCH /assignments/{id}`, `GET /assignments/{id}/work-order` y `/history`, `GET /drivers/{id}/availability`, `GET /map-data` | `ADMIN` y `OP`, según `x-vintra-roles`. |
 | Resumen | `GET /dashboard/summary?date=` | Solo consulta |
@@ -99,6 +99,13 @@ Las macro y microrrutas exigen su trazado como GeoJSON `MultiLineString` en EPSG
 - **Desactivar** pide confirmación y lista sus asignaciones programadas o en curso de los próximos 60 días, porque desactivarlo no las cancela.
 
 Los nombres de los conductores salen de una consulta propia, `GET /users?userRole=DRIVER`, que no depende del buscador de **Cuentas de usuario**. `GET /users` es solo para `ADMIN`: el jefe de operaciones ve cada conductor por el final del id de su cuenta.
+
+**Cuentas de usuario** (`ADMIN`). Cada fila tiene cuatro acciones:
+
+- **Editar:** nombres, apellidos, correo y teléfono con `PATCH /users/{id}`, enviando solo lo que cambió. El documento no se edita. Si la persona aún no ha definido su contraseña, cambiar el correo invalida el enlace anterior y el backend envía uno nuevo al correo nuevo.
+- **Desactivar / Activar:** una cuenta puede ingresar solo con `isActive = true` y `userStatus = ACTIVE`. Desactivar envía `userStatus: INACTIVE` y el backend cierra sus sesiones; activar deja ambos campos habilitados. La propia cuenta no se puede desactivar desde aquí (se identifica con `GET /auth/me`).
+- **Agregar rol:** `POST /users/{id}/profiles`; un `409` significa que ya tiene ese rol. Si el rol es Conductor y la cuenta no tiene fila en `driver`, también la registra con la cuadrilla elegida. `GET /users` devuelve un solo rol por cuenta (el primer perfil activo), así que el rol agregado no se ve en la tabla.
+- **Enviar enlace:** `POST /auth/password-reset-requests` con el correo de la cuenta. Solo se ofrece a cuentas activas con correo; el backend responde `202` siempre y no envía otro enlace mientras dure su tiempo de espera.
 
 ### Alcance y operaciones pendientes
 

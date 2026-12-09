@@ -9,8 +9,12 @@ import { PendingQueryView, QueryView } from "./QueryFeedback"
 import { useToast } from "./useToast"
 import { DeactivateDriverModal, DriverDetailModal, RegisterDriverModal } from "./DriverModals"
 import { driverName, registrableAccounts } from "./drivers"
+import { AddRoleModal, EditUserModal, ResetLinkModal, UserAccessModal } from "./UserModals"
+import { canSignIn, fullName, roleLabel } from "./users"
+import { fetchCurrentUser } from "./auth/auth-api"
 
 type ModalKind = "crew" | "member" | "user" | "driver" | null
+type UserAction = { kind: "edit" | "access" | "role" | "reset"; user: User }
 const NO_CREW = ""
 const FIELD_MESSAGES: Record<string, string> = {
   name: "Escribe un nombre de 1 a 100 caracteres.",
@@ -34,7 +38,6 @@ const bogotaDateInput = (iso: string | null) => {
 }
 const bogotaDayStart = (date: string) => new Date(`${date}T00:00:00-05:00`).toISOString()
 const bogotaDayEnd = (date: string) => new Date(`${date}T23:59:59-05:00`).toISOString()
-const ROLE_LABEL: Record<UserRole, string> = { ADMIN: "Administrador", OP: "Jefe de operaciones", DRIVER: "Conductor" }
 const BLANK_USER: CreateUser = { documentType: "CC", documentId: "", firstName: "", lastName: "", email: "", phone: "", userRole: "OP", userStatus: "ACTIVE", isActive: true }
 /** Final del id de la cuenta: identifica al conductor cuando no se puede leer su cuenta (`GET /users` es solo para ADMIN). */
 const shortId = (id: string) => id.slice(-8)
@@ -62,6 +65,9 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
       : Promise.resolve([] as Driver[]),
     `driver-rows|${canManage}`,
   )
+  // Cuenta en sesión: no se ofrece desactivarla desde aquí para no dejarse fuera.
+  const meQuery = useApiQuery(() => (canManage ? fetchCurrentUser() : Promise.resolve(null)), `me|${canManage}`)
+  const myId = meQuery.data?.id
   const driverAccounts = useMemo(() => new Map((driverAccountsQuery.data ?? []).map((account) => [account.id, account])), [driverAccountsQuery.data])
   const registrableDriverAccounts = useMemo(
     () => registrableAccounts(driverAccountsQuery.data ?? [], allDriverRowsQuery.data ?? []),
@@ -87,6 +93,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
   const [memberTarget, setMemberTarget] = useState<CrewMember | null>(null)
   const [availabilityTarget, setAvailabilityTarget] = useState<{ kind: "driver" | "member"; id: string; label: string } | null>(null)
   const [userDraft, setUserDraft] = useState<CreateUser>(BLANK_USER)
+  const [userAction, setUserAction] = useState<UserAction | null>(null)
   const [userErrors, setUserErrors] = useState<Record<string, string>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
@@ -213,12 +220,29 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
     { header: "Acciones", render: (d: Driver) => <div className="actions"><Button quiet onClick={() => setDetailTarget(d)}>Ver</Button>{canManage && <><Button quiet onClick={() => setDriverTarget(d)}>Editar</Button><Button quiet onClick={() => void toggleDriver(d)}>{d.isActive ? "Desactivar" : "Activar"}</Button></>}{canManageAvailability && <Button quiet onClick={() => setAvailabilityTarget({ kind: "driver", id: d.id, label: nameOf(d) })}>Disponibilidad</Button>}</div> },
   ]
   const userColumns: Column<User>[] = [
-    { header: "Nombre", render: (u) => <strong>{u.firstName} {u.lastName}</strong> },
+    { header: "Nombre", render: (u) => <><strong>{u.firstName} {u.lastName}</strong>{u.id === myId && <small className="muted account-note">Tu cuenta</small>}</> },
     { header: "Documento", render: (u) => `${u.documentType} ${u.documentId}` },
     { header: "Correo", render: (u) => u.email ?? "—" },
-    { header: "Rol", render: (u) => ROLE_LABEL[u.userRole] },
-    { header: "Estado", render: (u) => <Badge tone={u.isActive && u.userStatus === "ACTIVE" ? "ok" : "neutral"}>{u.isActive && u.userStatus === "ACTIVE" ? "Activa" : "Inactiva"}</Badge> },
+    { header: "Rol", render: (u) => roleLabel(u.userRole) },
+    { header: "Estado", render: (u) => <Badge tone={canSignIn(u) ? "ok" : "neutral"}>{canSignIn(u) ? "Activa" : "Inactiva"}</Badge> },
+    { header: "Acciones", render: (u: User) => {
+      const self = u.id === myId
+      const cannotVerifySession = !myId || meQuery.loading || Boolean(meQuery.error)
+      return <div className="account-actions">
+        <Button quiet onClick={() => setUserAction({ kind: "edit", user: u })}>Editar</Button>
+        <Button quiet disabled={canSignIn(u) && (self || cannotVerifySession)} onClick={() => setUserAction({ kind: "access", user: u })}>{canSignIn(u) ? "Desactivar" : "Activar"}</Button>
+        <Button quiet onClick={() => setUserAction({ kind: "role", user: u })}>Agregar rol</Button>
+        <Button quiet disabled={!canSignIn(u) || !u.email} onClick={() => setUserAction({ kind: "reset", user: u })}>Enviar enlace</Button>
+      </div>
+    } },
   ]
+  const driverRowOf = (user: User) => (allDriverRowsQuery.data ?? []).find((d) => d.userAccountId === user.id)
+  function userSaved(text: string) {
+    setUserAction(null)
+    show(text)
+    usersQuery.reload()
+    reloadDrivers()
+  }
 
   async function toggleCrew(crew: Crew) {
     if (crew.isActive && !window.confirm(`¿Desactivar la cuadrilla ${crew.name}? Se conservarán los registros históricos.`)) return
@@ -298,9 +322,32 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
           <option value="">Todos</option><option value="ADMIN">Administrador</option><option value="OP">Jefe de operaciones</option><option value="DRIVER">Conductor</option>
         </SelectField>
       </div>
+      {canManage && meQuery.loading && !myId && <p className="muted" role="status">Comprobando la cuenta de esta sesión…</p>}
+      {canManage && !meQuery.loading && !myId && (
+        <p className="attention" role="alert">
+          No se pudo identificar tu cuenta; las acciones para desactivar cuentas están bloqueadas.{" "}
+          <Button quiet onClick={meQuery.reload}>Reintentar</Button>
+        </p>
+      )}
       <PendingQueryView query={usersQuery} what="las cuentas" title="La gestión de cuentas aún no está disponible" operations={["GET /users", "POST /users"]}>
         {(users) => <DataTable caption="Cuentas de usuario" columns={userColumns} rows={users} empty={<EmptyState title="No hay cuentas que coincidan"><p>Cambia la búsqueda o el filtro de rol.</p></EmptyState>} />}
       </PendingQueryView>
+      {userAction?.kind === "edit" && <EditUserModal user={userAction.user} onClose={() => setUserAction(null)} onSaved={(u) => userSaved(`Cuenta de ${fullName(u)} actualizada.`)} />}
+      {userAction?.kind === "access" && <UserAccessModal user={userAction.user} driverRow={driverRowOf(userAction.user)} onClose={() => setUserAction(null)} onSaved={(u) => userSaved(`Cuenta de ${fullName(u)} ${canSignIn(u) ? "activada" : "desactivada"}.`)} />}
+      {userAction?.kind === "role" && <AddRoleModal
+        user={userAction.user}
+        driverRow={driverRowOf(userAction.user)}
+        driverRowsLoading={allDriverRowsQuery.loading}
+        driverRowsError={allDriverRowsQuery.error}
+        crews={activeCrews}
+        crewsLoading={crewsQuery.loading}
+        crewsError={crewsQuery.error}
+        onRetryDriverRows={allDriverRowsQuery.reload}
+        onRetryCrews={crewsQuery.reload}
+        onClose={() => setUserAction(null)}
+        onSaved={(text) => userSaved(text)}
+      />}
+      {userAction?.kind === "reset" && <ResetLinkModal user={userAction.user} onClose={() => setUserAction(null)} onSent={(text) => { setUserAction(null); show(text) }} />}
       {modal === "user" && (
         <Modal title="Crear cuenta" onClose={close}>
           <form noValidate onSubmit={saveUser}>
