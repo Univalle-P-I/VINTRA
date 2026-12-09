@@ -73,7 +73,7 @@ Las operaciones están agrupadas por recurso en `src/api/resources.ts`. Cada pan
 | Gestión de flota | `GET/POST /vehicles`, `PATCH /vehicles/{id}/status`, `GET /vehicle-types`, `GET /vehicles/statuses` | Registrar: `ADMIN`. Cambiar estado: `ADMIN` y `OP`, solo hacia las transiciones que devuelve `/vehicles/statuses`. |
 | Gestión de personal | `GET/POST /cuadrillas`, `GET/POST /personal/crew-members`, `GET /personal/drivers`, `PATCH /personal/drivers/{id}` | `ADMIN` |
 | Gestión de rutas | `GET/POST /macrorutas`, `GET/POST /microrutas`, `GET /barrios`, `GET /microrutas/{id}/barrios`, `GET/POST /schedules` | Rutas: `ADMIN`. Horarios: `ADMIN` y `OP`. |
-| Gestión de operación | `GET/POST /assignments` (filtros `from`, `to`, `crewId`, `vehicleId`, `microrouteId`) | `ADMIN` y `OP`, según `x-vintra-roles`. |
+| Gestión de operación | `GET/POST /assignments` (filtros `from`, `to`, `crewId`, `vehicleId`, `microrouteId`), `PATCH /assignments/{id}`, `GET /assignments/{id}/work-order` y `/history`, `GET /drivers/{id}/availability`, `GET /map-data` | `ADMIN` y `OP`, según `x-vintra-roles`. |
 | Resumen | `GET /dashboard/summary?date=` | Solo consulta |
 | Mapa | `GET /map-data` | Solo consulta |
 | Mi recorrido (conductor) | `GET /assignments/me?date=` | Solo consulta |
@@ -90,12 +90,14 @@ La aplicación ya no guarda datos de negocio en memoria: todas las pantallas con
 
 Esta entrega incluye la creación de asignaciones: `GET /schedules` ahora entrega, para cada día, el ID de su asociación `microroute_schedule`, que el formulario envía como `microrouteScheduleId` a `POST /assignments`. `GET/POST /schedules`, `GET/POST /assignments` y `GET /assignments/me` están implementados; **Gestión de operación**, **Mi recorrido** y los horarios de **Rutas** usan datos reales.
 
-Fuera del alcance de esta entrega y aún pendientes de implementación en backend están `GET /users`, `POST /users`, `GET /dashboard/summary`, `GET /map-data`, las posiciones de seguimiento y `GET /auth/me`, `POST /auth/refresh` y `POST /auth/logout`. La interfaz debe seguir mostrando sus estados de servicio pendiente de forma explícita; no se presentan como datos vacíos ni como flujos terminados. Mientras tanto:
+**Gestión de operación:**
 
-- **Resumen** cuenta vehículos disponibles, cuadrillas y microrrutas con los endpoints que ya existen; no muestra cifras de asignaciones.
-- **Mapa** y **Seguimiento** dibujan los trazados de rutas y barrios; las posiciones llegarán con `GET /map-data`.
-- **Mi recorrido** no dibuja la microrruta del conductor: `GET /map-data`, `/macrorutas` y `/microrutas` solo admiten `ADMIN` y `OP`.
-- La tabla de asignaciones muestra un identificador abreviado del conductor porque `GET /users` aún no permite resolver su nombre. La gestión de cuentas y los datos consolidados del resumen no forman parte del alcance de esta entrega.
+- **Conductor:** el nombre sale de `GET /users?userRole=DRIVER`, que solo puede consultar `ADMIN`. El jefe de operaciones ve `Conductor` y el final del id de la cuenta, igual que en Gestión de personal.
+- **Nueva asignación:** al elegir conductor, fecha y horario se consulta su disponibilidad. Si ninguna ventana disponible cubre todo el horario (la misma regla del backend), se avisa y no se permite guardar. La disponibilidad de los integrantes de la cuadrilla y la ocupación del vehículo las verifica el backend al guardar (`409`).
+- **Acciones por fila:** **Ver** muestra la orden de trabajo (conductor, vehículo, cuadrilla, ruta y barrios) y el historial de cambios. Con permiso de gestión, **Iniciar**, **Finalizar** y **Cancelar** siguen las transiciones del backend (`SCHEDULED → IN_PROGRESS → COMPLETED`, y cancelar desde las dos primeras), con confirmación. Iniciar registra `startedAt` y finalizar `endedAt`.
+- **Seguimiento en el mapa:** usa `GET /map-data`; si responde `404`, dibuja los trazados de las rutas. El envío de posiciones GPS (`POST /assignments/{id}/positions`) sigue pendiente en el backend.
+
+Siguen pendientes las posiciones de seguimiento. **Mi recorrido** todavía no dibuja la microrruta del conductor: `GET /map-data`, `/macrorutas` y `/microrutas` solo admiten `ADMIN` y `OP`; `GET /assignments/{id}/work-order` sí admite al conductor y trae la geometría.
 
 `GET /assignments` y `GET /assignments/me` paginan (20 por defecto, máximo 100). El frontend pide 100 y, si la página llega completa, avisa que puede haber más y sugiere usar los filtros.
 
