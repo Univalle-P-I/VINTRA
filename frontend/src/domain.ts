@@ -14,7 +14,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 }
 
 /** Placa en el formato canónico del contrato: sin espacios y en mayúsculas. */
-export const normalizePlate = (plate: string) => plate.replace(/\s/g, "").toUpperCase()
+export const normalizePlate = (plate: string) => plate.replace(/\s/g, "")
 
 /** Fecha local en formato YYYY-MM-DD, consistente con los campos de fecha. */
 export function localDateKey(date = new Date()): string {
