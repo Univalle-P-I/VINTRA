@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Ip,
   Param,
+  ParseEnumPipe,
   ParseUUIDPipe,
   Patch,
   Post,
@@ -67,6 +69,22 @@ export class UsersController {
     return this.userService.createUserProfile(
       userId,
       dto,
+      actor.id,
+      requestIp,
+    );
+  }
+
+  @Delete(':userId/profiles/:userRole')
+  @Roles(roles.ADMIN)
+  removeProfile(
+    @Param('userId', new ParseUUIDPipe({ version: '4' })) userId: string,
+    @Param('userRole', new ParseEnumPipe(roles)) userRole: roles,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Ip() requestIp: string,
+  ) {
+    return this.userService.removeUserProfile(
+      userId,
+      userRole,
       actor.id,
       requestIp,
     );
