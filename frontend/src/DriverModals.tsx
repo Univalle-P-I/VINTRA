@@ -15,11 +15,6 @@ const fmtDateTime = (iso: string) => new Date(iso).toLocaleString("es-CO", { dat
 /** Inicio del día en Colombia (UTC−5, sin horario de verano) en ISO 8601. */
 const bogotaDayStart = (date: string) => new Date(`${date}T00:00:00-05:00`).toISOString()
 
-/**
- * Asignaciones vigentes de un conductor en una ventana de tiempo. `GET
- * /assignments` no filtra por conductor: se acota por su cuadrilla (si tiene)
- * y se filtra por `driverId` en el cliente.
- */
 async function listAllAssignments(filters: AssignmentFilters): Promise<Assignment[]> {
   const assignments: Assignment[] = []
   for (let page = 1; ; page += 1) {
@@ -29,11 +24,12 @@ async function listAllAssignments(filters: AssignmentFilters): Promise<Assignmen
   }
 }
 
+/** Asignaciones vigentes de un conductor en una ventana de tiempo (`GET /assignments?driverId=`). */
 function useDriverAssignments(driver: Driver, from: string, to: string) {
   return useApiQuery(
-    () => listAllAssignments({ from, to, crewId: driver.crewId ?? undefined })
+    () => listAllAssignments({ from, to, driverId: driver.id })
       .then((rows) => rows
-        .filter((a) => a.driverId === driver.id && a.isActive)
+        .filter((a) => a.isActive)
         .sort((a, b) => a.scheduledStartAt.localeCompare(b.scheduledStartAt))),
     `${driver.id}|${from}|${to}`,
   )

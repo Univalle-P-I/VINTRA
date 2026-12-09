@@ -75,7 +75,7 @@ Las operaciones están agrupadas por recurso en `src/api/resources.ts`. Cada pan
 | Gestión de flota | `GET/POST /vehicles`, `PATCH /vehicles/{id}/status`, `GET /vehicle-types`, `GET /vehicles/statuses` | Registrar: `ADMIN`. Cambiar estado: `ADMIN` y `OP`, solo hacia las transiciones que devuelve `/vehicles/statuses`. |
 | Gestión de personal | `GET/POST/PATCH/DELETE /cuadrillas`, `/personal/crew-members` y `/personal/drivers`; `GET/PUT` de disponibilidad; `GET/POST/PATCH /users`, `POST /users/{id}/profiles` y `POST /auth/password-reset-requests`; `GET /assignments` para el detalle del conductor | `ADMIN`; la disponibilidad también `OP` |
 | Gestión de rutas | `GET/POST /macrorutas`, `GET/POST /microrutas`, `GET /barrios`, `GET /microrutas/{id}/barrios`, `GET/POST /schedules` | Rutas: `ADMIN`. Horarios: `ADMIN` y `OP`. |
-| Gestión de operación | `GET/POST /assignments` (filtros `from`, `to`, `crewId`, `vehicleId`, `microrouteId`), `PATCH /assignments/{id}`, `GET /assignments/{id}/work-order` y `/history`, `GET /drivers/{id}/availability`, `GET /map-data` | `ADMIN` y `OP`, según `x-vintra-roles`. |
+| Gestión de operación | `GET/POST /assignments` (filtros `from`, `to`, `crewId`, `driverId`, `assignmentStatus`, `vehicleId`, `microrouteId`), `PATCH /assignments/{id}`, `GET /assignments/{id}/work-order` y `/history`, `GET /drivers/{id}/availability`, `GET /map-data` | `ADMIN` y `OP`, según `x-vintra-roles`. |
 | Resumen | `GET /dashboard/summary?date=` | Solo consulta |
 | Mapa | `GET /map-data` | Solo consulta |
 | Mi recorrido (conductor) | `GET /assignments/me?date=` | Solo consulta |
@@ -85,7 +85,7 @@ Los permisos de la interfaz (`CAN_MANAGE` en `navigation.ts`) siguen `x-vintra-r
 **Gestión de flota.** Además de registrar vehículos (`ADMIN`) y cambiar su estado operativo (`ADMIN` y `OP`):
 
 - **Ver** abre la hoja de vida: el detalle actual del vehículo (`GET /vehicles/{id}`) y sus asignaciones de los últimos y próximos 30 días (`GET /assignments?vehicleId=`).
-- **Editar** (`ADMIN`) cambia placa, tipo, capacidades y registro activo con `PATCH /vehicles/{id}`, enviando solo los campos modificados. El estado operativo no se edita aquí: sigue en **Cambiar estado**, que solo ofrece las transiciones permitidas. Al desactivar un vehículo se listan sus asignaciones programadas o en curso de los próximos 60 días, porque el backend no las cancela.
+- **Editar** (`ADMIN`) cambia placa, tipo, capacidades y registro activo con `PATCH /vehicles/{id}`, enviando solo los campos modificados. El estado operativo no se edita aquí: sigue en **Cambiar estado**, que solo ofrece las transiciones permitidas. Al desactivar un vehículo se listan todos sus recorridos en curso, incluidos los que ya pasaron su hora de fin, y las asignaciones programadas de los próximos 60 días, porque el backend no las cancela.
 - El filtro **Registro** consulta los vehículos inactivos con `GET /vehicles?isActive=false` (sin el parámetro el backend solo devuelve los activos); desde ahí se reactivan con **Editar**.
 - **Tipos de vehículo** (`ADMIN` y `OP`) lista los tipos activos e inactivos (`GET /vehicle-types` y `?isActive=false`), crea (`POST`) y edita o desactiva (`PATCH /vehicle-types/{id}`). Un tipo inactivo no se ofrece al registrar ni al editar, pero los vehículos que ya lo usan lo conservan.
 
@@ -95,7 +95,7 @@ Las macro y microrrutas exigen su trazado como GeoJSON `MultiLineString` en EPSG
 
 - **Crear cuenta** con rol Conductor registra también al conductor, con la cuadrilla elegida en el mismo formulario.
 - **Registrar conductor** convierte en conductor una cuenta con rol Conductor que aún no lo es. Solo ofrece cuentas activas sin ninguna fila en `driver`, activa o inactiva, porque el backend no impide registrar dos veces la misma cuenta.
-- **Ver** muestra la cuenta, la cuadrilla y las asignaciones de los últimos y próximos 30 días. `GET /assignments` no filtra por conductor: se acota por su cuadrilla y se filtra por `driverId` en el cliente.
+- **Ver** muestra la cuenta, la cuadrilla y las asignaciones de los últimos y próximos 30 días. Se consultan con `GET /assignments?driverId=`.
 - **Desactivar** pide confirmación y lista sus asignaciones programadas o en curso de los próximos 60 días, porque desactivarlo no las cancela.
 
 Los nombres de los conductores salen de una consulta propia, `GET /users?userRole=DRIVER`, que no depende del buscador de **Cuentas de usuario**. `GET /users` es solo para `ADMIN`: el jefe de operaciones ve cada conductor por el final del id de su cuenta.

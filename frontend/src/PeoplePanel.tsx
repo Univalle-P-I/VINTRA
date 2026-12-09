@@ -74,7 +74,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
     [driverAccountsQuery.data, allDriverRowsQuery.data],
   )
   const crews = useMemo(() => crewsQuery.data ?? [], [crewsQuery.data])
-  const visibleCrews = crews.filter((crew) => crew.isActive === staffActive)
+  const visibleCrews = useMemo(() => crews.filter((crew) => crew.isActive === staffActive), [crews, staffActive])
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data])
   const drivers = useMemo(() => driversQuery.data ?? [], [driversQuery.data])
 
@@ -83,6 +83,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
   const [modal, setModal] = useState<ModalKind>(null)
   const [crewName, setCrewName] = useState("")
   const [memberDraft, setMemberDraft] = useState({ fullName: "", crewId: NO_CREW })
+  const [memberCrewTouched, setMemberCrewTouched] = useState(false)
   const [driverTarget, setDriverTarget] = useState<Driver | null>(null)
   const [detailTarget, setDetailTarget] = useState<Driver | null>(null)
   const [deactivateTarget, setDeactivateTarget] = useState<Driver | null>(null)
@@ -104,13 +105,19 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
   }, [activeCrews, crewsQuery.loading, userCrewTouched])
   const crewLabel = (id: string | null) => (id ? crews.find((c) => c.id === id)?.name ?? "Cuadrilla no encontrada" : "Sin cuadrilla")
 
+  // Si las cuadrillas llegan con el formulario ya abierto, se preselecciona la primera.
+  useEffect(() => {
+    if (modal !== "member" || memberCrewTouched || !activeCrews.length) return
+    setMemberDraft((current) => current.crewId ? current : { ...current, crewId: activeCrews[0].id })
+  }, [modal, memberCrewTouched, activeCrews])
+
   const filteredMembers = useMemo(() => members.filter((m) => {
     const q = search.trim().toLowerCase()
     return (!q || m.fullName.toLowerCase().includes(q)) &&
       (crewFilter === "Todas" || (crewFilter === "Sin cuadrilla" ? m.crewId === null : m.crewId === crewFilter))
   }), [members, search, crewFilter])
 
-  function close() { setModal(null); setCrewName(""); setMemberDraft({ fullName: "", crewId: NO_CREW }); setUserDraft(BLANK_USER); setUserCrewId(NO_CREW); setUserCrewTouched(false); setUserErrors({}); setErrors({}) }
+  function close() { setModal(null); setCrewName(""); setMemberDraft({ fullName: "", crewId: NO_CREW }); setMemberCrewTouched(false); setUserDraft(BLANK_USER); setUserCrewId(NO_CREW); setUserCrewTouched(false); setUserErrors({}); setErrors({}) }
 
   /** Recarga todo lo que cambia al crear, registrar, activar o desactivar un conductor. */
   function reloadDrivers() {
@@ -388,7 +395,7 @@ export default function PeoplePanel({ canManage = true, canManageAvailability = 
         <form noValidate onSubmit={saveMember}>
           <div className="form-grid">
             <Field autoComplete="name" label="Nombre completo" required value={memberDraft.fullName} onChange={(v) => setMemberDraft((d) => ({ ...d, fullName: v }))} error={errors.fullName} />
-            <SelectField label="Cuadrilla" value={memberDraft.crewId} onChange={(v) => setMemberDraft((d) => ({ ...d, crewId: v }))} error={errors.crewId}>
+            <SelectField label="Cuadrilla" value={memberDraft.crewId} onChange={(v) => { setMemberCrewTouched(true); setMemberDraft((d) => ({ ...d, crewId: v })) }} error={errors.crewId}>
               <option value={NO_CREW}>Sin cuadrilla</option>
               {activeCrews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </SelectField>

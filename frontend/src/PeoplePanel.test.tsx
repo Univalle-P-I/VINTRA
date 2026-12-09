@@ -256,7 +256,7 @@ describe("PeoplePanel conectado a la API", () => {
       expect(within(dialog).getByText("rosa@vintra.test")).toBeInTheDocument()
       expect(within(dialog).getByText("Cuadrilla del Cascajal")).toBeInTheDocument()
       expect(await within(dialog).findByText("No tiene asignaciones programadas en los próximos 30 días.")).toBeInTheDocument()
-      expect(operationsApi.listAssignments).toHaveBeenCalledWith(expect.objectContaining({ crewId: "c-1", limit: 100 }))
+      expect(operationsApi.listAssignments).toHaveBeenCalledWith(expect.objectContaining({ driverId: "d-1", limit: 100 }))
     })
   })
 
