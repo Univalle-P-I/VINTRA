@@ -17,6 +17,8 @@ export type TokenPair = Schemas["TokenPair"]
 export type UserRole = Schemas["UserRole"]
 export type User = Schemas["User"]
 export type CreateUser = Schemas["CreateUser"]
+export type UpdateUser = Schemas["UpdateUser"]
+export type Profile = Schemas["Profile"]
 
 // Errores
 export type ApiErrorBody = Schemas["ApiError"]
@@ -28,6 +30,8 @@ export type UpdateVehicle = Schemas["UpdateVehicle"]
 export type UpdateVehicleStatus = Schemas["UpdateVehicleStatus"]
 export type VehicleStatus = Schemas["VehicleStatus"]
 export type VehicleType = Schemas["VehicleType"]
+export type CreateVehicleType = Schemas["CreateVehicleType"]
+export type UpdateVehicleType = Schemas["UpdateVehicleType"]
 
 // Personal y cuadrillas
 export type Driver = Schemas["Driver"]
