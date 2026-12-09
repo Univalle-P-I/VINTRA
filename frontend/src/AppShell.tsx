@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { Logo } from "./BrandMark"
 import { Icon } from "./ui"
+import { useApiQuery } from "./api/useApiQuery"
+import { fetchCurrentUser } from "./auth/auth-api"
+import { useToast } from "./useToast"
+import ChangePasswordModal from "./ChangePasswordModal"
 import { ROLE_LABEL } from "./domain"
 import type { Role } from "./domain"
 import { navFor } from "./navigation"
@@ -18,6 +22,11 @@ export default function AppShell({
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  // Nombre de quien inició sesión (`GET /auth/me`); si no carga, se muestra solo el rol.
+  const me = useApiQuery(() => fetchCurrentUser(), "me")
+  const fullName = me.data ? `${me.data.firstName} ${me.data.lastName}` : ""
+  const { show, toast } = useToast()
   const sidebarRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const items = navFor(role)
@@ -66,7 +75,7 @@ export default function AppShell({
           <button aria-label="VINTRA, ir al inicio" className="sidebar-brand" onClick={onHome} type="button">
             <Logo tone="light" />
           </button>
-          <p className="sidebar-role">{ROLE_LABEL[role]}</p>
+          <p className="sidebar-role">{fullName && <strong className="sidebar-user">{fullName}</strong>}{ROLE_LABEL[role]}</p>
         </div>
         <nav aria-label="Navegación de módulos">
           <ul className="nav-list">
@@ -80,6 +89,7 @@ export default function AppShell({
           </ul>
         </nav>
         <div className="sidebar-foot">
+          <button className="nav-item" onClick={() => { setOpen(false); setPasswordOpen(true) }} type="button"><Icon name="key" />Cambiar contraseña</button>
           <button className="nav-item" onClick={onLogout} type="button"><Icon name="logout" />Cerrar sesión</button>
         </div>
       </aside>
@@ -95,11 +105,16 @@ export default function AppShell({
             <span className="topbar-context">Buenaventura · Recolección de residuos{current ? ` · ${current.label}` : ""}</span>
           </div>
           <div className="topbar-right">
-            <span className="role-chip">{ROLE_LABEL[role]}</span>
+            <span className="role-chip">{fullName ? `${fullName} · ${ROLE_LABEL[role]}` : ROLE_LABEL[role]}</span>
           </div>
         </header>
         <main className="content" id="contenido" key={screen} tabIndex={-1}>{children}</main>
       </div>
+      {passwordOpen && <ChangePasswordModal
+        onClose={() => setPasswordOpen(false)}
+        onSaved={() => { setPasswordOpen(false); show("Contraseña actualizada. Se cerraron tus sesiones en otros dispositivos.") }}
+      />}
+      {toast}
     </div>
   )
 }
