@@ -64,6 +64,8 @@ La CI regenera el archivo y falla si no coincide con el contrato, y también eje
 
 Mientras el backend no publique `GET /auth/me`, `POST /auth/refresh` y `POST /auth/logout`, la sesión no se recupera al recargar la página y se cierra cuando vence el access token (15 minutos).
 
+**Cuenta.** La barra lateral y la superior muestran el nombre de quien inició sesión (`GET /auth/me`) junto a su rol. **Cambiar contraseña**, en la barra lateral, usa `PATCH /auth/password`: pide la contraseña actual y valida en el navegador las reglas del contrato (8 a 128 caracteres, con mayúscula, minúscula, número y símbolo). El backend responde `401` si la actual no es correcta y, al cambiarla, cierra las demás sesiones de la cuenta y mantiene la actual.
+
 ### Pantallas conectadas
 
 Las operaciones están agrupadas por recurso en `src/api/resources.ts`. Cada pantalla consulta con `useApiQuery` (estados de carga, error con reintento y recarga después de guardar) y traduce los `details` de un error `400` a los campos del formulario con `fieldErrors`.
