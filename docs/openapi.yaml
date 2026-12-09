@@ -1264,6 +1264,10 @@ paths:
       operationId: updateUser
       x-vintra-roles: [ADMIN]
       summary: Update user details or active state
+      description: |
+        Disabling an account (`userStatus: INACTIVE` or `isActive: false`) revokes its sessions.
+        It returns 409 when the actor tries to disable their own account, or when the
+        account is the only enabled administrator. Duplicate emails also return 409.
       x-vintra-implementation-status: implemented
       requestBody:
         required: true
@@ -1286,7 +1290,8 @@ paths:
           $ref: '#/components/responses/ApiError'
         '404':
           $ref: '#/components/responses/ApiError'
-
+        '409':
+          $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
   /api/v1/users/{userId}/profiles:
@@ -1333,6 +1338,50 @@ paths:
         '409':
           $ref: '#/components/responses/ApiError'
 
+        '500':
+          $ref: '#/components/responses/ApiError'
+  /api/v1/users/{userId}/profiles/{userRole}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userRole
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UserRole'
+    delete:
+      tags: [Users]
+      operationId: removeUserProfile
+      x-vintra-roles: [ADMIN]
+      summary: Remove a profile role from a user
+      description: |
+        Deactivates the profile; `POST /users/{userId}/profiles` can restore it.
+        Returns 404 when the account does not have that role active, and 409 when
+        removing it would leave the account without roles, when the actor removes
+        their own ADMIN role, when it would leave no enabled administrator, or when
+        removing DRIVER while the account still has an active driver record.
+      x-vintra-implementation-status: implemented
+      responses:
+        '200':
+          description: Profile deactivated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
         '500':
           $ref: '#/components/responses/ApiError'
   /api/v1/cuadrillas/{id}/members:
@@ -3231,7 +3280,13 @@ components:
         isActive:
           type: boolean
         userRole:
+          description: First active profile, kept for compatibility. Use `roles` for every active profile.
           $ref: '#/components/schemas/UserRole'
+        roles:
+          type: array
+          description: Every active profile role of the account, oldest first. The backend always sends it; it is optional only so older clients keep compiling.
+          items:
+            $ref: '#/components/schemas/UserRole'
 
     Profile:
       type: object

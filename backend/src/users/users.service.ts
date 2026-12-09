@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'node:crypto';
-import { QueryFailedError, Repository } from 'typeorm';
+import { EntityManager, QueryFailedError, Repository } from 'typeorm';
 import { ContextoAuditoriaService } from '../common/contexto-auditoria.service';
 import { roles } from '../common/enums/roles.enum';
 import { userStatus } from '../common/enums/user-status.enum';
@@ -33,7 +33,9 @@ export interface UserResponse {
   phone: string | null;
   userStatus: userStatus.ACTIVE | userStatus.INACTIVE;
   isActive: boolean;
+  /** Primer perfil activo, por compatibilidad. `roles` trae todos. */
   userRole: roles | null;
+  roles: roles[];
 }
 
 export interface AuthUserResponse {
@@ -61,7 +63,13 @@ interface UserListRow {
   userStatus: userStatus.ACTIVE | userStatus.INACTIVE;
   isActive: boolean;
   userRole: roles | null;
+  roles: roles[] | null;
 }
+
+/** Mensajes de las reglas que protegen el acceso de administración. */
+const SELF_DEACTIVATION = 'No puedes desactivar tu propia cuenta.';
+const LAST_ADMIN =
+  'Es el único administrador activo. Asigna el rol de administrador a otra cuenta activa antes de hacer este cambio.';
 
 @Injectable()
 export class UserService {
@@ -144,6 +152,13 @@ export class UserService {
           ORDER BY profile.created_at ASC, profile.id ASC
           LIMIT 1)`,
         'userRole',
+      )
+      .addSelect(
+        `ARRAY(SELECT active_profile.user_role::text
+          FROM profile AS active_profile
+          WHERE active_profile.user_account_id = user.id AND active_profile.is_active = true
+          ORDER BY active_profile.created_at ASC, active_profile.id ASC)`,
+        'roles',
       )
       .orderBy('user.lastName', 'ASC')
       .addOrderBy('user.firstName', 'ASC')
@@ -448,11 +463,21 @@ export class UserService {
         if (dto.phone !== undefined) account.phone = dto.phone;
         if (dto.userStatus !== undefined) account.userStatus = dto.userStatus;
         if (dto.isActive !== undefined) account.isActive = dto.isActive;
-        await accounts.save(account);
 
         const isEnabled =
           account.isActive && account.userStatus === userStatus.ACTIVE;
         const becameInactive = wasEnabled && !isEnabled;
+        if (becameInactive) {
+          const field = dto.userStatus === userStatus.INACTIVE ? 'userStatus' : 'isActive';
+          if (account.id === actorId) {
+            throw new ConflictException({ details: [{ field, reason: SELF_DEACTIVATION }] });
+          }
+          if (await this.isLastActiveAdmin(transaction, account.id)) {
+            throw new ConflictException({ details: [{ field, reason: LAST_ADMIN }] });
+          }
+        }
+        await accounts.save(account);
+
         const becameActive = !wasEnabled && isEnabled;
 
         if (becameInactive) {
@@ -576,6 +601,106 @@ export class UserService {
     });
   }
 
+  /**
+   * Desactiva un perfil de la cuenta. La cuenta conserva al menos un perfil,
+   * nadie se quita a sí mismo el rol ADMIN, siempre queda un administrador
+   * activo y no se quita DRIVER mientras la cuenta tenga un conductor activo.
+   */
+  async removeUserProfile(
+    userId: string,
+    userRole: roles,
+    actorId: string,
+    requestIp: string,
+  ): Promise<ProfileResponse> {
+    return this.userAccountRepo.manager.transaction(async (transaction) => {
+      await this.auditContext.setAuditContext(transaction, actorId, requestIp);
+      const account = await transaction.getRepository(UserAccount).findOne({
+        where: { id: userId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!account) throw new NotFoundException('La cuenta no existe.');
+
+      const profiles = transaction.getRepository(Profile);
+      const active = await profiles.find({
+        where: { userAccountId: userId, isActive: true },
+      });
+      const profile = active.find((item) => item.userRole === userRole);
+      if (!profile) {
+        throw new NotFoundException('La cuenta no tiene ese rol activo.');
+      }
+
+      const conflict = (reason: string) =>
+        new ConflictException({ details: [{ field: 'userRole', reason }] });
+      if (active.length === 1) {
+        throw conflict('La cuenta debe conservar al menos un rol.');
+      }
+      if (userRole === roles.ADMIN) {
+        if (userId === actorId) {
+          throw conflict('No puedes quitarte el rol de administrador.');
+        }
+        if (await this.isLastActiveAdmin(transaction, userId)) {
+          throw conflict(LAST_ADMIN);
+        }
+      }
+      if (userRole === roles.DRIVER) {
+        const [driver] = await transaction.query<Array<{ id: string }>>(
+          'SELECT id FROM driver WHERE user_account_id = $1 AND is_active = true LIMIT 1',
+          [userId],
+        );
+        if (driver) {
+          throw conflict(
+            'La cuenta tiene un conductor activo. Desactívalo en Gestión de personal antes de quitar el rol.',
+          );
+        }
+      }
+
+      profile.isActive = false;
+      const saved = await profiles.save(profile);
+      return {
+        id: saved.id,
+        userAccountId: saved.userAccountId,
+        userRole: saved.userRole,
+        isActive: saved.isActive,
+      };
+    });
+  }
+
+  /**
+   * ¿Es la cuenta el único administrador habilitado? Toma un candado de la
+   * transacción para que dos cambios simultáneos no dejen el sistema sin
+   * administradores.
+   */
+  private async isLastActiveAdmin(
+    transaction: EntityManager,
+    accountId: string,
+  ): Promise<boolean> {
+    await transaction.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      'vintra:active-admins',
+    ]);
+    const rows = await transaction.query<
+      Array<{ is_admin: boolean; other_admins: number }>
+    >(
+      `SELECT
+         EXISTS (
+           SELECT 1 FROM profile
+           WHERE user_account_id = $1 AND user_role = 'ADMIN' AND is_active = true
+         ) AS is_admin,
+         (
+           SELECT COUNT(DISTINCT account.id)::int
+           FROM user_account AS account
+           JOIN profile ON profile.user_account_id = account.id
+           WHERE profile.user_role = 'ADMIN'
+             AND profile.is_active = true
+             AND account.is_active = true
+             AND account.user_status = 'ACTIVE'
+             AND account.id <> $1
+         ) AS other_admins`,
+      [accountId],
+    );
+    const row = rows?.[0];
+    return Boolean(row?.is_admin) && Number(row?.other_admins ?? 0) === 0;
+  }
+
   private toUserResponse(
     account: UserAccount | UserListRow,
   ): UserResponse {
@@ -586,6 +711,10 @@ export class UserService {
       'userRole' in account
         ? account.userRole
         : activeProfile?.userRole ?? anyProfile?.userRole ?? null;
+    const activeRoles =
+      'roles' in account && Array.isArray(account.roles)
+        ? account.roles
+        : [...new Set(profiles.filter((profile) => profile.isActive).map((profile) => profile.userRole))];
 
     return {
       id: account.id,
@@ -598,6 +727,7 @@ export class UserService {
       userStatus: account.userStatus as userStatus.ACTIVE | userStatus.INACTIVE,
       isActive: account.isActive,
       userRole,
+      roles: activeRoles,
     };
   }
 

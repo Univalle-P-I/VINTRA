@@ -1,6 +1,7 @@
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { UserService } from './users.service';
 import { UserAccount } from './entities/user-account.entity';
+import { Profile } from '../profiles/entities/profile.entity';
 
 function build() {
   const account = {
@@ -160,6 +161,9 @@ describe('UserService read and recovery operations', () => {
     const builder = { select: jest.fn().mockReturnThis(), addSelect: jest.fn().mockReturnThis(), orderBy: jest.fn().mockReturnThis(), addOrderBy: jest.fn().mockReturnThis(), andWhere: jest.fn().mockReturnThis(), getRawMany: jest.fn().mockResolvedValue(rows) };
     (service as any).userAccountRepo = { createQueryBuilder: () => builder };
     await expect(service.listUsers({ q: 'Ana', userRole: 'OP' as any, isActive: true })).resolves.toMatchObject([{ id: 'u', userRole: 'OP', email: null }]);
+    rows[0] = { ...rows[0], roles: ['OP', 'DRIVER'] } as any;
+    await expect(service.listUsers({})).resolves.toMatchObject([{ userRole: 'OP', roles: ['OP', 'DRIVER'] }]);
+    expect(builder.addSelect).toHaveBeenCalledWith(expect.stringContaining('ARRAY(SELECT active_profile.user_role::text'), 'roles');
     expect(builder.andWhere).toHaveBeenCalledTimes(3);
   });
 
@@ -285,5 +289,118 @@ describe('UserService.changePassword', () => {
       expect.stringContaining('locked_until IS NOT NULL AND locked_until <= $3 THEN 1'),
       ['user-1', 5, now, 15],
     );
+  });
+});
+
+
+describe('UserService: acceso de administración y roles', () => {
+  function updateFixture(queryResult: unknown = [{ is_admin: false, other_admins: 0 }]) {
+    const { service } = build();
+    const account = { id: 'user-2', isActive: true, userStatus: 'ACTIVE', email: 'b@example.test', passwordChangedAt: new Date() };
+    const accountRepo = { findOne: jest.fn().mockResolvedValue(account), save: jest.fn().mockResolvedValue(account) };
+    const sessionRepo = { update: jest.fn().mockResolvedValue(undefined) };
+    const transaction = {
+      getRepository: jest.fn((entity) => entity === UserAccount ? accountRepo : sessionRepo),
+      query: jest.fn(async (sql: string) => (sql.includes('is_admin') ? queryResult : undefined)),
+    };
+    (service as any).userAccountRepo = {
+      manager: { transaction: (work: (manager: unknown) => unknown) => work(transaction) },
+      findOne: jest.fn().mockResolvedValue({ ...account, profiles: [{ isActive: true, userRole: 'ADMIN' }] }),
+    };
+    (service as any).auditContext = { setAuditContext: jest.fn().mockResolvedValue(undefined) };
+    return { service, account, accountRepo, sessionRepo, transaction };
+  }
+
+  it('no deja que un administrador desactive su propia cuenta', async () => {
+    const { service, accountRepo, sessionRepo } = updateFixture();
+    await expect(service.updateUser('user-2', { userStatus: 'INACTIVE' } as any, 'user-2', '127.0.0.1'))
+      .rejects.toMatchObject({ response: { details: [{ field: 'userStatus', reason: 'No puedes desactivar tu propia cuenta.' }] } });
+    expect(accountRepo.save).not.toHaveBeenCalled();
+    expect(sessionRepo.update).not.toHaveBeenCalled();
+    const other = updateFixture();
+    await expect(other.service.updateUser('user-2', { isActive: false } as any, 'user-2', '127.0.0.1'))
+      .rejects.toMatchObject({ response: { details: [{ field: 'isActive' }] } });
+    expect(sessionRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('permite editar los datos de la propia cuenta sin desactivarla', async () => {
+    const { service, accountRepo } = updateFixture();
+    await service.updateUser('user-2', { phone: '3100000000' } as any, 'user-2', '127.0.0.1');
+    expect(accountRepo.save).toHaveBeenCalled();
+  });
+
+  it('no deja desactivar al último administrador activo', async () => {
+    const { service, accountRepo, transaction } = updateFixture([{ is_admin: true, other_admins: 0 }]);
+    await expect(service.updateUser('user-2', { userStatus: 'INACTIVE' } as any, 'admin', '127.0.0.1'))
+      .rejects.toMatchObject({ response: { details: [{ field: 'userStatus', reason: expect.stringContaining('único administrador activo') }] } });
+    expect(transaction.query).toHaveBeenCalledWith('SELECT pg_advisory_xact_lock(hashtext($1))', ['vintra:active-admins']);
+    expect(accountRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('desactiva un administrador cuando queda otro activo', async () => {
+    const { service, accountRepo, sessionRepo } = updateFixture([{ is_admin: true, other_admins: 1 }]);
+    await service.updateUser('user-2', { userStatus: 'INACTIVE' } as any, 'admin', '127.0.0.1');
+    expect(accountRepo.save).toHaveBeenCalled();
+    expect(sessionRepo.update).toHaveBeenCalled();
+  });
+
+  it('devuelve todos los roles activos de la cuenta', async () => {
+    const { service } = build();
+    (service as any).userAccountRepo = {
+      findOne: jest.fn().mockResolvedValue({
+        id: 'u', documentType: 'CC', documentId: '1', firstName: 'Ana', lastName: 'Paz', email: null, phone: null,
+        userStatus: 'ACTIVE', isActive: true,
+        profiles: [{ isActive: true, userRole: 'OP' }, { isActive: false, userRole: 'ADMIN' }, { isActive: true, userRole: 'DRIVER' }],
+      }),
+    };
+    await expect(service.getUser('u')).resolves.toMatchObject({ userRole: 'OP', roles: ['OP', 'DRIVER'] });
+  });
+
+  function removeFixture(active: Array<{ userRole: string }>, driverRows: unknown[] = [], adminRow = [{ is_admin: true, other_admins: 1 }]) {
+    const { service } = build();
+    const accountRepo = { findOne: jest.fn().mockResolvedValue({ id: 'user-2' }) };
+    const profileRows = active.map((p, i) => ({ id: `p-${i}`, userAccountId: 'user-2', isActive: true, ...p }));
+    const profileRepo = { find: jest.fn().mockResolvedValue(profileRows), save: jest.fn(async (value) => value) };
+    const transaction = {
+      getRepository: jest.fn((entity) => (entity === UserAccount ? accountRepo : entity === Profile ? profileRepo : undefined)),
+      query: jest.fn(async (sql: string) => (sql.includes('FROM driver') ? driverRows : sql.includes('is_admin') ? adminRow : undefined)),
+    };
+    (service as any).userAccountRepo = { manager: { transaction: (work: (manager: unknown) => unknown) => work(transaction) } };
+    (service as any).auditContext = { setAuditContext: jest.fn().mockResolvedValue(undefined) };
+    return { service, accountRepo, profileRepo, transaction };
+  }
+
+  it('quita un rol desactivando el perfil', async () => {
+    const { service, profileRepo } = removeFixture([{ userRole: 'OP' }, { userRole: 'ADMIN' }]);
+    await expect(service.removeUserProfile('user-2', 'ADMIN' as any, 'admin', '127.0.0.1'))
+      .resolves.toEqual({ id: 'p-1', userAccountId: 'user-2', userRole: 'ADMIN', isActive: false });
+    expect(profileRepo.save).toHaveBeenCalledWith(expect.objectContaining({ userRole: 'ADMIN', isActive: false }));
+  });
+
+  it('rechaza quitar un rol que la cuenta no tiene o que la deja sin roles', async () => {
+    let fixture = removeFixture([{ userRole: 'OP' }]);
+    await expect(fixture.service.removeUserProfile('user-2', 'DRIVER' as any, 'admin', '127.0.0.1')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(fixture.service.removeUserProfile('user-2', 'OP' as any, 'admin', '127.0.0.1'))
+      .rejects.toMatchObject({ response: { details: [{ field: 'userRole', reason: 'La cuenta debe conservar al menos un rol.' }] } });
+    fixture = removeFixture([]);
+    fixture.accountRepo.findOne.mockResolvedValue(null);
+    await expect(fixture.service.removeUserProfile('missing', 'OP' as any, 'admin', '127.0.0.1')).rejects.toThrow('La cuenta no existe.');
+  });
+
+  it('protege el rol de administrador propio y del último administrador', async () => {
+    let fixture = removeFixture([{ userRole: 'ADMIN' }, { userRole: 'OP' }]);
+    await expect(fixture.service.removeUserProfile('user-2', 'ADMIN' as any, 'user-2', '127.0.0.1'))
+      .rejects.toMatchObject({ response: { details: [{ reason: 'No puedes quitarte el rol de administrador.' }] } });
+    fixture = removeFixture([{ userRole: 'ADMIN' }, { userRole: 'OP' }], [], [{ is_admin: true, other_admins: 0 }]);
+    await expect(fixture.service.removeUserProfile('user-2', 'ADMIN' as any, 'admin', '127.0.0.1'))
+      .rejects.toBeInstanceOf(ConflictException);
+    expect(fixture.profileRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('no quita el rol de conductor mientras haya un conductor activo', async () => {
+    const fixture = removeFixture([{ userRole: 'DRIVER' }, { userRole: 'OP' }], [{ id: 'd-1' }]);
+    await expect(fixture.service.removeUserProfile('user-2', 'DRIVER' as any, 'admin', '127.0.0.1'))
+      .rejects.toMatchObject({ response: { details: [{ reason: expect.stringContaining('conductor activo') }] } });
+    expect(fixture.profileRepo.save).not.toHaveBeenCalled();
   });
 });
