@@ -2,7 +2,7 @@
 
 ## Cómo leer este plan
 
-El plan separa lo confirmado de lo condicionado. Se asume que las PR #47, #49 y #50 se corregirán y fusionarán, como indicó el equipo; a la fecha de esta revisión siguen abiertas. #47 aporta el esqueleto NestJS/PostgreSQL/TypeORM/health/Compose/Sonar propuesto; #49 debe alinear su documentación, porque menciona `pg` y hoy no refleja todo lo implementado en la rama; #50 aporta modelado del MVP y deja pendiente validar reglas como el segundo viaje y el máximo por jornada. Ninguno de esos cambios se cuenta todavía como parte real de `develop`.
+El plan separa decisiones de producto, tareas de ingeniería y trabajo condicionado. Las referencias a PRs, ramas y estados del tracker son un registro de planificación y deben comprobarse en GitHub antes de usarse como estado actual. El código de la rama revisada ya contiene NestJS, PostgreSQL, TypeORM, health checks, CI y varias capacidades descritas en las fases siguientes; la matriz de integración y OpenAPI son las fuentes para su disponibilidad por operación. Las reglas de segundo recorrido siguen condicionadas a una decisión aprobada.
 
 No se fijan hosts, puertos, credenciales, límites, estados o reglas operativas dentro del código por conveniencia. La configuración de entorno debe ser externa y validada. Los parámetros de negocio solo se codifican después de su aprobación y se documentan como regla con fuente y criterio verificable.
 

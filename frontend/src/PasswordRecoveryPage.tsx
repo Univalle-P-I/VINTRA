@@ -1,9 +1,8 @@
 import { FormEvent, useState } from "react"
 import { ApiError } from "./api/client"
 import { requestPasswordReset, resetPassword } from "./auth/auth-api"
+import { passwordIsValid } from "./auth/password-rules"
 import "./login-page.css"
-
-const BACKEND_SYMBOLS = "-#!$@£%^&*()_+|~=`{}[]:\";'<>?,./\\ "
 
 export default function PasswordRecoveryPage({
   token,
@@ -36,14 +35,7 @@ export default function PasswordRecoveryPage({
         setMessage("Las contraseñas no coinciden.")
         return
       }
-      if (
-        password.length < 8 ||
-        password.length > 128 ||
-        !/[a-z]/.test(password) ||
-        !/[A-Z]/.test(password) ||
-        !/[0-9]/.test(password) ||
-        !Array.from(password).some((character) => BACKEND_SYMBOLS.includes(character))
-      ) {
+      if (!passwordIsValid(password)) {
         setMessage("Usa entre 8 y 128 caracteres, con mayúscula, minúscula, número y símbolo.")
         return
       }
@@ -103,7 +95,6 @@ export default function PasswordRecoveryPage({
                     <input
                       autoComplete="new-password"
                       id="reset-password"
-                      maxLength={128}
                       minLength={8}
                       onChange={(event) => setPassword(event.target.value)}
                       required
@@ -116,7 +107,6 @@ export default function PasswordRecoveryPage({
                     <input
                       autoComplete="new-password"
                       id="reset-password-confirmation"
-                      maxLength={128}
                       minLength={8}
                       onChange={(event) => setConfirmation(event.target.value)}
                       required

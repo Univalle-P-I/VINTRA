@@ -384,11 +384,12 @@ describe('HorariosService', () => {
     }));
   });
 
-  it('returns the updated schedule fallback when it is absent from the list query', async () => {
+  it('returns the transaction result without listing every schedule', async () => {
     const harness = createHarness();
-    harness.queryBuilder.getRawMany.mockResolvedValueOnce([]);
+    const listSchedules = jest.spyOn(harness.service, 'listar');
     const result = await harness.service.actualizar('schedule-1', { name: 'Editado' }, ACTOR_ID, REQUEST_IP);
     expect(result).toMatchObject({ id: 'schedule-1', name: 'Editado', startTime: '06:00:00', endTime: '10:00:00' });
+    expect(listSchedules).not.toHaveBeenCalled();
   });
 
   it('maps update foreign-key and time constraint errors', async () => {

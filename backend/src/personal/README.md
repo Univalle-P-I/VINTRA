@@ -243,16 +243,15 @@ Columnas de `crew_member`: `id`, `crew_id`, `full_name`, `is_active`,
 `now()` y trigger de `updated_at`), por lo que las entidades los declaran con
 `insert: false` y `update: false`.
 
-## Relaciones provisionales
+## Relaciones y límites del ORM
 
-Las relaciones están marcadas como `PROVISIONAL` en el código mientras el
-esquema de la PR #115 no esté fusionado en `develop`.
+Las FKs de personal y cuadrillas se encuentran en el esquema versionado por la PR #115. `Driver.userAccountId` es una FK UUID; el servicio consulta `UserAccount` para obtener los datos requeridos, sin declarar una relación TypeORM directa.
 
 | Relación | Tipo | Observación |
 | --- | --- | --- |
 | `Driver` → `Crew` | Muchos a uno, opcional | FK `crew_id`, con `ON DELETE CASCADE`. |
 | `CrewMember` → `Crew` | Muchos a uno, opcional | FK `crew_id`, con `ON DELETE CASCADE`. |
-| `Driver` → cuenta de usuario | Pendiente | `user_account_id` es una columna `uuid`; se declara como relación cuando exista la entidad del módulo Usuarios y Perfiles (#125). |
+| `Driver` → cuenta de usuario | FK UUID integrada; sin relación TypeORM directa | `user_account_id` referencia `user_account.id`; el servicio consulta la cuenta cuando necesita sus datos. |
 
 ## Alcance
 

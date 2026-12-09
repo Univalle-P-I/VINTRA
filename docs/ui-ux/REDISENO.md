@@ -20,7 +20,7 @@ Resumen de lo implementado en el frontend y de lo que depende del backend.
 | Conductor | Mi recorrido | — |
 | Ciudadano | Sin operaciones públicas de negocio en v1 | **Deshabilitado**; las rutas protegidas no se habilitan como anónimas |
 
-> La autenticación no existe todavía: el perfil elegido en el login solo simula qué parte de la interfaz se muestra. Los permisos reales deben definirse en el backend.
+> La autenticación real usa email y contraseña; el backend devuelve el perfil y los roles de la cuenta. La interfaz no permite elegir una identidad ni concederse permisos. El perfil ciudadano sigue deshabilitado en v1.
 
 ## Módulos y modelo de datos
 
@@ -32,7 +32,7 @@ Resumen de lo implementado en el frontend y de lo que depende del backend.
 | Operación | `assignment` usa conductor, `microrouteScheduleId`, vehículo y rango horario según OpenAPI v1; la cuadrilla se deriva del conductor y los conflictos de recursos devuelven `409` |
 | Mapa | `macroroute.geom`, `microroute.geom`, `btura_neighborhood.geom`, `vehicle_position` (vinculada a `assignment`) |
 
-Los datos viven en memoria de la sesión (`src/store.tsx`) hasta que existan endpoints. Los catálogos de estado y tipo de vehículo están aislados en `src/domain.ts` y deben sustituirse por la consulta real.
+Las pantallas operativas consultan los handlers disponibles mediante el cliente API y mantienen en estado de interfaz solo la sesión y los datos temporales de cada vista. Los estados y tipos se transforman a los enums y schemas definidos por OpenAPI.
 
 Las asignaciones nuevas se rechazan si reutilizan una cuadrilla o un vehículo en un intervalo que se solapa con una asignación existente. Los intervalos consecutivos sí se permiten.
 
@@ -62,7 +62,7 @@ Cómo obtiene las calles (`loadStreets.ts`), en este orden:
 
 El mapa solo se descarga cuando la sección entra en pantalla. El scroll de la rueda no hace zoom (para no atrapar el desplazamiento de la página).
 
-Login: perfil en chips, usuario, contraseña (con mostrar/ocultar) y una sola nota.
+Login: correo y contraseña; el backend obtiene el perfil activo y sus roles.
 
 ## Animaciones
 
@@ -73,14 +73,13 @@ Solo CSS y un bucle `requestAnimationFrame` en la simulación; entre 140 y 520 m
 - Revelado al desplazarse en la landing (`useReveal.ts`), cifras con cuenta progresiva, modales y avisos.
 - `prefers-reduced-motion`: sin transiciones entre pantallas, camiones quietos en la portada y en el mapa, y contenido visible de inmediato.
 
-## Pendiente (depende del backend)
+## Pendiente
 
-- Endpoints de negocio y autenticación; hoy `/health` es lo único que existe.
-- Geometrías de rutas y barrios, y orden de visita (`microroute_neighborhood`).
-- Para mostrar vehículo y microrruta junto a una posición, la API debe resolver `vehicle_position.assignment_id` y sus relaciones con `vehicle` y `microroute`.
-- Alinear el contrato de asignación con `scheduled_date`, `started_at`, `ended_at` y los horarios `schedule`/`microroute_schedule`; el diccionario no define una FK directa de `assignment` al horario.
-- Campos `created_by` / `updated_by` en listados.
-- Acciones del conductor (iniciar y finalizar recorrido) y la vista de ciudadano.
+- La API aún no registra posiciones nuevas ni expone su historial por asignación; `GET /map-data` solo devuelve las posiciones existentes.
+- La sustitución de integrantes de una cuadrilla mediante `PUT /cuadrillas/{id}/members` está pendiente en Backend.
+- La vista del perfil ciudadano permanece deshabilitada en v1.
+- El flujo de inicio y finalización de recorrido del conductor no está definido como operación independiente en OpenAPI.
+- La aceptación integral Frontend–Backend debe registrar las operaciones probadas y brechas restantes en el issue #66.
 
 ## Verificación
 

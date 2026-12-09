@@ -2,20 +2,20 @@
 
 ## Estado del módulo
 
-El contrato de autenticación v1 está aprobado y descrito en
-[OpenAPI](../../openapi.yaml). `POST /auth/login` ya tiene handler y
-`AuthService.authenticate`; las demás operaciones siguen **pendientes de
-runtime**: sus métodos de `AuthService` son esqueletos. La existencia de
-guards JWT no implementa por sí sola la renovación o el cierre de sesión.
+`AuthController` y `AuthService` implementan las operaciones de autenticación
+publicadas en [OpenAPI](../../openapi.yaml). La lista incluye lectura de sesión,
+rotación/revocación de tokens y recuperación de contraseña; `PATCH /auth/password`
+requiere una sesión autenticada.
 
 | Método | Ruta | Acceso del contrato | Propósito | Runtime |
 | --- | --- | --- | --- | --- |
-| POST | `/api/v1/auth/login` | Público | Autenticar con correo y contraseña; devolver tokens y cuenta. | Implementado; prueba e2e pendiente |
-| GET | `/api/v1/auth/me` | ADMIN, OP, DRIVER | Obtener la cuenta autenticada y sus roles. | Pendiente |
-| POST | `/api/v1/auth/refresh` | Público; refresh token en el body | Rotar el par de tokens. | Pendiente |
-| POST | `/api/v1/auth/logout` | ADMIN, OP, DRIVER | Revocar la sesión autenticada. | Pendiente |
-| POST | `/api/v1/auth/password-reset-requests` | Público | Solicitar restablecimiento sin revelar si el correo existe. | Pendiente |
-| POST | `/api/v1/auth/password-resets` | Público | Cambiar la contraseña con un token de un solo uso. | Pendiente |
+| POST | `/api/v1/auth/login` | Público | Autenticar con correo y contraseña; devolver tokens y cuenta. | Implementado |
+| GET | `/api/v1/auth/me` | ADMIN, OP, DRIVER | Obtener la cuenta autenticada y sus roles. | Implementado |
+| POST | `/api/v1/auth/refresh` | Público; refresh token en el body | Rotar el par de tokens. | Implementado |
+| POST | `/api/v1/auth/logout` | ADMIN, OP, DRIVER | Revocar la sesión autenticada. | Implementado |
+| POST | `/api/v1/auth/password-reset-requests` | Público | Solicitar restablecimiento sin revelar si el correo existe. | Implementado |
+| POST | `/api/v1/auth/password-resets` | Público | Cambiar la contraseña con un token de un solo uso. | Implementado |
+| PATCH | `/api/v1/auth/password` | ADMIN, OP, DRIVER | Cambiar la contraseña con la contraseña actual. | Implementado |
 
 ## Datos y reglas contractuales
 
@@ -26,6 +26,8 @@ guards JWT no implementa por sí sola la renovación o el cierre de sesión.
   tanto si la cuenta existe como si no.
 - `password-resets` requiere `token` y `newPassword`. La contraseña debe tener
   entre 8 y 128 caracteres e incluir mayúscula, minúscula, número y símbolo.
+- `PATCH /auth/password` requiere `currentPassword` y `newPassword`; invalida las
+  sesiones anteriores al cambiar la credencial.
 - Los roles proceden de los perfiles de la cuenta y solo pueden ser `ADMIN`,
   `OP` o `DRIVER`.
 - Las solicitudes protegidas usan `Authorization: Bearer <JWT>`.
@@ -37,10 +39,9 @@ Los esquemas completos, códigos HTTP y respuestas están definidos en
 
 ## Implementación
 
-No se deben describir login, logout, refresh ni recuperación como funcionales
-hasta que existan handlers y pruebas de integración que cumplan el contrato
-aprobado. Los DTO o servicios parciales no hacen que esas rutas estén
-disponibles.
+Los handlers de la tabla existen en el backend. La marca de runtime no sustituye
+la verificación de seguridad, reglas de negocio ni conformidad con cada schema;
+los tests unitarios y e2e del backend cubren estos flujos.
 
 ### Login (VIN-019, #71)
 
@@ -55,5 +56,6 @@ disponibles.
   claro solo se devuelve en la respuesta. Vence a los
   `AUTH_REFRESH_TOKEN_TTL_DAYS` días (por defecto 7).
 - El access token JWT incluye `sub`, `email`, `roles` y `sid` (id de sesión).
-- Pendiente: prueba e2e contra PostgreSQL, `me`, `refresh`, `logout` y
-  recuperación de contraseña.
+- Las pruebas específicas de autenticación y recuperación están en
+  `backend/src/auth/` y `backend/src/users/services/`; las pruebas integrales se
+  ejecutan en el workflow Backend CI.

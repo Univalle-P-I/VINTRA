@@ -173,7 +173,7 @@ Este contrato es normativo aunque la operación no tenga handler. El estado de
 runtime se indica por operación en `openapi.yaml`; un handler existente que no
 cumple su esquema, autorización o respuesta no se considera conforme. Las rutas
 de estado operativo VIN-023 exponen los códigos y campos públicos definidos en
-OpenAPI; las diferencias pendientes del catálogo de tipos se documentan en
+OpenAPI; las notas de implementación del catálogo de tipos se documentan en
 `docs/backend/endpoints/API_VEHICULOS.md`.
 
 ### Health

@@ -2,11 +2,11 @@
 
 ## 1. Estado y alcance
 
-Este documento describe la arquitectura y configuración del backend de VINTRA a partir de la estructura y los archivos de código revisados en la rama actual.
+Este documento describe la arquitectura y configuración del backend de VINTRA a partir de los archivos de código revisados en esta rama.
 
-El backend utiliza NestJS con TypeScript, PostgreSQL y TypeORM. La aplicación integra varios módulos funcionales y un módulo de rutas con operaciones de creación y consulta de macrorutas, microrutas y barrios, además de la asociación ordenada de barrios.
+El backend utiliza NestJS con TypeScript, PostgreSQL y TypeORM. Integra autenticación, usuarios, perfiles, personal, cuadrillas, vehículos, rutas, horarios, asignaciones, seguimiento, dashboard y salud. El detalle de operaciones y su disponibilidad está en OpenAPI v1.
 
-**Importante:** la presencia de handlers funcionales en rutas no significa que todos los dominios estén implementados. Los módulos de asignaciones, horarios, auditoría avanzada y otros siguen sujetos a sus respectivos issues y estados de implementación.
+**Estado:** la disponibilidad se registra por operación en OpenAPI. Asignaciones, horarios, autenticación y dashboard ya tienen handlers; la gestión de miembros de cuadrilla y las operaciones de posiciones por asignación continúan pendientes.
 
 La documentación distingue entre:
 
@@ -14,7 +14,7 @@ La documentación distingue entre:
 - **Propuesto:** arquitectura o funcionalidades planteadas para el MVP.
 - **Pendiente:** decisiones, aprobaciones o desarrollos que todavía deben completarse.
 
-El estado descrito corresponde a la rama revisada y no constituye una confirmación de que todos los cambios estén integrados en `develop` o aprobados por el equipo.
+El estado descrito corresponde al código de la rama revisada. La aprobación funcional y la aplicación de migraciones en cada entorno se verifican por separado.
 
 ## 2. Stack tecnológico
 
@@ -127,9 +127,11 @@ Además de salud y rutas, el estado actual registrado en
 - `vehiculos`: tipos y vehículos.
 - `seguimiento`: posiciones y seguimiento operativo.
 
-Los módulos de asignaciones, órdenes de trabajo, auditoría avanzada,
-reportes e indicadores y notificaciones permanecen pendientes o requieren
-validación funcional adicional.
+También se registran `AsignacionesModule`, `HorariosModule` y
+`DashboardModule`. Las asignaciones incluyen consulta de orden de
+trabajo e historial. La captura/historial de posiciones por asignación, la
+composición por `memberAccountIds`, los reportes avanzados y las
+notificaciones aún requieren implementación o definición.
 
 ## 5. Persistencia y modelo de datos
 
@@ -166,14 +168,14 @@ Estas correspondencias describen el mapeo TypeORM identificado en el código. No
 
 El modelo asociado al módulo de rutas es provisional y debe contrastarse con el diseño de base de datos aprobado.
 
-La PR #115 permanece como referencia de una propuesta pendiente de aprobación y cambios. Por tanto, no debe documentarse como esquema definitivo.
+La PR #115 integró migraciones y cambios de esquema versionados en el repositorio. La documentación de esas migraciones no demuestra que ya se aplicaron en un entorno; la aplicación y la reversión deben verificarse por separado.
 
 También permanecen pendientes:
 
 - Confirmar que el mapeo TypeORM y las restricciones declaradas coincidan con las migraciones vigentes.
 - Verificar el procedimiento autorizado para aplicar, revertir y comprobar las migraciones versionadas.
 - PostGIS ya está configurado en la imagen de base de datos y las entidades de rutas declaran geometrías con SRID 4326; decisiones adicionales de mapa, proveedor o seguimiento se mantienen fuera de ese hecho técnico y se revisan en #91.
-- Implementar y validar las operaciones de horarios según OpenAPI; las migraciones ya incluyen `microroute_schedule`. El esquema de turnos laborales del personal debe tratarse como una decisión distinta.
+- Las operaciones de horarios definidas por OpenAPI están implementadas. Las rutas de turno laboral del personal son un dominio distinto y no forman parte de `/schedules`.
 
 ## 6. Configuración y variables de entorno
 
@@ -239,11 +241,11 @@ Antes de un despliegue productivo se deben validar las variables de entorno, mig
 | Estructura modular | Implementada inicialmente |
 | Módulo de rutas | Controladores y servicios de rutas implementados; ver endpoints y estado runtime en OpenAPI |
 | Operaciones de rutas | Creación/consulta de rutas y asociaciones de barrios implementadas; capacidades de mapa y otros dominios tienen estado propio |
-| Autenticación y autorización | Módulos básicos registrados; credenciales, sesiones y endurecimiento pendientes |
+| Autenticación y autorización | Login, sesiones, refresh, cierre, cambio/recuperación de contraseña y guards JWT/roles implementados; el endurecimiento y la aceptación por entorno se gestionan por separado |
 | Modelo físico definitivo | Pendiente |
-| Migraciones SQL | Hay 37 archivos versionados; verificar su aplicación y procedimiento por entorno |
-| Contrato API común | Aprobado como v1.0.0 en `docs/openapi.yaml` y `docs/API_SPECIFICATION.md` mediante PR #151; handlers pendientes se identifican por operación |
-| Geometrías PostGIS | Usadas en el esquema y mapeadas en rutas con SRID 4326; alcance adicional de mapa/seguimiento sigue sujeto a #91 |
+| Migraciones SQL | Versionadas en el repositorio; verificar aplicación, reversión y estado por entorno |
+| Contrato API común | v1.0.0 es normativo; OpenAPI identifica por operación los handlers implementados y los pendientes |
+| Geometrías PostGIS | Rutas y `GET /map-data` usan SRID 4326; captura e historial de posiciones siguen pendientes, y GPS en vivo/ETA requieren definición |
 | Pruebas ejecutadas | Requieren evidencia de ejecución |
 | Despliegue operativo | Requiere validación |
 

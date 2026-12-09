@@ -8,9 +8,7 @@ Este documento organiza la integración de VINTRA por historias de usuario
 pantallas actuales. No sustituye ni reabre el contrato publicado en
 [`docs/openapi.yaml`](../openapi.yaml).
 
-La matriz muestra qué operaciones están disponibles, cuáles tienen contrato pero
-esperan implementación y qué componentes deben adaptarse después de integrar la
-versión `1.0.0`. Las historias y el DDL aportan las reglas funcionales y de
+La matriz resume qué operaciones están disponibles, cuáles siguen pendientes de handler y qué componentes deben adaptarse al contrato `1.0.0`. Las historias y el DDL aportan las reglas funcionales y de
 persistencia; para nombres, rutas, payloads, errores, seguridad y versionado,
 OpenAPI v1 es la fuente normativa. Los cambios incompatibles requieren revisar
 y versionar el contrato antes de modificar una PR de implementación.
@@ -23,9 +21,9 @@ aplica este orden:
 1. **OpenAPI v1.0.0:** define rutas, métodos, campos, respuestas, errores,
    seguridad y compatibilidad entre Backend y Frontend.
 2. **Historias HU1–HU12:** definen el comportamiento funcional esperado.
-3. **DDL integrado en `develop`:** las migraciones SQL determinan tablas,
+3. **DDL versionado en el repositorio:** las migraciones SQL determinan tablas,
    columnas, tipos, relaciones, valores enumerados y restricciones persistidas.
-   Se usa como línea base el esquema asociado a la PR [#115](https://github.com/Univalle-P-I/VINTRA/pull/115).
+   El esquema de referencia incluye las migraciones integradas por la PR [#115](https://github.com/Univalle-P-I/VINTRA/pull/115); se debe verificar por separado su aplicación en cada entorno.
 4. **Código Backend integrado:** determina qué operaciones y validaciones están
    efectivamente disponibles en la API.
 5. **Frontend:** evidencia pantallas, interacciones y necesidades de consumo.
@@ -59,8 +57,8 @@ entorno; `synchronize` está desactivado y el despliegue se verifica por separad
 
 | HU / módulo | Persistencia y arquitectura | Consecuencia para implementar el contrato v1 |
 | --- | --- | --- |
-| **HU1 — Usuarios y autenticación** | `user_account`, `profile`, `session` y `password_reset_token` están en las migraciones [001](../../database/migrations/001_create_user_account.sql)–[004](../../database/migrations/004_create_password_reset_token.sql). Los roles persistidos son `ADMIN`, `OP` y `DRIVER`. | OpenAPI fija login por email, sesiones Bearer y usuarios/perfiles. Los handlers están pendientes; las PR de autenticación deben seguir esas rutas, esquemas y roles. |
-| **HU2/HU3 — Vehículos** | `vehicle` usa `vehicle_type_id`, enum `vehicle_status`, `plate CHAR(6)` única y capacidades `NUMERIC NOT NULL CHECK >= 0`. Ver [006](../../database/migrations/006_create_vehicle_type.sql) y [007](../../database/migrations/007_create_vehicle.sql). | OpenAPI fija placa canónica de seis caracteres, ambas capacidades obligatorias (cero permitido), estados SQL y arreglos sin paginación. La UI y los handlers pendientes deben adaptarse. |
+| **HU1 — Usuarios y autenticación** | `user_account`, `profile`, `session` y `password_reset_token` están en las migraciones [001](../../database/migrations/001_create_user_account.sql)–[004](../../database/migrations/004_create_password_reset_token.sql). Los roles persistidos son `ADMIN`, `OP` y `DRIVER`. | OpenAPI fija login por email, sesiones Bearer y usuarios/perfiles. Los handlers de autenticación, usuarios y perfiles están implementados; su conformidad se revisa contra las rutas, esquemas y roles de OpenAPI. |
+| **HU2/HU3 — Vehículos** | Operaciones v1 de vehículos, estados y tipos implementadas. Los detalles de requests, respuestas y filtros se mantienen alineados con OpenAPI y se describen en `API_VEHICULOS.md`. |
 | **HU4 — Personal y cuadrillas** | `driver` referencia una cuenta y puede referenciar una cuadrilla; `crew_member` solo persiste nombre y cuadrilla, sin FK a cuenta. Ver [014](../../database/migrations/014_create_crew.sql), [015](../../database/migrations/015_create_crew_member.sql) y [016](../../database/migrations/016_create_driver.sql). | Los CRUD actuales siguen el contrato publicado. La operación contractual de composición por `memberAccountIds` requiere que su PR incorpore la relación/migración; no se cambia el payload por la limitación del DDL actual. |
 | **HU5 — Horarios de ruta** | `schedule` y `microroute_schedule` relacionan horas de operación con microrrutas y días 1–7; no representan turnos laborales. Ver [011](../../database/migrations/011_create_schedule.sql) y [012](../../database/migrations/012_create_microroute_schedule.sql). | `GET/POST /schedules` está definido para `ADMIN`/`OP` y requiere JWT. No se expone lectura pública para ciudadanía en v1. |
 | **HU6 — Disponibilidad de personal** | `staff_availability` y su auditoría se crean en [038](../../database/migrations/038_create_staff_availability.sql) y [039](../../database/migrations/039_create_staff_availability_log.sql). | `GET/PUT` de disponibilidad de conductores e integrantes está implementado con ventanas ISO 8601 inclusivas/exclusivas y no solapadas. La asignación exige cobertura disponible para el conductor y cada miembro activo de su cuadrilla. |
@@ -95,33 +93,37 @@ issue #66 está definido en [`openapi.yaml`](../openapi.yaml) y
 rutas, payloads, errores, versionado, seguridad y paginación. Las PR/tickets de
 implementación posteriores deben ajustarse a ella; una diferencia requiere
 actualizar y versionar primero el contrato. `x-vintra-implementation-status`
-indica únicamente si la operación está disponible en runtime. El flujo HTTP de
-autenticación aún no tiene handlers, pero su contrato ya está definido.
+indica únicamente si la operación está disponible en runtime. Los flujos HTTP de autenticación, usuarios y perfiles cuentan con handlers;
+consulta el estado de cada operación en OpenAPI.
 
-## Operaciones contratadas pendientes de implementación
+## Operaciones contratadas y estado de runtime
 
-Las rutas de esta sección tienen contrato definitivo, pero todavía no tienen
-handlers disponibles en Backend. Sus requests, responses, errores, seguridad y
-validaciones se describen en [`openapi.yaml`](../openapi.yaml) con
-`x-vintra-implementation-status: pending`. Las implementaciones y pantallas
-deben ajustarse a esos esquemas. Si se requiere una migración para hacerlos
-posibles, debe incluirse en la PR de implementación; no se cambia el contrato
-por una diferencia de la UI o una implementación pendiente.
+OpenAPI marca como `pending` únicamente estas operaciones:
 
-| HU / pantalla | Operaciones y contratos normativos de OpenAPI v1 | Disponibilidad y ajuste obligatorio |
-| --- | --- | --- |
-| **HU1 — LoginPage / perfiles** | `POST /auth/login`, `GET /auth/me`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/password-reset-requests` y `POST /auth/password-resets`; schemas `Login`, `AuthSession`, `RefreshRequest`. Login usa email; roles salen del perfil de la cuenta. | Todas las operaciones están pendientes de handler. Frontend debe enviar email, no usuario libre ni rol seleccionado. Refresh rota el par de tokens y el uso de un token revocado/expirado responde `401`. |
-| **HU1/HU4 — Usuarios y perfiles** | `GET/POST /users`, `GET/PATCH /users/{userId}`, `POST /users/{userId}/profiles`; schemas `CreateUser`, `UpdateUser`, `User`, `Profile`. | Pendientes. Frontend debe usar `documentType`, `documentId`, nombres separados, email, `userRole`, `userStatus` e `isActive` según esquema. La creación no envía contraseña ni hash; la cuenta debe iniciar credencial mediante el flujo de recuperación. |
-| **HU2/HU3 — Flota** | `GET/POST /vehicles`, `GET/PATCH /vehicles/{vehicleId}`, `GET /vehicle-types`; schemas `CreateVehicle`, `UpdateVehicle`, `Vehicle`, `VehicleType`. | Pendientes. Placa canónica de seis caracteres en mayúscula; ambas capacidades son obligatorias y aceptan cero; estados corresponden al enum SQL. Frontend debe adaptar el formulario actual y enviar filtros definidos por OpenAPI. |
-| **HU4 — Personal y cuadrillas** | Operaciones actuales `GET/POST /personal/drivers`, `GET/PATCH/DELETE /personal/drivers/{id}`, equivalentes `/personal/crew-members` y CRUD `/cuadrillas`. Contrato adicional `PUT /cuadrillas/{id}/members` con `memberAccountIds`. | Los CRUD indicados figuran `implemented`; confirmar su conformidad con OpenAPI y envelope común. La composición de miembros está pendiente y requiere una migración que relacione cuentas con integrantes; la request/response ya están fijadas y no se sustituyen por nombres enviados por la UI. |
-| **HU5 — Horarios de ruta** | `GET/POST /schedules`; filtros y schemas `CreateSchedule`, `Schedule`. Solo `ADMIN` y `OP`; requieren Bearer JWT. | Pendientes. Se refieren a horarios de microrruta, no a turnos laborales. El panel ciudadano no obtiene acceso público en v1. |
-| **HU5/HU6 — Disponibilidad del personal** | `GET/PUT /drivers/{driverId}/availability?from&to` y `/crew-members/{crewMemberId}/availability?from&to`; schemas `Availability` y `CrewMemberAvailability`. | Implementadas. `PUT` reemplaza ventanas dentro del rango; `POST /assignments` rechaza si el conductor o cualquier miembro activo de su cuadrilla carece de cobertura disponible para todo el intervalo. No se inventan recurrencias ni requisitos mínimos de integrantes. |
-| **HU7/HU8 — Macrorrutas y microrrutas** | `GET/POST /macrorutas`, `GET /macrorutas/{id}`, `GET/POST /microrutas`, `GET /microrutas/{id}`; schemas `CreateMacroroute`, `CreateMicroroute`, `Macroroute`, `Microroute`, `MicrorouteDetail`. Geometrías GeoJSON en SRID 4326. | Implementadas y declaradas en OpenAPI: lecturas `ADMIN`/`OP`, escrituras `ADMIN`; listas y detalles devuelven nombres contractuales, geometría y estado, con filtros `isActive` y `macrorouteId` según recurso. No agregar PATCH/DELETE sin versionar el contrato. |
-| **HU9 — Barrios por microrruta** | `GET /barrios`, `GET /barrios/{id}`, `GET/PUT /microrutas/{id}/barrios`; `Neighborhood`, `NeighborhoodOrder` y `MicrorouteNeighborhood`. | Implementadas y declaradas en OpenAPI: lectura de barrios y asociaciones para `ADMIN`/`OP`, reemplazo solo para `ADMIN`. `PUT` recibe `items` con `neighborhoodId` y `orderVisit`, y devuelve asociaciones contractuales. El seeder local usa geometrías sintéticas, no límites oficiales. |
-| **HU10 — Asignaciones (HU11 diferida)** | `GET/POST /assignments`, `GET /assignments/me?date`, `GET/PATCH /assignments/{assignmentId}`; schemas `CreateAssignment`, `UpdateAssignment`, `Assignment`. | Implementadas en backend. La creación requiere `driverId`, `microrouteScheduleId`, `vehicleId` y rango temporal; no acepta `crewId` ni `tripNumber`. La cuadrilla se deriva del conductor y los conflictos genéricos responden `409`. Esto no implementa la regla de segundo recorrido de HU11, que se difiere fuera del MVP actual según VIN-032/#83. |
-| **HU12 — Historial de asignación** | `GET /assignments/{assignmentId}/history`; schema `AssignmentLog`. Acceso `ADMIN`/`OP`. | Implementado en backend en esta PR con autorización por rol y contexto de actor/IP para la auditoría SQL; los snapshots conservan la estructura del contrato. |
-| **Seguimiento — Mapa y posiciones** | `GET /map-data`, `GET/POST /assignments/{assignmentId}/positions`; schemas `MapData`, `Position`, `CreatePosition`. | Pendientes. Drivers solo consultan y envían posiciones de sus propias asignaciones; la autorización no se resuelve con el UUID de la ruta. Frontend usa WGS84 y las ventanas de consulta descritas en OpenAPI. |
-| **Resumen — OverviewPanel** | `GET /dashboard/summary?date`; schema `DashboardSummary`; fecha del servicio interpretada en `America/Bogota`. | Pendiente. `ADMIN`/`OP` consultan datos consolidados; Frontend debe reemplazar métricas locales por la respuesta definida al implementar la integración. |
+| Operación | Estado en runtime |
+| --- | --- |
+| `PUT /cuadrillas/{id}/members` | Pendiente; no hay handler en el controlador de cuadrillas. |
+| `GET /assignments/{assignmentId}/positions` | Pendiente; no hay consulta de historial de posiciones por asignación. |
+| `POST /assignments/{assignmentId}/positions` | Pendiente; no hay captura de posiciones por asignación. |
+
+Las demás operaciones del contrato aparecen como `implemented` en
+OpenAPI y tienen handlers en el backend revisado. Esta marca confirma
+disponibilidad del handler, no conformidad completa con cada schema, rol o
+respuesta. Las diferencias conocidas se anotan en la documentación del
+recurso correspondiente.
+
+| HU / módulo | Operaciones disponibles y notas de integración |
+| --- | --- |
+| **HU1 — Autenticación, usuarios y perfiles** | Login, sesión, refresh, logout, cambio y recuperación de contraseña; gestión de usuarios y perfiles implementadas. Las rutas de perfiles son `/users/{userId}/profiles` y su subruta de rol; no existe una API independiente de consulta bajo `/profiles`. |
+| **HU2/HU3 — Vehículos** | Operaciones v1 de vehículos, estados y tipos implementadas. Los detalles de requests, respuestas y filtros se mantienen alineados con OpenAPI y se describen en `API_VEHICULOS.md`. |
+| **HU4 — Personal y cuadrillas** | CRUD de conductores, integrantes y cuadrillas implementado. La sustitución de miembros por `memberAccountIds` sigue pendiente. |
+| **HU5 — Horarios de ruta** | `GET/POST/PATCH/DELETE /schedules` implementados. No existe consulta contractual de horario por ID; `schedule` representa el horario de una microrruta, no el turno laboral de una persona. |
+| **HU6 — Disponibilidad** | `GET/PUT` de disponibilidad para conductores e integrantes implementados. Las asignaciones validan la disponibilidad requerida. |
+| **HU7–HU9 — Rutas, barrios y mapa** | Operaciones v1 contractuales de rutas y barrios implementadas; `GET /map-data` entrega geometrías y posiciones ya guardadas. No registra GPS ni ofrece actualización en vivo. |
+| **HU10 — Asignaciones y orden de trabajo** | Listado, creación, consulta, actualización, asignaciones del conductor, orden de trabajo e historial de cambios implementados. Los conflictos de asignación se responden según el contrato. |
+| **HU11 — Segundo recorrido** | Diferido fuera del MVP según VIN-032/#83; no debe inferirse a partir de las asignaciones genéricas. |
+| **HU12 — Auditoría de asignaciones** | `GET /assignments/{assignmentId}/history` implementado con autorización contractual. |
+| **Transversal — Dashboard** | `GET /dashboard/summary` implementado en el módulo Dashboard; `date` se interpreta en `America/Bogota`. |
 
 ### Permisos normativos de v1
 
@@ -129,15 +131,15 @@ Los únicos roles de v1 son `ADMIN`, `OP` y `DRIVER`, según el enum SQL. Cada
 operación protegida declara sus roles en `x-vintra-roles`; las operaciones
 públicas se marcan explícitamente con `security: []`. `/health`, login, refresh
 y recuperación son públicas. `CITIZEN` no existe en v1. La política es
-normativa aunque aún falten handlers o guards en runtime; las PRs
-implementadoras deben cumplirla sin crear permisos alternativos.
+normativa; los guards JWT y de roles están integrados. Las operaciones
+marcadas como pendientes deben cumplir esta política al implementarse.
 
 ## Responsabilidades para trabajar en paralelo
 
 ### Backend
 
-- Implementar por historia la operación y los contratos de entrada, respuestas,
-  errores, validaciones y permisos ya definidos en OpenAPI.
+- Mantener las operaciones existentes conformes con los contratos de entrada,
+  respuestas, errores, validaciones y permisos definidos en OpenAPI.
 - Mantener entidades, enums y reglas coherentes con migraciones y restricciones
   SQL; registrar explícitamente las brechas que requieren nueva migración.
 - Informar qué handler está integrado y qué operación contractual falta por
@@ -150,8 +152,8 @@ implementadoras deben cumplirla sin crear permisos alternativos.
   enviar para cada HU.
 - Adaptar nombres, tipos, formatos, rutas y permisos a `docs/openapi.yaml`; no
   asumir que el estado local o un nombre visual existe en el contrato.
-- Manejar JWT, errores, estados de carga y datos vacíos conforme al contrato; los
-  handlers se integran cuando Backend los entregue.
+- Consumir los handlers disponibles y manejar JWT, errores, estados de carga y
+  datos vacíos según OpenAPI; mostrar como pendientes solo las operaciones sin handler.
 - Probar en conjunto cada flujo integrado y reportar diferencias reproducibles.
 
 ### Acuerdo conjunto
@@ -181,12 +183,12 @@ ajuste pendiente. La issue no se marca completa antes de esa confirmación.
 
 | Prioridad | Decisión | Por qué es necesaria |
 | --- | --- | --- |
-| **P0** | Adaptar las PRs/tickets de Backend y Frontend al contrato v1.0.0 al integrarse #66. | OpenAPI ya fija rutas, payloads, errores, fechas, paginación y roles; la disponibilidad de runtime se sigue por separado. |
-| **P0** | Implementar autenticación y autorización por rol según OpenAPI v1. | El guard JWT existe, pero faltan handlers de sesión y guards por operación. Es trabajo de implementación posterior, no una definición pendiente del contrato. |
+| **P0** | Mantener las PRs/tickets de Backend y Frontend alineadas con el contrato v1.0.0 y cerrar la aceptación conjunta en #66. | OpenAPI fija rutas, payloads, errores, fechas, paginación y roles; la disponibilidad de runtime se sigue por separado. |
+| **P0** | Validar la integración funcional y la conformidad de autenticación y roles según OpenAPI v1. | Los handlers y guards están integrados; la aceptación conjunta y las brechas restantes se verifican por operación. |
 | **P0** | Ratificar reglas adicionales de composición mínima de cuadrilla, si se requieren. | La disponibilidad se valida para los miembros activos; la regla actual no inventa un mínimo de integrantes por cuadrilla. |
 | **P1** | Implementar captura de geometría v1 en las pantallas de HU7–HU9 y mapear el GeoJSON a PostGIS. | OpenAPI fija GeoJSON WGS84; la migración de la operación debe respetar el tipo espacial de la base y no cambiar el payload publicado. |
 | **P1, condicionada a aprobación** | Si se reincorpora HU11, adaptar su interfaz para representar recorridos mediante asignaciones y rangos horarios de v1. | HU11 está diferida según VIN-032/#83. Si se aprueba después, el contrato no contiene `tripNumber`; ajustar la solución a v1 y no inventar un campo paralelo. |
-| **P1** | Acordar alcance y orden de implementación de vehículos, rutas, asignaciones y seguimiento según HU. | Hay tablas SQL para varias capacidades, pero no operaciones HTTP equivalentes en Backend. |
+| **P1** | Completar la aceptación conjunta y los handlers que OpenAPI mantiene como pendientes. | Quedan pendientes la composición de miembros de cuadrilla y la captura/consulta de posiciones por asignación; mapa y resumen operativo ya tienen handlers. |
 
 ## Criterios de aceptación de la matriz
 

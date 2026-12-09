@@ -111,14 +111,14 @@ Los nombres de los conductores salen de una consulta propia, `GET /users?userRol
 
 La aplicación ya no guarda datos de negocio en memoria: todas las pantallas consumen el contrato. Cuando una operación todavía no existe, el backend responde `404 NOT_FOUND` y la pantalla muestra un aviso de servicio pendiente (`PendingService`) con la operación que falta, en lugar de un error. Cuando el backend la publique, la pantalla funciona sin cambios.
 
-Esta entrega incluye la creación de asignaciones: `GET /schedules` ahora entrega, para cada día, el ID de su asociación `microroute_schedule`, que el formulario envía como `microrouteScheduleId` a `POST /assignments`. `GET/POST /schedules`, `GET/POST /assignments` y `GET /assignments/me` están implementados; **Gestión de operación**, **Mi recorrido** y los horarios de **Rutas** usan datos reales.
+Esta entrega incluye la creación de asignaciones: `GET /schedules` ahora entrega, para cada día, el ID de su asociación `microroute_schedule`, que el formulario envía como `microrouteScheduleId` a `POST /assignments`. `GET/POST/PATCH/DELETE /schedules`, `GET/POST /assignments` y `GET /assignments/me` están implementados; **Gestión de operación**, **Mi recorrido** y los horarios de **Rutas** usan datos reales.
 
 **Gestión de operación:**
 
 - **Conductor:** el nombre sale de `GET /users?userRole=DRIVER`, que solo puede consultar `ADMIN`. El jefe de operaciones ve `Conductor` y el final del id de la cuenta, igual que en Gestión de personal.
 - **Nueva asignación:** al elegir conductor, fecha y horario se consulta su disponibilidad. Si ninguna ventana disponible cubre todo el horario (la misma regla del backend), se avisa y no se permite guardar. La disponibilidad de los integrantes de la cuadrilla y la ocupación del vehículo las verifica el backend al guardar (`409`).
 - **Acciones por fila:** **Ver** muestra la orden de trabajo (conductor, vehículo, cuadrilla, ruta y barrios) y el historial de cambios. Con permiso de gestión, **Iniciar**, **Finalizar** y **Cancelar** siguen las transiciones del backend (`SCHEDULED → IN_PROGRESS → COMPLETED`, y cancelar desde las dos primeras), con confirmación. Iniciar registra `startedAt` y finalizar `endedAt`.
-- **Seguimiento en el mapa:** usa `GET /map-data`; si responde `404`, dibuja los trazados de las rutas. El envío de posiciones GPS (`POST /assignments/{id}/positions`) sigue pendiente en el backend.
+- **Seguimiento en el mapa:** usa `GET /map-data`; si el servidor aún no publica esa operación, dibuja los trazados de las rutas como compatibilidad. El envío de posiciones GPS (`POST /assignments/{id}/positions`) sigue pendiente en el backend.
 
 Siguen pendientes las posiciones de seguimiento. **Mi recorrido** todavía no dibuja la microrruta del conductor: `GET /map-data`, `/macrorutas` y `/microrutas` solo admiten `ADMIN` y `OP`; `GET /assignments/{id}/work-order` sí admite al conductor y trae la geometría.
 

@@ -3,20 +3,23 @@
 ## Contrato y estado en runtime
 
 El contrato v1 está aprobado en [API_SPECIFICATION.md](../../API_SPECIFICATION.md)
-y [OpenAPI](../../openapi.yaml). El listado y varios handlers están integrados,
-pero existen diferencias de forma, permisos y rutas entre el contrato y el
-controlador actual. «Implementado» significa que hay un handler; no certifica
-conformidad con el contrato.
+y [OpenAPI](../../openapi.yaml). Las operaciones listadas tienen handler; la
+marca «Implementado» confirma disponibilidad en runtime, no la conformidad
+completa de cada respuesta.
 
 ### Operaciones del contrato OpenAPI
 
 | Método | Ruta | Propósito | Estado del handler |
 | --- | --- | --- | --- |
-| GET | `/api/v1/vehicles` | Filtrar y listar vehículos. | Implementado; respuesta y estados alineados |
-| POST | `/api/v1/vehicles` | Crear un vehículo. | Implementado; contrato alineado |
-| GET | `/api/v1/vehicle-types` | Listar tipos. | Implementado; query `isActive` y schema de respuesta pendientes |
-| GET | `/api/v1/vehicles/{vehicleId}` | Consultar por UUID. | Implementado; schema de respuesta alineado |
-| PATCH | `/api/v1/vehicles/{vehicleId}` | Actualizar campos mutables. | Implementado; respuesta alineada |
+| GET | `/api/v1/vehicle-types` | Listar tipos. | Implementado |
+| POST | `/api/v1/vehicle-types` | Crear tipo de vehículo. | Implementado |
+| PATCH | `/api/v1/vehicle-types/{id}` | Actualizar tipo de vehículo. | Implementado |
+| GET | `/api/v1/vehicles` | Filtrar y listar vehículos. | Implementado |
+| POST | `/api/v1/vehicles` | Crear un vehículo. | Implementado |
+| GET | `/api/v1/vehicles/{vehicleId}` | Consultar por UUID. | Implementado |
+| PATCH | `/api/v1/vehicles/{vehicleId}` | Actualizar campos mutables. | Implementado |
+| GET | `/api/v1/vehicles/statuses` | Listar estados y transiciones. | Implementado |
+| PATCH | `/api/v1/vehicles/{vehicleId}/status` | Cambiar estado operativo. | Implementado |
 
 ### Rutas de estado operativo (VIN-023 / #75)
 
@@ -25,9 +28,7 @@ conformidad con el contrato.
 | GET | `/api/v1/vehicles/statuses` | Consultar estados, asignabilidad y transiciones permitidas. |
 | PATCH | `/api/v1/vehicles/{vehicleId}/status` | Cambiar el estado con validación de transición. |
 
-Las dos rutas están incluidas en el contrato OpenAPI v1. El catálogo y la
-respuesta del cambio de estado exponen los códigos públicos del enum SQL; no
-exponen los nombres internos de la entidad TypeORM.
+Las rutas del catálogo y del cambio de estado están incluidas en OpenAPI v1. Los tres métodos contractuales de tipos (`GET/POST /vehicle-types` y `PATCH /vehicle-types/{id}`) están implementados para ADMIN/OP y devuelven el schema `VehicleType`. El catálogo admite `isActive`.
 
 ## Detalle de rutas de tipos y estado operativo
 
@@ -64,24 +65,13 @@ exponen los nombres internos de la entidad TypeORM.
   predeterminado 1 o 20, respectivamente.
 - La respuesta es un arreglo sin metadatos de paginación.
 
-## Diferencias de contrato que deben conservarse visibles
+## Alineación del contrato
 
-- OpenAPI define capacidades como números no negativos y estados contractuales
-  `AVAILABLE`, `IN_USE`, `MAINTENANCE` y `OUT_OF_SERVICE`. Las respuestas de
-  vehículo exponen `vehicleStatus`, `isAssignable` y `outOfServiceReason`;
-  no exponen propiedades internas de TypeORM.
-- El contrato limita `POST /vehicles` a ADMIN; el controlador aplica ese rol.
-  Para `GET /vehicle-types` el contrato limita ADMIN/OP; el controlador ya
-  aplica esos roles, pero aún no recibe el query `isActive`.
-- El contrato de `GET /vehicle-types` contempla `isActive`; el handler actual
-  no recibe ese query parameter.
-- Los endpoints de tipos de vehículo y las diferencias de permisos descritas
-  arriba siguen pendientes de alineación con sus schemas y roles OpenAPI; no
-  son parte del cambio VIN-023.
-
-No se deben corregir estas diferencias cambiando silenciosamente el contrato:
-la implementación debe ajustarse a OpenAPI o tramitarse una actualización
-compatible aprobada.
+`GET /vehicle-types` acepta `isActive` y devuelve los campos
+de `VehicleType`. Los roles del catálogo y de sus operaciones de
+creación/actualización son ADMIN y OP, conforme a OpenAPI. Para los demás
+campos, permisos, validaciones y respuestas, prevalecen los schemas de
+[OpenAPI](../../openapi.yaml).
 
 ## Validaciones, errores y auditoría
 

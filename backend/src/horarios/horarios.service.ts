@@ -237,7 +237,7 @@ export class HorariosService {
     }
     const nextStart = startTime ?? existingSchedule.startTime;
     const nextEnd = endTime ?? existingSchedule.endTime;
-    let updatedFallback: ScheduleResponse | null = null;
+    let updatedSchedule: ScheduleResponse | null = null;
     if (this.timeToMilliseconds(nextEnd) <= this.timeToMilliseconds(nextStart)) {
       throw new BadRequestException({
         details: [{ field: 'endTime', reason: 'Debe ser posterior a startTime.' }],
@@ -356,7 +356,7 @@ export class HorariosService {
             microrouteScheduleId: link.id,
           }))
           .sort((a, b) => a.dayOfWeek - b.dayOfWeek);
-        updatedFallback = {
+        updatedSchedule = {
           id: schedule.id,
           name: schedule.name,
           microrouteId: targetMicrorouteId,
@@ -376,13 +376,10 @@ export class HorariosService {
       throw error;
     }
 
-    const result = await this.listar({});
-    const updated = result.find((item) => item.id === id);
-    if (updated) return updated;
-    if (!updatedFallback) {
+    if (!updatedSchedule) {
       throw new ConflictException('El horario no tiene microrruta asociada.');
     }
-    return updatedFallback;
+    return updatedSchedule;
   }
 
   private normalizeTime(value: string): string {
